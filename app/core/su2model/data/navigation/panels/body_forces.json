@@ -1,0 +1,18 @@
+{
+  "id": "body_forces",
+  "title": "Gravity and Body Forces",
+  "summary": "Gravity and a constant body force.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "body_force",
+      "title": "Gravity and Body Force",
+      "kind": "box",
+      "items": [
+        {"key": "GRAVITY_FORCE", "label": "Gravity", "help": "Add the gravity force as a source term."},
+        {"key": "BODY_FORCE", "label": "Body Force", "help": "Apply a constant body force as a source term."},
+        {"key": "BODY_FORCE_VECTOR", "components": ["x", "y", "z"], "label": "Body Force Vector", "help": "Components of the body force (x, y, z), used when Body Force is on."}
+      ]
+    }
+  ]
+}

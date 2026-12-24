@@ -1,0 +1,78 @@
+{
+  "id": "scalar_discretization",
+  "title": "Turbulence, Species and Heat Discretization",
+  "summary": "Convective schemes, MUSCL reconstruction and time integration of the turbulence, species and heat equations.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "turbulence",
+      "title": "Turbulence Convective Scheme",
+      "kind": "box",
+      "applies_when": {"ref": "is_rans"},
+      "see_also": [{"panel": "adjoint", "note": "Sharp-edge coefficients of the SHARP_EDGES and WALL_DISTANCE limiters"}],
+      "items": [
+        {"key": "CONV_NUM_METHOD_TURB", "label": "Turbulence Convective Scheme", "help": "Convective scheme of the turbulence model equations; SU2 runs its scalar upwind flux for any upwind choice, so SCALAR_UPWIND is the usual entry."},
+        {"key": "MUSCL_TURB", "label": "Turbulence MUSCL Reconstruction", "help": "Use MUSCL reconstruction in the turbulence equations; needed for a second-order upwind scheme."},
+        {"key": "MUSCL_KAPPA_TURB", "label": "Turbulence MUSCL Kappa", "help": "Blending coefficient of the U-MUSCL scheme for the turbulence equations, from -1 (fully one-sided) to 1 (central)."},
+        {"key": "SLOPE_LIMITER_TURB", "label": "Turbulence Slope Limiter", "help": "Slope limiter of the turbulence reconstruction; the flow limiters except VAN_ALBADA_EDGE."}
+      ]
+    },
+    {
+      "id": "turbulence_time",
+      "title": "Turbulence Time Integration",
+      "kind": "box",
+      "applies_when": {"ref": "is_rans"},
+      "items": [
+        {"key": "TIME_DISCRE_TURB", "label": "Turbulence Time Discretization", "help": "Time integration of the turbulence equations: implicit or explicit Euler."},
+        {"key": "CFL_REDUCTION_TURB", "label": "Turbulence CFL Reduction", "help": "Factor that multiplies the flow CFL number in the turbulence equations."},
+        {"key": "USE_ACCURATE_TURB_JACOBIANS", "label": "Accurate Turbulence Jacobians", "help": "Use numerically computed exact Jacobians for the turbulence model: slower per iteration, but more stable at higher CFL."}
+      ]
+    },
+    {
+      "id": "species",
+      "title": "Species Convective Scheme",
+      "kind": "box",
+      "applies_when": {"ref": "has_scalar"},
+      "see_also": [{"panel": "adjoint", "note": "Sharp-edge coefficients of the SHARP_EDGES and WALL_DISTANCE limiters"}],
+      "items": [
+        {"key": "CONV_NUM_METHOD_SPECIES", "label": "Species Convective Scheme", "help": "Convective scheme of the species transport equations; an upwind scheme is needed, and SCALAR_UPWIND is the usual entry."},
+        {"key": "MUSCL_SPECIES", "label": "Species MUSCL Reconstruction", "help": "Use MUSCL reconstruction in the species equations; needed for a second-order upwind scheme."},
+        {"key": "MUSCL_KAPPA_SPECIES", "label": "Species MUSCL Kappa", "help": "Blending coefficient of the U-MUSCL scheme for the species equations, from -1 (fully one-sided) to 1 (central)."},
+        {"key": "SLOPE_LIMITER_SPECIES", "label": "Species Slope Limiter", "help": "Slope limiter of the species reconstruction; same options as the turbulence limiter."}
+      ]
+    },
+    {
+      "id": "species_time",
+      "title": "Species Time Integration",
+      "kind": "box",
+      "applies_when": {"ref": "has_scalar"},
+      "items": [
+        {"key": "TIME_DISCRE_SPECIES", "label": "Species Time Discretization", "help": "Time integration of the species equations: implicit or explicit Euler."},
+        {"key": "CFL_REDUCTION_SPECIES", "label": "Species CFL Reduction", "help": "Factor that multiplies the flow CFL number in the species equations."}
+      ]
+    },
+    {
+      "id": "heat",
+      "title": "Heat Convective Scheme",
+      "kind": "box",
+      "applies_when": {"any": [{"ref": "is_heat"}, {"ref": "is_multiphysics"}, {"all": [{"ref": "is_incompressible"}, {"eq": ["WEAKLY_COUPLED_HEAT_EQUATION", "YES"]}]}]},
+      "see_also": [{"panel": "adjoint", "note": "Sharp-edge coefficients of the SHARP_EDGES and WALL_DISTANCE limiters"}],
+      "items": [
+        {"key": "CONV_NUM_METHOD_HEAT", "label": "Heat Convective Scheme", "help": "Convective scheme of the heat equation; SU2 runs its scalar upwind flux for any upwind choice, so SCALAR_UPWIND is the usual entry."},
+        {"key": "MUSCL_HEAT", "label": "Heat MUSCL Reconstruction", "help": "Use MUSCL reconstruction in the heat equations; needed for a second-order upwind scheme."},
+        {"key": "MUSCL_KAPPA_HEAT", "label": "Heat MUSCL Kappa", "help": "Blending coefficient of the U-MUSCL scheme for the heat equations, from -1 (fully one-sided) to 1 (central)."},
+        {"key": "SLOPE_LIMITER_HEAT", "label": "Heat Slope Limiter", "help": "Slope limiter of the heat reconstruction; same options as the species limiter."}
+      ]
+    },
+    {
+      "id": "heat_time",
+      "title": "Heat Time Integration",
+      "kind": "box",
+      "applies_when": {"any": [{"ref": "is_heat"}, {"ref": "is_multiphysics"}, {"all": [{"ref": "is_incompressible"}, {"eq": ["WEAKLY_COUPLED_HEAT_EQUATION", "YES"]}]}]},
+      "items": [
+        {"key": "TIME_DISCRE_HEAT", "label": "Heat Time Discretization", "help": "Time integration of the heat equation."},
+        {"key": "TIMESTEP_HEAT", "label": "Local Time Step Method", "help": "How the local time step of the heat solver is computed: LOCAL, CONVECTIVE, VISCOUS or BYFLOW."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "id": "structural",
+  "title": "Structural Mechanics",
+  "summary": "Finite-element structural analysis: geometric nonlinearity, incremental loading, time integration, loads, prestretch, dielectric effects.",
+  "kind": "dialog",
+  "applies_when": {
+    "any": [
+      {"ref": "is_fea"},
+      {"ref": "is_multiphysics"}
+    ]
+  },
+  "groups": [
+    {
+      "id": "analysis",
+      "title": "Analysis",
+      "kind": "tab",
+      "items": [
+        {"key": "GEOMETRIC_CONDITIONS", "label": "Geometric Nonlinearity", "help": "SMALL_DEFORMATIONS (geometrically linear) or LARGE_DEFORMATIONS (geometrically nonlinear) elasticity."},
+        {"key": "NONLINEAR_FEM_SOLUTION_METHOD", "label": "Nonlinear Solution Method", "help": "Iterative method of the nonlinear structural analysis: NEWTON_RAPHSON or MODIFIED_NEWTON_RAPHSON."},
+        {"key": "PSEUDO_STATIC", "label": "Pseudo-Static Analysis", "help": "Pseudo-static analysis: a dynamic analysis without density."},
+        {"key": "PREDICTOR", "label": "Predictor", "help": "Use a predictor for the structural solution; SU2 describes it only as use of predictor."},
+        {"key": "PREDICTOR_ORDER", "label": "Predictor Order", "help": "Order of the structural displacement predictor used with PREDICTOR= YES: 0, 1 or 2; any other value falls back to 0."},
+        {"key": "FEA_FILENAME", "label": "Element Properties File", "help": "File of element-based properties (default default_element_properties)."},
+        {"key": "FEA_ADVANCED_MODE", "label": "Advanced Element Properties", "help": "Use the advanced features of the element-based analysis (experimental)."}
+      ]
+    },
+    {
+      "id": "incremental",
+      "title": "Incremental Loading",
+      "kind": "tab",
+      "items": [
+        {"key": "INCREMENTAL_LOAD", "label": "Incremental Load", "help": "Apply the dead loads in increments."},
+        {"key": "NUMBER_INCREMENTS", "label": "Maximum Load Increments", "help": "Maximum number of load increments."},
+        {"key": "INCREMENTAL_CRITERIA", "components": [{"name": "displacement", "label": "Displacement tolerance (UTOL)", "unit": null}, {"name": "residual", "label": "Residual tolerance (RTOL)", "unit": null}, {"name": "energy", "label": "Energy tolerance (ETOL)", "unit": null}], "label": "Increment Criteria", "help": "Criteria UTOL, RTOL and ETOL (displacement, residual, energy) of the incremental loading."}
+      ]
+    },
+    {
+      "id": "time_integration",
+      "title": "Time Integration",
+      "kind": "tab",
+      "applies_when": {"ref": "is_unsteady"},
+      "items": [
+        {"key": "TIME_DISCRE_FEA", "label": "Structural Time Integration", "help": "Time integration scheme of the structural solver (NEWMARK_IMPLICIT)."},
+        {"key": "NEWMARK_BETA", "label": "Newmark Beta", "help": "Beta parameter of the Newmark scheme (0.25 by default)."},
+        {"key": "NEWMARK_GAMMA", "label": "Newmark Gamma", "help": "Gamma parameter of the Newmark scheme (0.5 by default)."},
+        {"key": "TIME_INT_STRUCT_COEFFS", "components": [{"name": "beta", "label": "Beta (not read)"}, {"name": "gamma", "label": "Gamma (not read)"}, {"name": "alpha_f", "label": "Alpha f"}, {"name": "alpha_m", "label": "Alpha m"}], "label": "Integration Coefficients", "help": "Read only by generalized-alpha code (alpha_f, alpha_m as 3rd and 4th), which TIME_DISCRE_FEA cannot select; Newmark uses NEWMARK_BETA, NEWMARK_GAMMA."}
+      ]
+    },
+    {
+      "id": "loads",
+      "title": "Loads",
+      "kind": "tab",
+      "items": [
+        {"key": "RAMP_LOADING", "label": "Ramp Load", "help": "Apply the load as a linear ramp."},
+        {"key": "RAMP_TIME", "label": "Ramp Time", "help": "Time over which the load is increased linearly."},
+        {"key": "RAMP_AND_RELEASE_LOAD", "label": "Release After Ramp", "help": "Release the load after applying the ramp."},
+        {"key": "SINE_LOAD", "label": "Sine Load", "help": "Apply the load as a sine function."},
+        {"key": "SINE_LOAD_COEFF", "components": [{"name": "amplitude", "label": "Amplitude (load factor)", "unit": null}, {"name": "frequency", "label": "Frequency", "unit": {"dimension": "frequency", "si": "Hz", "us": "Hz"}}, {"name": "phase", "label": "Phase", "unit": {"dimension": "angle", "si": "rad", "us": "rad"}}], "label": "Sine Load Coefficients", "help": "Amplitude (a load factor), frequency (Hz) and phase (rad) of the sine load: factor = A sin(2 pi f t + phase). Units from v8.4 code."},
+        {"key": "CENTRIFUGAL_FORCE", "label": "Centrifugal Force", "help": "Apply centrifugal forces due to ROTATION_RATE around MOTION_ORIGIN."}
+      ]
+    },
+    {
+      "id": "prestretch",
+      "title": "Prestretch",
+      "kind": "tab",
+      "items": [
+        {"key": "PRESTRETCH", "label": "Prestretch", "help": "Consider a prestretch in the structural domain."},
+        {"key": "PRESTRETCH_FILENAME", "label": "Prestretch File", "help": "File with the prestretch of membranes (default prestretch_file)."}
+      ]
+    },
+    {
+      "id": "dielectric",
+      "title": "Dielectric Elastomer",
+      "kind": "tab",
+      "items": [
+        {"key": "DE_EFFECTS", "label": "Dielectric Effects", "help": "Include dielectric elastomer effects."},
+        {"key": "ELECTRIC_FIELD_CONST", "label": "Dielectric Constant", "help": "Dielectric elastomer constant, as a list."},
+        {"key": "ELECTRIC_FIELD_MOD", "label": "Electric Field Modulus", "help": "Modulus of the electric fields, as a list."},
+        {"key": "ELECTRIC_FIELD_DIR", "components": [{"name": "x", "label": "Direction X"}, {"name": "y", "label": "Direction Y"}, {"name": "z", "label": "Direction Z (3D)"}], "label": "Electric Field Direction", "help": "Direction of the electric field, as a list of components, for example (0.0, 1.0)."}
+      ]
+    }
+  ]
+}

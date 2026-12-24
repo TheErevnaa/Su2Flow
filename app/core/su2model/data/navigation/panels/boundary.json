@@ -1,0 +1,125 @@
+{
+  "id": "boundary",
+  "title": "Boundary",
+  "summary": "One boundary: its type (grouped as Inlet, Outlet, Wall and Misc.), its values and the settings that go with that type.",
+  "kind": "object_editor",
+  "object": "Boundary",
+  "cardinality": "many",
+  "groups": [
+    {
+      "id": "inlet",
+      "title": "Inlet",
+      "kind": "tab",
+      "items": [
+        {"key": "MARKER_INLET", "label": "Inlet", "help": "Per inlet: two values set by INLET_TYPE or INC_INLET_TYPE (total temperature and total pressure by default), then the flow direction x, y, z."},
+        {"key": "INC_INLET_TYPE", "label": "Incompressible Inlet Type", "help": "Inlet type of each incompressible inlet, such as a velocity or a pressure inlet; one entry per MARKER_INLET marker, in the same order."},
+        {"key": "MARKER_INLET_TURBULENT", "label": "Inlet Turbulence", "help": "Turbulence at each inlet: SST takes the turbulence intensity and the eddy viscosity ratio; SA takes one value, the nu factor."},
+        {"key": "MARKER_INLET_SPECIES", "label": "Inlet Species", "help": "Species values per inlet: (marker, species 1, ..., species N-1, ...)."},
+        {"key": "MARKER_SPECIES_STRONG_BC", "label": "Strong Species Boundary", "help": "Markers where the species boundary condition is applied strongly (as a fixed value) instead of weakly."},
+        {"key": "MARKER_SUPERSONIC_INLET", "label": "Supersonic Inlet", "help": "Supersonic inlet markers: (marker, static temperature, static pressure, velocity x, y, z, ...)."},
+        {"key": "MARKER_FAR", "label": "Far-Field", "help": "Far-field boundary markers; the far-field state is taken from the free-stream conditions."},
+        {"key": "MARKER_ENGINE_EXHAUST", "label": "Engine Exhaust", "help": "Engine exhaust markers: (marker, total nozzle temperature, total nozzle pressure, ...)."}
+      ]
+    },
+    {
+      "id": "outlet",
+      "title": "Outlet",
+      "kind": "tab",
+      "items": [
+        {"key": "MARKER_OUTLET", "label": "Outlet", "help": "Outlet markers: (marker, value, ...); the value is the static back pressure, or the target mass flow for MASS_FLOW_OUTLET."},
+        {"key": "INC_OUTLET_TYPE", "label": "Incompressible Outlet Type", "help": "Outlet type of each incompressible outlet, in MARKER_OUTLET order: PRESSURE_OUTLET or MASS_FLOW_OUTLET."},
+        {"key": "MARKER_SUPERSONIC_OUTLET", "label": "Supersonic Outlet", "help": "Supersonic outlet markers, where all flow variables are extrapolated from the interior."},
+        {"key": "MARKER_ENGINE_INFLOW", "label": "Engine Inflow", "help": "Engine inflow (fan face) markers: (marker, target, ...); the target follows ENGINE_INFLOW_TYPE (Mach, mass flow or pressure)."}
+      ]
+    },
+    {
+      "id": "wall",
+      "title": "Wall",
+      "kind": "tab",
+      "see_also": [{"panel": "turbulence", "note": "Constants of the wall functions"}],
+      "items": [
+        {"key": "MARKER_HEATFLUX", "label": "Heat Flux Wall", "help": "No-slip walls with a fixed heat flux: (marker, wall heat flux, ...); a zero flux gives an adiabatic wall."},
+        {"key": "MARKER_ISOTHERMAL", "label": "Isothermal Wall", "help": "No-slip walls with a fixed temperature: (marker, wall temperature, ...)."},
+        {"key": "MARKER_HEATTRANSFER", "label": "Convective Heat Transfer Wall", "help": "Walls with a heat transfer coefficient: (marker, heat transfer coefficient, reservoir temperature, ...)."},
+        {"key": "MARKER_EULER", "label": "Slip Wall (Euler)", "help": "Inviscid (slip) wall markers, where only the normal velocity is zero."},
+        {"key": "MARKER_SMOLUCHOWSKI_MAXWELL", "label": "Smoluchowski-Maxwell Slip Wall", "help": "Rarefied-gas walls with velocity slip and temperature jump: (marker, wall temperature, ...)."},
+        {"key": "MARKER_WALL_FUNCTIONS", "label": "Wall Function", "help": "Per viscous wall: the wall function type, then its values (equilibrium and logarithmic: exchange distance, stretching factor, number of points)."},
+        {"key": "WALL_ROUGHNESS", "label": "Sand-Grain Roughness Height", "help": "Equivalent sand-grain roughness height per wall: (marker, roughness height, ...); 0 gives a smooth wall."},
+        {"key": "MARKER_WALL_SPECIES", "label": "Wall Species", "help": "Species conditions per wall: (marker, FLUX or VALUE, value, ...), one pair per species."},
+        {"key": "MARKER_EMISSIVITY", "label": "Wall Emissivity", "help": "Wall emissivity for radiation: (marker, emissivity, ...)."}
+      ]
+    },
+    {
+      "id": "misc_geometric",
+      "title": "Misc.: Symmetry, Periodic and Internal",
+      "kind": "tab",
+      "items": [
+        {"key": "MARKER_SYM", "label": "Symmetry", "help": "Symmetry plane boundaries: zero normal velocity and zero normal gradients of the other variables."},
+        {"key": "MARKER_PERIODIC", "label": "Periodic", "help": "Periodic pairs: (marker, donor marker, rotation centre x y z, rotation angles x y z, translation x y z, ...)."},
+        {"key": "MARKER_INTERNAL", "label": "Internal Surface", "help": "Internal boundary markers: surfaces inside the flow domain."},
+        {"key": "MARKER_NEARFIELD", "label": "Near-Field", "help": "Near-field boundary markers."},
+        {"key": "MARKER_CUSTOM", "label": "Custom Boundary", "help": "Custom boundary markers, whose condition is the one coded in SU2's custom boundary routine."}
+      ]
+    },
+    {
+      "id": "misc_characteristic",
+      "title": "Misc.: Riemann, Giles and Turbomachinery",
+      "kind": "tab",
+      "applies_when": {"ref": "is_compressible"},
+      "see_also": [{"panel": "turbomachinery", "note": "Giles hub and shroud relaxation and the other turbomachinery settings"}],
+      "items": [
+        {"key": "MARKER_RIEMANN", "label": "Riemann", "help": "Per marker: the Riemann type, two values set by that type (for example total pressure and total temperature), then the flow direction x, y, z."},
+        {"key": "MARKER_GILES", "label": "Giles", "help": "Per marker: the Giles type, two values set by that type, the flow direction x, y, z, then the relaxation factors of the average and Fourier parts."},
+        {"key": "MARKER_TURBOMACHINERY", "label": "Turbomachinery Inflow and Outflow", "help": "Inflow and outflow marker of each blade row, as pairs (inflow, outflow); the turbomachinery averages and performance use these markers."},
+        {"key": "MARKER_MIXINGPLANE_INTERFACE", "label": "Mixing Plane Interface", "help": "Marker pairs between blade rows where the mixing plane is applied."},
+        {"key": "MARKER_SHROUD", "label": "Shroud", "help": "Shroud markers, where the velocity is forced to zero (used with a rotating frame)."}
+      ]
+    },
+    {
+      "id": "misc_actuator_disk",
+      "title": "Misc.: Actuator Disk",
+      "kind": "tab",
+      "applies_when": {"ref": "is_flow"},
+      "items": [
+        {"key": "MARKER_ACTDISK", "label": "Actuator Disk", "help": "Per disk: inlet and outlet face, two takeoff values and rev/min, two cruise values and rev/min, following ACTDISK_TYPE. MASSFLOW and POWER units from v8.4 code."},
+        {"key": "MARKER_ACTDISK_BEM_CG", "label": "BEM Centre of Gravity", "help": "Disk centre for the blade element method: (inlet face, outlet face, inlet x y z, outlet x y z)."},
+        {"key": "MARKER_ACTDISK_BEM_AXIS", "label": "BEM Axis", "help": "Disk axis for the blade element method: (inlet face, outlet face, inlet x y z, outlet x y z)."}
+      ]
+    },
+    {
+      "id": "misc_interfaces",
+      "title": "Misc.: Zone Interfaces",
+      "kind": "tab",
+      "see_also": [{"panel": "cht_coupling", "note": "Coupling method of the conjugate heat transfer interfaces"}],
+      "items": [
+        {"key": "MARKER_FLUID_INTERFACE", "label": "Fluid Interface", "help": "Fluid interface boundary markers, given as marker pairs."},
+        {"key": "MARKER_CHT_INTERFACE", "label": "CHT Interface", "help": "Conjugate heat transfer interface markers, given as marker pairs between a fluid and a solid zone."},
+        {"key": "MARKER_ZONE_INTERFACE", "label": "Zone Interface", "help": "Zone interface markers of a multizone problem, given as marker pairs."}
+      ]
+    },
+    {
+      "id": "misc_structural",
+      "title": "Misc.: Structural",
+      "kind": "tab",
+      "applies_when": {"any": [{"ref": "is_fea"}, {"ref": "is_multizone"}]},
+      "items": [
+        {"key": "MARKER_CLAMPED", "label": "Clamped", "help": "Clamped (fixed) structural boundary markers."},
+        {"key": "MARKER_DISPLACEMENT", "label": "Prescribed Displacement", "help": "Displacement boundaries: (marker, displacement, multiplier, direction x, y, z, ...)."},
+        {"key": "MARKER_NORMAL_DISPL", "label": "Normal Displacement", "help": "Displacement normal to the surface: (marker, displacement, ...)."},
+        {"key": "MARKER_LOAD", "label": "Directional Load", "help": "Load boundaries: (marker, load, multiplier, direction x, y, z, ...). The load is a traction (force per area); unit from v8.4 code."},
+        {"key": "MARKER_PRESSURE", "label": "Pressure Load", "help": "Uniform pressure load on the structure: (marker, pressure, ...)."},
+        {"key": "MARKER_DAMPER", "label": "Damper", "help": "Damper boundaries: (marker, damping constant, ...); force = -area x constant x velocity, so N s/m^3 (unit from v8.4 code)."},
+        {"key": "MARKER_FLUID_LOAD", "label": "Fluid Load Surface", "help": "Markers where the flow load is computed (fluid zone) or applied (structural zone) in fluid-structure interaction."}
+      ]
+    },
+    {
+      "id": "roles",
+      "title": "Marker Roles",
+      "kind": "tab",
+      "items": [
+        {"key": "MARKER_PYTHON_CUSTOM", "label": "Python Custom Boundary", "help": "Markers whose boundary values can be set from SU2's Python wrapper."},
+        {"key": "MARKER_CREATE_COPY", "label": "Copied Marker", "help": "Pairs (original, copy name): SU2 duplicates the marker on mesh read, so a thermoelastic case can give one boundary a thermal and a structural condition."}
+      ]
+    }
+  ]
+}

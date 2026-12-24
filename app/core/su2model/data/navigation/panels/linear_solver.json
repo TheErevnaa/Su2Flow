@@ -1,0 +1,66 @@
+{
+  "id": "linear_solver",
+  "title": "Linear Solvers",
+  "summary": "Linear solver and preconditioner of the main implicit system, the discrete adjoint system and the pressure-correction system, and PaStiX settings.",
+  "kind": "dialog",
+  "groups": [
+    {
+      "id": "main",
+      "title": "Main System",
+      "kind": "tab",
+      "see_also": [{"panel": "mesh_deformation", "note": "Linear solver of the mesh deformation system"}],
+      "items": [
+        {"key": "LINEAR_SOLVER", "label": "Linear Solver", "help": "Krylov solver or smoother of the implicit system, or a PaStiX direct factorization."},
+        {"key": "LINEAR_SOLVER_ERROR", "label": "Linear Solver Tolerance", "help": "Convergence tolerance (relative residual reduction) of the linear solver for the implicit system."},
+        {"key": "LINEAR_SOLVER_ITER", "label": "Maximum Linear Iterations", "help": "Maximum number of iterations of the linear solver for the implicit system."},
+        {"key": "LINEAR_SOLVER_RESTART_FREQUENCY", "label": "Restart Interval", "help": "Iterations between restarts of RESTARTED_FGMRES and FGCRODR (10 by default)."},
+        {"key": "LINEAR_SOLVER_RESTART_DEFLATION", "label": "Deflation Vectors", "help": "Number of vectors FGCRODR keeps for deflation at a restart."},
+        {"key": "LINEAR_SOLVER_SMOOTHER_RELAXATION", "label": "Smoother Relaxation Factor", "help": "Relaxation factor of smoother-type solvers (LINEAR_SOLVER= SMOOTHER)."},
+        {"key": "LINEAR_SOLVER_INNER", "label": "Inner Solver", "help": "Inner solver for nested preconditioning: NONE, BCGSTAB (flexible outer solvers only) or SMOOTHER."}
+      ]
+    },
+    {
+      "id": "preconditioner",
+      "title": "Preconditioner",
+      "kind": "tab",
+      "items": [
+        {"key": "LINEAR_SOLVER_PREC", "label": "Preconditioner", "help": "Preconditioner of the Krylov solver, or the kind of smoother."},
+        {"key": "LINEAR_SOLVER_ILU_FILL_IN", "label": "ILU Fill-In Level", "help": "Fill-in level of the ILU preconditioner (0 by default)."},
+        {"key": "LINEAR_SOLVER_ILU_LEVEL_SCHEDULING", "label": "ILU Level Scheduling", "help": "Use level scheduling instead of block decomposition for the threaded ILU, for stiff problems; default YES for elasticity."},
+        {"key": "LINEAR_SOLVER_PREC_THREADS", "label": "Preconditioner Threads", "help": "Threads per MPI rank for the ILU and LU-SGS preconditioners; 0 uses the same number as the rest of the solver."}
+      ]
+    },
+    {
+      "id": "adjoint",
+      "title": "Discrete Adjoint System",
+      "kind": "tab",
+      "applies_when": {"any": [{"eq": ["MATH_PROBLEM", "DISCRETE_ADJOINT"]}, {"eq": ["GRADIENT_METHOD", "DISCRETE_ADJOINT"]}]},
+      "items": [
+        {"key": "DISCADJ_LIN_SOLVER", "label": "Discrete Adjoint Linear Solver", "help": "Linear solver of the discrete adjoint system (smoothers not supported); replaces LINEAR_SOLVER in the SU2_*_AD codes."},
+        {"key": "DISCADJ_LIN_PREC", "label": "Discrete Adjoint Preconditioner", "help": "Preconditioner of the discrete adjoint linear solver (JACOBI or ILU); replaces LINEAR_SOLVER_PREC in the SU2_*_AD codes."}
+      ]
+    },
+    {
+      "id": "poisson",
+      "title": "Pressure Correction System",
+      "kind": "tab",
+      "applies_when": {"ref": "pressure_based"},
+      "items": [
+        {"key": "POISSON_LINEAR_SOLVER", "label": "Pressure Correction Linear Solver", "help": "Linear solver of the pressure-correction (Poisson) equation of the pressure-based solver."},
+        {"key": "POISSON_LINEAR_SOLVER_PREC", "label": "Pressure Correction Preconditioner", "help": "Preconditioner of the pressure-correction (Poisson) linear solver."},
+        {"key": "POISSON_LINEAR_SOLVER_ERROR", "label": "Pressure Correction Tolerance", "help": "Convergence tolerance of the pressure-correction (Poisson) linear solver."},
+        {"key": "POISSON_LINEAR_SOLVER_ITER", "label": "Pressure Correction Iterations", "help": "Maximum number of iterations of the pressure-correction (Poisson) linear solver."}
+      ]
+    },
+    {
+      "id": "pastix",
+      "title": "PaStiX",
+      "kind": "tab",
+      "items": [
+        {"key": "PASTIX_FACTORIZATION_FREQUENCY", "label": "Refactorization Interval", "help": "Number of matrix builds that trigger a new PaStiX factorization; 0 factorizes only once."},
+        {"key": "PASTIX_FILL_LEVEL", "label": "PaStiX ILU Fill Level", "help": "Level of fill of the PaStiX incomplete LU factorization."},
+        {"key": "PASTIX_VERBOSITY_LEVEL", "label": "Verbosity Level", "help": "PaStiX output: 0 quiet, 1 during factorization and cleanup, 2 more detail."}
+      ]
+    }
+  ]
+}

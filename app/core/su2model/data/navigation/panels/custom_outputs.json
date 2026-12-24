@@ -1,0 +1,25 @@
+{
+  "id": "custom_outputs",
+  "title": "Output Options",
+  "summary": "The averaging of the analyzed surfaces and user-defined output expressions.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "surface_average",
+      "title": "Surface Analysis Averaging",
+      "kind": "box",
+      "applies_when": {"ref": "thermal"},
+      "items": [
+        {"key": "MARKER_ANALYZE_AVERAGE", "label": "Surface Averaging Method", "help": "How values on the analyzed boundaries (MARKER_ANALYZE) are averaged: AREA or MASSFLUX."}
+      ]
+    },
+    {
+      "id": "custom",
+      "title": "User-Defined Outputs",
+      "kind": "box",
+      "items": [
+        {"key": "CUSTOM_OUTPUTS", "label": "Custom Output Definitions", "help": "User-defined functions of output fields, available on screen and in the history (see SU2 TestCases/user_defined_functions)."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "mesh",
+  "title": "Mesh",
+  "summary": "Mesh input and output files, and the built-in box mesh.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "mesh_input",
+      "title": "Mesh Input",
+      "kind": "box",
+      "items": [
+        {"key": "MESH_FILENAME", "label": "Mesh File", "help": "Name of the mesh input file."},
+        {"key": "MESH_FORMAT", "label": "Mesh Format", "help": "Format of the mesh input: SU2, SU2B (binary), CGNS, or a built-in RECTANGLE (2D) or BOX (3D) mesh."},
+        {"key": "REORIENT_ELEMENTS", "label": "Reorient Flipped Elements", "help": "Automatically reorient elements that seem flipped (negative volume)."}
+      ]
+    },
+    {
+      "id": "box_mesh",
+      "title": "Built-In Box Mesh",
+      "kind": "box",
+      "applies_when": {"in": ["MESH_FORMAT", ["RECTANGLE", "BOX"]]},
+      "items": [
+        {"key": "MESH_BOX_SIZE", "components": ["x", "y", "z"], "label": "Grid Points per Direction", "help": "Number of grid points of the RECTANGLE or BOX mesh in x, y and z; three values (default 33, 33, 33)."},
+        {"key": "MESH_BOX_LENGTH", "components": ["x", "y", "z"], "label": "Box Length", "help": "Length of the RECTANGLE or BOX mesh in the x, y and z directions."},
+        {"key": "MESH_BOX_OFFSET", "components": ["x", "y", "z"], "label": "Box Offset", "help": "Offset of the RECTANGLE or BOX mesh from the origin in the x, y and z directions."},
+        {"key": "MESH_BOX_POLY_SOL_FEM", "label": "FEM Polynomial Degree", "help": "Polynomial degree of the FEM solution on the RECTANGLE or BOX mesh."}
+      ]
+    },
+    {
+      "id": "mesh_output",
+      "title": "Mesh Output",
+      "kind": "box",
+      "items": [
+        {"key": "MESH_OUT_FILENAME", "label": "Output Mesh File", "help": "Name of the mesh output file, written when a mesh is converted, scaled or deformed."},
+        {"key": "MESH_OUT_FORMAT", "label": "Output Mesh Format", "help": "Format of the mesh output file: SU2 or SU2B (binary)."}
+      ]
+    }
+  ]
+}

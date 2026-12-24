@@ -1,0 +1,45 @@
+{
+  "_about": [
+    "Reviewed exceptions to the P4 gate: a key set in a dry-run-clean tutorial that the predicate flags as inapplicable.",
+    "Each entry is a key SU2 v8.6 really ignores in that file (a leftover from config_template.cfg or a copied case); the predicate is right.",
+    "Paths are relative to Tutorials_KNO_DB_1, with forward slashes. The gate test fails on an entry that no longer matches a warning."
+  ],
+  "su2_version": "8.6.0",
+  "entries": [
+    {
+      "file": "compressible_flow/Transitional_Airfoil/Langtry_and_Menter/NLF/transitional_LM_model_ConfigFile.cfg",
+      "key": "ACENTRIC_FACTOR",
+      "reason": "FLUID_MODEL= IDEAL_GAS. The acentric factor is a parameter of the Peng-Robinson model (PR_GAS) only; the ideal-gas model never reads it."
+    },
+    {
+      "file": "compressible_flow/Transitional_Flat_Plate/Langtry_and_Menter/T3A/transitional_LM_model_ConfigFile.cfg",
+      "key": "ACENTRIC_FACTOR",
+      "reason": "FLUID_MODEL= IDEAL_GAS. The acentric factor is a parameter of the Peng-Robinson model (PR_GAS) only; the ideal-gas model never reads it."
+    },
+    {
+      "file": "compressible_flow/Transitional_Flat_Plate/Langtry_and_Menter/T3A-/transitional_LM_model_ConfigFile.cfg",
+      "key": "ACENTRIC_FACTOR",
+      "reason": "FLUID_MODEL= IDEAL_GAS. The acentric factor is a parameter of the Peng-Robinson model (PR_GAS) only; the ideal-gas model never reads it."
+    },
+    {
+      "file": "compressible_flow/Transitional_Flat_Plate/transitional_BC_model_ConfigFile.cfg",
+      "key": "INLET_TYPE",
+      "reason": "SOLVER= INC_RANS. INLET_TYPE gives the field meaning of compressible inlets; incompressible inlets are typed by INC_INLET_TYPE, which SU2 checks marker by marker (CConfig.cpp:5618)."
+    },
+    {
+      "file": "incompressible_flow/Inc_Laminar_Flat_Plate/lam_flatplate.cfg",
+      "key": "PRANDTL_TURB",
+      "reason": "SOLVER= INC_NAVIER_STOKES, laminar: there is no eddy viscosity, so the turbulent Prandtl number never enters the energy equation."
+    },
+    {
+      "file": "multiphysics/contact_resistance_cht/fluid.cfg",
+      "key": "FREESTREAM_TEMPERATURE",
+      "reason": "Incompressible zone (SOLVER= INC_NAVIER_STOKES). The incompressible solver initializes temperature from INC_TEMPERATURE_INIT; the compressible freestream temperature is not an input there (regime set at CConfig.cpp:4221)."
+    },
+    {
+      "file": "multiphysics/contact_resistance_cht/fluid.cfg",
+      "key": "REF_DIMENSIONALIZATION",
+      "reason": "Incompressible zone. The incompressible nondimensionalization is chosen by INC_NONDIM (checked at CConfig.cpp:5610); REF_DIMENSIONALIZATION is the compressible one."
+    }
+  ]
+}

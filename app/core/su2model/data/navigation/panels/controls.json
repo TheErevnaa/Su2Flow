@@ -1,0 +1,64 @@
+{
+  "id": "controls",
+  "title": "Solution Controls",
+  "summary": "CFL number and adaptive CFL, solution update limits, Newton-Krylov and the pressure-based algorithm.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "cfl",
+      "title": "CFL Number",
+      "kind": "box",
+      "applies_when": {"ref": "pseudo_time"},
+      "items": [
+        {"key": "CFL_NUMBER", "label": "CFL Number", "help": "Courant-Friedrichs-Lewy number of the finest grid; the initial value when the adaptive CFL is on."},
+        {"key": "CFL_ADAPT", "label": "Adaptive CFL", "help": "Adapt the local CFL number to the solution progress, within the limits of CFL_ADAPT_PARAM."},
+        {"key": "CFL_ADAPT_PARAM", "components": [{"name": "factor_down", "label": "Factor down", "max": 1}, {"name": "factor_up", "label": "Factor up", "min": 1}, {"name": "cfl_min", "label": "Minimum CFL", "at_most": "cfl_max"}, {"name": "cfl_max", "label": "Maximum CFL"}, {"name": "linear_residual", "label": "Acceptable linear residual (optional)"}, {"name": "start_iteration", "label": "Start iteration (optional)", "integer": true}], "label": "Adaptive CFL Parameters", "help": "( factor-down, factor-up, CFL min, CFL max, acceptable linear solver convergence, start iteration ) of the adaptive CFL."},
+        {"key": "MAX_DELTA_TIME", "label": "Maximum Local Time Step", "help": "Upper limit of the time step in local time stepping."},
+        {"key": "RK_ALPHA_COEFF", "label": "Runge-Kutta Coefficients", "help": "Alpha coefficients of the explicit Runge-Kutta stages, one value per stage."}
+      ]
+    },
+    {
+      "id": "update_limits",
+      "title": "Solution Update Limits",
+      "kind": "box",
+      "items": [
+        {"key": "MAX_UPDATE_FLOW", "label": "Maximum Flow Update", "help": "Cap on the under-relaxation factor of the density and energy updates; smaller values are more robust but converge slower."},
+        {"key": "MAX_UPDATE_SA", "label": "Maximum SA Update", "help": "Cap on the under-relaxation factor of the SA variable nu_tilde (not used by the negative SA model)."},
+        {"key": "MAX_UPDATE_SST", "label": "Maximum SST Update", "help": "Cap on the under-relaxation factor of the SST variables k and omega."},
+        {"key": "OUTLIER_MITIGATION_PARAM", "components": [{"name": "start_iteration", "label": "Start iteration", "unit": null}, {"name": "update_frequency", "label": "Update frequency (iterations)", "unit": null}, {"name": "print_frequency", "label": "Print frequency (iterations)", "unit": null}, {"name": "n_sigma", "label": "Number of standard deviations", "unit": null}], "label": "Outlier Mitigation", "help": "Compressible only: treat points whose temperature is beyond N standard deviations as non-physical, as ( I, F, P, N )."}
+      ]
+    },
+    {
+      "id": "newton_krylov",
+      "title": "Newton-Krylov",
+      "kind": "box",
+      "items": [
+        {"key": "NEWTON_KRYLOV", "label": "Newton-Krylov Solver", "help": "Solve the flow equations with a Jacobian-free Newton-Krylov method."}
+      ]
+    },
+    {
+      "id": "newton_krylov_param",
+      "title": "Newton-Krylov Parameters",
+      "kind": "box",
+      "applies_when": {"eq": ["NEWTON_KRYLOV", "YES"]},
+      "items": [
+        {"key": "NEWTON_KRYLOV_IPARAM", "components": [{"name": "startup_iterations", "label": "Startup iterations", "unit": null}, {"name": "precond_iterations", "label": "Preconditioner iterations", "unit": null}, {"name": "tolerance_relaxation", "label": "Tolerance relaxation factor", "unit": null}, {"name": "use_deflation", "label": "Deflation (on if > 0)", "unit": null}], "label": "Newton-Krylov Integer Parameters", "help": "( startup iterations, preconditioner iterations, tolerance relaxation factor, deflation on if > 0 ) of the Newton-Krylov method."},
+        {"key": "NEWTON_KRYLOV_DPARAM", "components": [{"name": "startup_residual_drop", "label": "Startup residual drop", "unit": null}, {"name": "precond_tolerance", "label": "Preconditioner tolerance", "unit": null}, {"name": "full_tolerance_residual_drop", "label": "Full-tolerance residual drop", "unit": null}, {"name": "findiff_step", "label": "Finite-difference step", "unit": null}, {"name": "relaxation", "label": "Relaxation factor", "unit": null}], "label": "Newton-Krylov Real Parameters", "help": "( startup residual drop, precond tolerance, full-tolerance residual drop, finite-difference step, relaxation ) of the Newton-Krylov method."}
+      ]
+    },
+    {
+      "id": "pressure_based",
+      "title": "Pressure-Based Algorithm",
+      "kind": "box",
+      "applies_when": {"ref": "pressure_based"},
+      "see_also": [{"panel": "problem", "note": "KIND_INCOMP_SYSTEM= PRESSURE_BASED selects this algorithm"}],
+      "items": [
+        {"key": "KIND_PB_ITER", "label": "Pressure-Velocity Coupling", "help": "Pressure-velocity coupling of the pressure-based incompressible solver: SIMPLE or SIMPLEC."},
+        {"key": "RELAXATION_FACTOR_PRESSURE", "label": "Pressure Relaxation Factor", "help": "Under-relaxation of the pressure corrections of the SIMPLE algorithm."},
+        {"key": "USE_AUTOMATIC_RELAXATION_FACTORS", "label": "Automatic Relaxation Factors", "help": "Compute the relaxation factors of the flow corrections of the SIMPLE algorithm automatically."},
+        {"key": "PISO_CORRECTIONS", "label": "PISO Corrections", "help": "Number of pressure corrections of the PISO algorithm."},
+        {"key": "TRANSIENT_TERM_REMOVAL_FACTOR", "label": "Transient Term Removal Factor", "help": "Removal factor of the transient term in the momentum coefficients of the pressure equation; must be 0 with SIMPLEC."}
+      ]
+    }
+  ]
+}

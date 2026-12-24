@@ -1,0 +1,113 @@
+{
+  "id": "material",
+  "title": "Material",
+  "summary": "One material: fluid model, density, specific heat, viscosity, conductivity and solid properties.",
+  "kind": "object_editor",
+  "object": "Material",
+  "cardinality": "one",
+  "groups": [
+    {
+      "id": "fluid_model",
+      "title": "Fluid Model",
+      "kind": "tab",
+      "applies_when": {"ref": "is_flow"},
+      "see_also": [{"panel": "nemo", "note": "Gas mixture of SU2_NONEQ and MUTATIONPP"}, {"panel": "species", "note": "Cantera mechanism of FLUID_CANTERA and the flamelet model of FLUID_FLAMELET"}, {"panel": "initialization", "note": "Flame ignition of FLUID_CANTERA"}],
+      "items": [
+        {"key": "FLUID_MODEL", "label": "Fluid Model", "help": "Equation of state and property model of the fluid; the property groups below show the values each model reads."}
+      ]
+    },
+    {
+      "id": "ideal_gas",
+      "title": "Ideal Gas Properties",
+      "kind": "tab",
+      "applies_when": {"ref": "is_compressible"},
+      "items": [
+        {"key": "GAMMA_VALUE", "label": "Ratio of Specific Heats", "help": "Ratio of specific heats cp/cv of the gas (1.4 for air); compressible flows only, fixed at 1.4 with STANDARD_AIR."},
+        {"key": "GAS_CONSTANT", "label": "Specific Gas Constant", "help": "Specific gas constant R (287.058 J/(kg K) for air); compressible flows only, fixed with STANDARD_AIR."}
+      ]
+    },
+    {
+      "id": "real_gas",
+      "title": "Real Gas Critical Properties",
+      "kind": "tab",
+      "applies_when": {"ref": "is_compressible"},
+      "items": [
+        {"key": "CRITICAL_TEMPERATURE", "label": "Critical Temperature", "help": "Critical temperature of the fluid, used by the Van der Waals and Peng-Robinson real-gas models."},
+        {"key": "CRITICAL_PRESSURE", "label": "Critical Pressure", "help": "Critical pressure of the fluid, used by the Van der Waals and Peng-Robinson real-gas models."},
+        {"key": "CRITICAL_DENSITY", "label": "Critical Density", "help": "Critical density of the fluid, given with the real-gas critical properties (SU2 default 263 kg/m^3, the value for MDM)."},
+        {"key": "ACENTRIC_FACTOR", "label": "Acentric Factor", "help": "Acentric factor of the fluid, used by the Peng-Robinson real-gas model (0.035 by default)."}
+      ]
+    },
+    {
+      "id": "density",
+      "title": "Incompressible Density",
+      "kind": "tab",
+      "applies_when": {"ref": "is_incompressible"},
+      "see_also": [{"panel": "energy", "note": "Energy equation, needed by the BOUSSINESQ and VARIABLE density models"}],
+      "items": [
+        {"key": "INC_DENSITY_MODEL", "label": "Density Model", "help": "Density model of the incompressible solver: CONSTANT, BOUSSINESQ, VARIABLE (from the fluid model) or FLAMELET."},
+        {"key": "INC_DENSITY_INIT", "label": "Density", "help": "Density of the incompressible fluid, also the initial density (1.2886 kg/m^3 by default)."},
+        {"key": "THERMAL_EXPANSION_COEFF", "label": "Thermal Expansion Coefficient", "help": "Thermal expansion coefficient for the Boussinesq approximation (0.00347 1/K for air)."}
+      ]
+    },
+    {
+      "id": "specific_heat",
+      "title": "Specific Heat and Molecular Weight",
+      "kind": "tab",
+      "applies_when": {"ref": "thermal"},
+      "items": [
+        {"key": "SPECIFIC_HEAT_CP", "label": "Specific Heat (Cp)", "help": "Specific heat at constant pressure (1004.703 J/(kg K) for air); one value per species for FLUID_MIXTURE; also the solid's cp."},
+        {"key": "CP_POLYCOEFFS", "components": [{"name": "b0", "label": "b0 (constant)", "unit": {"dimension": "specific heat", "si": "J/(kg*K)", "us": "J/(kg*K)"}}, {"name": "b1", "label": "b1 (x T)", "unit": {"dimension": "specific heat per K^1", "si": "J/(kg*K^2)", "us": "J/(kg*K^2)"}}, {"name": "b2", "label": "b2 (x T^2)", "unit": {"dimension": "specific heat per K^2", "si": "J/(kg*K^3)", "us": "J/(kg*K^3)"}}, {"name": "b3", "label": "b3 (x T^3)", "unit": {"dimension": "specific heat per K^3", "si": "J/(kg*K^4)", "us": "J/(kg*K^4)"}}, {"name": "b4", "label": "b4 (x T^4)", "unit": {"dimension": "specific heat per K^4", "si": "J/(kg*K^5)", "us": "J/(kg*K^5)"}}], "label": "Cp Polynomial Coefficients", "help": "cp(T) = b0 + b1 T + ... + b4 T^4 with T in K (incompressible, SI only); used by INC_IDEAL_GAS_POLY."},
+        {"key": "MOLECULAR_WEIGHT", "label": "Molecular Weight", "help": "Molecular weight of the gas (28.96 g/mol for air); one value per species for FLUID_MIXTURE."}
+      ]
+    },
+    {
+      "id": "viscosity",
+      "title": "Viscosity",
+      "kind": "tab",
+      "applies_when": {"ref": "is_viscous"},
+      "see_also": [{"panel": "species", "note": "Cantera mechanism of the CANTERA viscosity model"}, {"panel": "initialization", "note": "Flame ignition of a Cantera case"}],
+      "items": [
+        {"key": "VISCOSITY_MODEL", "label": "Viscosity Model", "help": "Laminar viscosity model: constant, Sutherland's law, polynomial, or taken from a flamelet table, CoolProp or Cantera."},
+        {"key": "MU_CONSTANT", "label": "Dynamic Viscosity", "help": "Constant laminar dynamic viscosity for CONSTANT_VISCOSITY (1.716e-5 Pa s for air); one value per species for a mixture."},
+        {"key": "MU_REF", "label": "Sutherland Reference Viscosity", "help": "Reference viscosity of Sutherland's law (1.716e-5 Pa s for air); one value per species for a mixture."},
+        {"key": "MU_T_REF", "label": "Sutherland Reference Temperature", "help": "Reference temperature of Sutherland's law (273.15 K for air); one value per species for a mixture."},
+        {"key": "SUTHERLAND_CONSTANT", "label": "Sutherland Constant", "help": "Sutherland constant S of Sutherland's law (110.4 K for air); one value per species for a mixture."},
+        {"key": "MU_POLYCOEFFS", "components": [{"name": "b0", "label": "b0 (constant)", "unit": {"dimension": "dynamic viscosity", "si": "Pa*s", "us": "Pa*s"}}, {"name": "b1", "label": "b1 (x T)", "unit": {"dimension": "dynamic viscosity per K^1", "si": "Pa*s/K", "us": "Pa*s/K"}}, {"name": "b2", "label": "b2 (x T^2)", "unit": {"dimension": "dynamic viscosity per K^2", "si": "Pa*s/K^2", "us": "Pa*s/K^2"}}, {"name": "b3", "label": "b3 (x T^3)", "unit": {"dimension": "dynamic viscosity per K^3", "si": "Pa*s/K^3", "us": "Pa*s/K^3"}}, {"name": "b4", "label": "b4 (x T^4)", "unit": {"dimension": "dynamic viscosity per K^4", "si": "Pa*s/K^4", "us": "Pa*s/K^4"}}], "label": "Viscosity Polynomial Coefficients", "help": "mu(T) = b0 + b1 T + ... + b4 T^4 with T in K (incompressible, SI only); used by POLYNOMIAL_VISCOSITY."},
+        {"key": "MIXING_VISCOSITY_MODEL", "label": "Mixture Viscosity Model", "help": "Rule that mixes the species viscosities of a FLUID_MIXTURE: WILKE or DAVIDSON (default)."}
+      ]
+    },
+    {
+      "id": "conductivity",
+      "title": "Thermal Conductivity",
+      "kind": "tab",
+      "applies_when": {"any": [{"ref": "is_viscous"}, {"ref": "is_heat"}]},
+      "see_also": [{"panel": "species", "note": "Cantera mechanism of the CANTERA conductivity model"}, {"panel": "initialization", "note": "Flame ignition of a Cantera case"}],
+      "items": [
+        {"key": "CONDUCTIVITY_MODEL", "label": "Thermal Conductivity Model", "help": "Laminar thermal conductivity model: constant, constant Prandtl number, polynomial, or from a flamelet table, CoolProp or Cantera."},
+        {"key": "THERMAL_CONDUCTIVITY_CONSTANT", "label": "Thermal Conductivity", "help": "Constant thermal conductivity for CONSTANT_CONDUCTIVITY and for the heat solver (0.0257 W/(m K) for air)."},
+        {"key": "PRANDTL_LAM", "label": "Laminar Prandtl Number", "help": "Laminar Prandtl number for CONSTANT_PRANDTL (0.72 for air); one value per species for a mixture."},
+        {"key": "KT_POLYCOEFFS", "components": [{"name": "b0", "label": "b0 (constant)", "unit": {"dimension": "thermal conductivity", "si": "W/(m*K)", "us": "W/(m*K)"}}, {"name": "b1", "label": "b1 (x T)", "unit": {"dimension": "thermal conductivity per K^1", "si": "W/(m*K^2)", "us": "W/(m*K^2)"}}, {"name": "b2", "label": "b2 (x T^2)", "unit": {"dimension": "thermal conductivity per K^2", "si": "W/(m*K^3)", "us": "W/(m*K^3)"}}, {"name": "b3", "label": "b3 (x T^3)", "unit": {"dimension": "thermal conductivity per K^3", "si": "W/(m*K^4)", "us": "W/(m*K^4)"}}, {"name": "b4", "label": "b4 (x T^4)", "unit": {"dimension": "thermal conductivity per K^4", "si": "W/(m*K^5)", "us": "W/(m*K^5)"}}], "label": "Conductivity Polynomial Coefficients", "help": "k(T) = b0 + b1 T + ... + b4 T^4 with T in K (incompressible, SI only); used by POLYNOMIAL_CONDUCTIVITY."},
+        {"key": "TURBULENT_CONDUCTIVITY_MODEL", "label": "Turbulent Conductivity Model", "help": "Turbulent thermal conductivity model of RANS: CONSTANT_PRANDTL_TURB (default) or NONE."},
+        {"key": "PRANDTL_TURB", "label": "Turbulent Prandtl Number", "help": "Turbulent Prandtl number for CONSTANT_PRANDTL_TURB (0.9 for air); one value per species for a mixture."}
+      ]
+    },
+    {
+      "id": "solid",
+      "title": "Solid Material",
+      "kind": "tab",
+      "applies_when": {"any": [{"ref": "is_heat"}, {"ref": "is_fea"}]},
+      "see_also": [{"panel": "structural", "note": "Electric field of the IDEAL_DE dielectric elastomer model"}],
+      "items": [
+        {"key": "MATERIAL_DENSITY", "label": "Solid Density", "help": "Density of the solid, for the heat solver and the structural solver; one value per material region."},
+        {"key": "MATERIAL_MODEL", "label": "Material Model", "help": "Constitutive model of the solid: LINEAR_ELASTIC, NEO_HOOKEAN, KNOWLES or IDEAL_DE (dielectric elastomer)."},
+        {"key": "MATERIAL_COMPRESSIBILITY", "label": "Material Compressibility", "help": "Compressibility of the solid material: COMPRESSIBLE or NEARLY_INCOMPRESSIBLE."},
+        {"key": "ELASTICITY_MODULUS", "label": "Young's Modulus", "help": "Modulus of elasticity of the solid; one value per material region."},
+        {"key": "POISSON_RATIO", "label": "Poisson's Ratio", "help": "Poisson's ratio of the solid; one value per material region."},
+        {"key": "FORMULATION_ELASTICITY_2D", "label": "2D Elasticity Formulation", "help": "Formulation of the two-dimensional elasticity solver: PLANE_STRAIN (default) or PLANE_STRESS."},
+        {"key": "MATERIAL_THERMAL_EXPANSION_COEFF", "label": "Solid Thermal Expansion Coefficient", "help": "Thermal expansion coefficient of the solid; one value per material region."},
+        {"key": "MATERIAL_REFERENCE_TEMPERATURE", "label": "Stress-Free Reference Temperature", "help": "Temperature at which thermal expansion causes no stress in the solid (288.15 K by default)."}
+      ]
+    }
+  ]
+}

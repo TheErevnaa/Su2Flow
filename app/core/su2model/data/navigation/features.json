@@ -1,0 +1,3419 @@
+{
+ "format": "su2gui-features",
+ "version": "1",
+ "su2_version": "8.6.0",
+ "about": [
+  "Feature coverage matrix data (plan section 7.2, 'Feature coverage'): every feature set of SU2 v8.6.0, its values and the option keys that give each value its functionality.",
+  "A feature set is one selecting key (or one object type with kinds) and its values. Values are taken from the schema's allowed_values or objects/boundary.py KINDS, so a new SU2 value fails test_navigation_features.py. Source-only sets (values_from su2_source / su2_python) name the SU2 file whose text lists the values.",
+  "keys: derived from the schema's applies_when predicates (positive atoms that name the selector and the value), plus keys read for that value in the SU2 v8.6.0 source (Common/src/CConfig.cpp, config_template.cfg, SU2_PY). 'derive: selectors_only' keeps only the enum keys of the derivation (SOLVER would otherwise list every flow key).",
+  "case: raw values set (Case.set_raw) before the selector; set_as: raw text of the selector, {value} replaced. A value's own case replaces the set's case.",
+  "No locations are stored here: the matrix computes them with Navigation.locate() (tools/nav_feature_matrix.py).",
+  "plain_options: enum keys whose values are plain settings, not features.",
+  "not_exercised: values whose minimal case cannot be made simply, with a reviewed reason."
+ ],
+ "feature_sets": [
+  {
+   "id": "solver",
+   "title": "Solver",
+   "selector": "SOLVER",
+   "values_from": "schema",
+   "note": "Keys of a solver value: the model and scheme selectors it offers (derived from the schema predicates, enum keys only) plus the solver-specific selectors of CConfig.cpp.",
+   "set_as": "{value}",
+   "case": {},
+   "derive": "selectors_only",
+   "values": [
+    {"value": "NONE", "keys": []},
+    {
+     "value": "EULER",
+     "keys": [
+      "CONV_NUM_METHOD_FLOW",
+      "FLUID_MODEL",
+      "FREESTREAM_OPTION",
+      "INIT_OPTION",
+      "INLET_TYPE",
+      "KIND_SCALAR_MODEL",
+      "KIND_TURB_MODEL",
+      "MARKER_GILES",
+      "MARKER_RIEMANN",
+      "MGCYCLE",
+      "NUM_METHOD_GRAD",
+      "OBJECTIVE_FUNCTION",
+      "REF_DIMENSIONALIZATION",
+      "TIME_DISCRE_FLOW",
+      "TURBOMACHINERY_KIND"
+     ]
+    },
+    {
+     "value": "NAVIER_STOKES",
+     "keys": [
+      "CONDUCTIVITY_MODEL",
+      "CONV_NUM_METHOD_FLOW",
+      "FLUID_MODEL",
+      "FREESTREAM_OPTION",
+      "INIT_OPTION",
+      "INLET_TYPE",
+      "KIND_SCALAR_MODEL",
+      "KIND_TURB_MODEL",
+      "MARKER_GILES",
+      "MARKER_RIEMANN",
+      "MGCYCLE",
+      "NUM_METHOD_GRAD",
+      "OBJECTIVE_FUNCTION",
+      "REF_DIMENSIONALIZATION",
+      "TIME_DISCRE_FLOW",
+      "TURBOMACHINERY_KIND",
+      "VISCOSITY_MODEL"
+     ]
+    },
+    {
+     "value": "RANS",
+     "keys": [
+      "CONDUCTIVITY_MODEL",
+      "CONV_NUM_METHOD_FLOW",
+      "FLUID_MODEL",
+      "FREESTREAM_OPTION",
+      "INIT_OPTION",
+      "INLET_TYPE",
+      "KIND_SCALAR_MODEL",
+      "KIND_TURB_MODEL",
+      "MARKER_GILES",
+      "MARKER_RIEMANN",
+      "MGCYCLE",
+      "NUM_METHOD_GRAD",
+      "OBJECTIVE_FUNCTION",
+      "REF_DIMENSIONALIZATION",
+      "TIME_DISCRE_FLOW",
+      "TURBOMACHINERY_KIND",
+      "VISCOSITY_MODEL"
+     ]
+    },
+    {
+     "value": "INC_EULER",
+     "keys": [
+      "CONV_NUM_METHOD_FLOW",
+      "FLUID_MODEL",
+      "INC_DENSITY_MODEL",
+      "INC_INLET_TYPE",
+      "INC_NONDIM",
+      "INC_OUTLET_TYPE",
+      "INIT_OPTION_INC",
+      "KIND_INCOMP_SYSTEM",
+      "KIND_SCALAR_MODEL",
+      "KIND_STREAMWISE_PERIODIC",
+      "KIND_TURB_MODEL",
+      "MGCYCLE",
+      "NUM_METHOD_GRAD",
+      "OBJECTIVE_FUNCTION",
+      "RADIATION_MODEL",
+      "TIME_DISCRE_FLOW"
+     ]
+    },
+    {
+     "value": "INC_NAVIER_STOKES",
+     "keys": [
+      "CONDUCTIVITY_MODEL",
+      "CONV_NUM_METHOD_FLOW",
+      "FLUID_MODEL",
+      "INC_DENSITY_MODEL",
+      "INC_INLET_TYPE",
+      "INC_NONDIM",
+      "INC_OUTLET_TYPE",
+      "INIT_OPTION_INC",
+      "KIND_INCOMP_SYSTEM",
+      "KIND_SCALAR_MODEL",
+      "KIND_STREAMWISE_PERIODIC",
+      "KIND_TURB_MODEL",
+      "MGCYCLE",
+      "NUM_METHOD_GRAD",
+      "OBJECTIVE_FUNCTION",
+      "RADIATION_MODEL",
+      "TIME_DISCRE_FLOW",
+      "VISCOSITY_MODEL"
+     ]
+    },
+    {
+     "value": "INC_RANS",
+     "keys": [
+      "CONDUCTIVITY_MODEL",
+      "CONV_NUM_METHOD_FLOW",
+      "FLUID_MODEL",
+      "INC_DENSITY_MODEL",
+      "INC_INLET_TYPE",
+      "INC_NONDIM",
+      "INC_OUTLET_TYPE",
+      "INIT_OPTION_INC",
+      "KIND_INCOMP_SYSTEM",
+      "KIND_SCALAR_MODEL",
+      "KIND_STREAMWISE_PERIODIC",
+      "KIND_TURB_MODEL",
+      "MGCYCLE",
+      "NUM_METHOD_GRAD",
+      "OBJECTIVE_FUNCTION",
+      "RADIATION_MODEL",
+      "TIME_DISCRE_FLOW",
+      "VISCOSITY_MODEL"
+     ]
+    },
+    {
+     "value": "FEM_EULER",
+     "keys": [
+      "NUM_METHOD_FEM_FLOW",
+      "RIEMANN_SOLVER_FEM",
+      "TIME_DISCRE_FEM_FLOW",
+      "KIND_FEM_DG_SHOCK",
+      "FLUID_MODEL",
+      "FREESTREAM_OPTION",
+      "INIT_OPTION",
+      "INLET_TYPE",
+      "KIND_SCALAR_MODEL",
+      "KIND_TURB_MODEL",
+      "MARKER_RIEMANN",
+      "NUM_METHOD_GRAD",
+      "OBJECTIVE_FUNCTION",
+      "REF_DIMENSIONALIZATION"
+     ]
+    },
+    {
+     "value": "FEM_NAVIER_STOKES",
+     "keys": [
+      "NUM_METHOD_FEM_FLOW",
+      "RIEMANN_SOLVER_FEM",
+      "TIME_DISCRE_FEM_FLOW",
+      "KIND_FEM_DG_SHOCK",
+      "CONDUCTIVITY_MODEL",
+      "FLUID_MODEL",
+      "FREESTREAM_OPTION",
+      "INIT_OPTION",
+      "INLET_TYPE",
+      "KIND_SCALAR_MODEL",
+      "KIND_TURB_MODEL",
+      "MARKER_RIEMANN",
+      "NUM_METHOD_GRAD",
+      "OBJECTIVE_FUNCTION",
+      "REF_DIMENSIONALIZATION",
+      "VISCOSITY_MODEL"
+     ]
+    },
+    {
+     "value": "FEM_LES",
+     "keys": [
+      "NUM_METHOD_FEM_FLOW",
+      "RIEMANN_SOLVER_FEM",
+      "TIME_DISCRE_FEM_FLOW",
+      "KIND_FEM_DG_SHOCK",
+      "KIND_SGS_MODEL",
+      "CONDUCTIVITY_MODEL",
+      "FLUID_MODEL",
+      "FREESTREAM_OPTION",
+      "INIT_OPTION",
+      "INLET_TYPE",
+      "KIND_SCALAR_MODEL",
+      "KIND_TURB_MODEL",
+      "MARKER_RIEMANN",
+      "NUM_METHOD_GRAD",
+      "OBJECTIVE_FUNCTION",
+      "REF_DIMENSIONALIZATION",
+      "VISCOSITY_MODEL"
+     ]
+    },
+    {
+     "value": "NEMO_EULER",
+     "keys": [
+      "GAS_MODEL",
+      "GAS_COMPOSITION",
+      "TRANSPORT_COEFF_MODEL",
+      "CONV_NUM_METHOD_FLOW",
+      "FLUID_MODEL",
+      "FREESTREAM_OPTION",
+      "INIT_OPTION",
+      "INLET_TYPE",
+      "KIND_SCALAR_MODEL",
+      "KIND_TURB_MODEL",
+      "MARKER_GILES",
+      "MARKER_RIEMANN",
+      "MGCYCLE",
+      "NUM_METHOD_GRAD",
+      "OBJECTIVE_FUNCTION",
+      "REF_DIMENSIONALIZATION",
+      "TIME_DISCRE_FLOW",
+      "TURBOMACHINERY_KIND"
+     ]
+    },
+    {
+     "value": "NEMO_NAVIER_STOKES",
+     "keys": [
+      "GAS_MODEL",
+      "GAS_COMPOSITION",
+      "TRANSPORT_COEFF_MODEL",
+      "CONDUCTIVITY_MODEL",
+      "CONV_NUM_METHOD_FLOW",
+      "FLUID_MODEL",
+      "FREESTREAM_OPTION",
+      "INIT_OPTION",
+      "INLET_TYPE",
+      "KIND_SCALAR_MODEL",
+      "KIND_TURB_MODEL",
+      "MARKER_GILES",
+      "MARKER_RIEMANN",
+      "MGCYCLE",
+      "NUM_METHOD_GRAD",
+      "OBJECTIVE_FUNCTION",
+      "REF_DIMENSIONALIZATION",
+      "TIME_DISCRE_FLOW",
+      "TURBOMACHINERY_KIND",
+      "VISCOSITY_MODEL"
+     ]
+    },
+    {
+     "value": "HEAT_EQUATION",
+     "keys": ["CONV_NUM_METHOD_HEAT", "TIME_DISCRE_HEAT", "TIMESTEP_HEAT", "INC_NONDIM", "NUM_METHOD_GRAD", "OBJECTIVE_FUNCTION"]
+    },
+    {
+     "value": "ELASTICITY",
+     "keys": ["FORMULATION_ELASTICITY_2D", "GEOMETRIC_CONDITIONS", "MATERIAL_MODEL", "OBJECTIVE_FUNCTION"]
+    },
+    {
+     "value": "MULTIPHYSICS",
+     "keys": ["CONFIG_LIST", "MULTIZONE_SOLVER", "CHT_COUPLING_METHOD", "NUM_METHOD_GRAD", "OBJECTIVE_FUNCTION"]
+    }
+   ]
+  },
+  {
+   "id": "math_problem",
+   "title": "Mathematical problem",
+   "selector": "MATH_PROBLEM",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS"},
+   "values": [
+    {"value": "DIRECT", "keys": []},
+    {
+     "value": "CONTINUOUS_ADJOINT",
+     "keys": [
+      "CONV_NUM_METHOD_ADJFLOW",
+      "SLOPE_LIMITER_ADJFLOW",
+      "TIME_DISCRE_ADJFLOW",
+      "CFL_REDUCTION_ADJFLOW",
+      "LIMIT_ADJFLOW",
+      "MG_ADJFLOW",
+      "ADJ_JST_SENSOR_COEFF",
+      "FROZEN_VISC_CONT",
+      "OBJECTIVE_FUNCTION",
+      "CFL_REDUCTION_ADJTURB",
+      "DEFINITION_DV",
+      "DEFORM_COEFF",
+      "DEFORM_CONSOLE_OUTPUT",
+      "DEFORM_LIMIT",
+      "DEFORM_LINEAR_SOLVER",
+      "DEFORM_LINEAR_SOLVER_PREC",
+      "DEFORM_NONLINEAR_ITER",
+      "DEFORM_STIFFNESS_TYPE",
+      "DV_KIND",
+      "FFD_CONTINUITY",
+      "FFD_ITERATIONS",
+      "FFD_SYMMETRY_PLANE",
+      "FFD_TOLERANCE",
+      "FIN_DIFF_STEP",
+      "GEO_DESCRIPTION",
+      "GEO_MODE",
+      "MARKER_DEFORM_MESH",
+      "MARKER_DESIGNING",
+      "MUSCL_ADJTURB",
+      "NZONES",
+      "OPT_ACCURACY",
+      "OPT_BOUND_LOWER",
+      "OPT_BOUND_UPPER",
+      "OPT_COMBINE_OBJECTIVE",
+      "OPT_CONSTRAINT",
+      "OPT_GRADIENT_FACTOR",
+      "OPT_ITERATIONS",
+      "OPT_LINE_SEARCH_BOUND",
+      "OPT_OBJECTIVE",
+      "OPT_RELAX_FACTOR",
+      "RELAXATION_FACTOR_ADJOINT",
+      "SLOPE_LIMITER_ADJTURB"
+     ]
+    },
+    {
+     "value": "DISCRETE_ADJOINT",
+     "keys": [
+      "DISCADJ_LIN_SOLVER",
+      "DISCADJ_LIN_PREC",
+      "FROZEN_VISC_DISC",
+      "FROZEN_LIMITER_DISC",
+      "INCONSISTENT_DISC",
+      "UNST_ADJOINT_ITER",
+      "ITER_AVERAGE_OBJ",
+      "OBJECTIVE_FUNCTION",
+      "CHECK_TAPE_TYPE",
+      "CHECK_TAPE_VARIABLES",
+      "ADJ_JST_SENSOR_COEFF",
+      "ADJ_LAX_SENSOR_COEFF",
+      "DEFINITION_DV",
+      "DEFORM_COEFF",
+      "DEFORM_CONSOLE_OUTPUT",
+      "DEFORM_LIMIT",
+      "DEFORM_LINEAR_SOLVER",
+      "DEFORM_LINEAR_SOLVER_PREC",
+      "DEFORM_NONLINEAR_ITER",
+      "DEFORM_STIFFNESS_TYPE",
+      "DV_KIND",
+      "FFD_CONTINUITY",
+      "FFD_ITERATIONS",
+      "FFD_SYMMETRY_PLANE",
+      "FFD_TOLERANCE",
+      "FIN_DIFF_STEP",
+      "GEO_DESCRIPTION",
+      "GEO_MODE",
+      "MARKER_DEFORM_MESH",
+      "MARKER_DESIGNING",
+      "MUSCL_ADJFLOW",
+      "NZONES",
+      "OPT_ACCURACY",
+      "OPT_BOUND_LOWER",
+      "OPT_BOUND_UPPER",
+      "OPT_COMBINE_OBJECTIVE",
+      "OPT_CONSTRAINT",
+      "OPT_GRADIENT_FACTOR",
+      "OPT_ITERATIONS",
+      "OPT_LINE_SEARCH_BOUND",
+      "OPT_OBJECTIVE",
+      "OPT_RELAX_FACTOR",
+      "RELAXATION_FACTOR_ADJOINT"
+     ],
+     "case": {"SOLVER": "RANS", "TIME_DOMAIN": "YES"}
+    }
+   ]
+  },
+  {
+   "id": "turbulence_model",
+   "title": "Turbulence model (RANS)",
+   "selector": "KIND_TURB_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS"},
+   "values": [
+    {"value": "NONE", "keys": [], "case": {"SOLVER": "NAVIER_STOKES"}},
+    {
+     "value": "SA",
+     "keys": [
+      "CONV_NUM_METHOD_TURB",
+      "MUSCL_TURB",
+      "SLOPE_LIMITER_TURB",
+      "TIME_DISCRE_TURB",
+      "CFL_REDUCTION_TURB",
+      "PRANDTL_TURB",
+      "TURBULENT_CONDUCTIVITY_MODEL",
+      "KIND_TRANS_MODEL",
+      "MARKER_WALL_FUNCTIONS",
+      "TURB_FIXED_VALUES",
+      "TURB_FIXED_VALUES_DOMAIN",
+      "SA_OPTIONS",
+      "FREESTREAM_NU_FACTOR",
+      "MAX_UPDATE_SA",
+      "HYBRID_RANSLES",
+      "ENGINE_NU_FACTOR"
+     ],
+     "case": {"SOLVER": "RANS", "TURB_FIXED_VALUES": "YES"}
+    },
+    {
+     "value": "SST",
+     "keys": [
+      "CONV_NUM_METHOD_TURB",
+      "MUSCL_TURB",
+      "SLOPE_LIMITER_TURB",
+      "TIME_DISCRE_TURB",
+      "CFL_REDUCTION_TURB",
+      "PRANDTL_TURB",
+      "TURBULENT_CONDUCTIVITY_MODEL",
+      "KIND_TRANS_MODEL",
+      "MARKER_WALL_FUNCTIONS",
+      "TURB_FIXED_VALUES",
+      "TURB_FIXED_VALUES_DOMAIN",
+      "SST_OPTIONS",
+      "FREESTREAM_TURBULENCEINTENSITY",
+      "FREESTREAM_TURB2LAMVISCRATIO",
+      "LOWER_LIMIT_K_FACTOR",
+      "LOWER_LIMIT_OMEGA_FACTOR",
+      "MAX_UPDATE_SST",
+      "KIND_ROUGHSST_MODEL"
+     ],
+     "case": {"SOLVER": "RANS", "TURB_FIXED_VALUES": "YES", "SST_OPTIONS": "( DIMENSIONLESS_LIMIT )"}
+    }
+   ]
+  },
+  {
+   "id": "sa_options",
+   "title": "Spalart-Allmaras options",
+   "selector": "SA_OPTIONS",
+   "values_from": "schema",
+   "set_as": "( {value} )",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SA"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "NEGATIVE", "keys": []},
+    {"value": "EDWARDS", "keys": []},
+    {"value": "WITHFT2", "keys": []},
+    {"value": "QCR2000", "keys": []},
+    {"value": "COMPRESSIBILITY", "keys": []},
+    {"value": "ROTATION", "keys": []},
+    {"value": "BCM", "keys": []},
+    {"value": "EXPERIMENTAL", "keys": []}
+   ]
+  },
+  {
+   "id": "sst_options",
+   "title": "SST options",
+   "selector": "SST_OPTIONS",
+   "values_from": "schema",
+   "set_as": "( {value} )",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SST"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "V1994m", "keys": []},
+    {"value": "V2003m", "keys": []},
+    {"value": "SUSTAINING", "keys": []},
+    {"value": "VORTICITY", "keys": []},
+    {"value": "KATO-LAUNDER", "keys": []},
+    {"value": "UQ", "keys": ["UQ_COMPONENT", "UQ_DELTA_B", "UQ_PERMUTE", "UQ_URLX"]},
+    {"value": "COMPRESSIBILITY-WILCOX", "keys": []},
+    {"value": "COMPRESSIBILITY-SARKAR", "keys": []},
+    {"value": "DIMENSIONLESS_LIMIT", "keys": ["LOWER_LIMIT_K_FACTOR", "LOWER_LIMIT_OMEGA_FACTOR"]}
+   ]
+  },
+  {
+   "id": "rough_sst_model",
+   "title": "SST wall roughness model",
+   "selector": "KIND_ROUGHSST_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SST"},
+   "keys": ["WALL_ROUGHNESS"],
+   "values": [
+    {"value": "WILCOX1998", "keys": []},
+    {"value": "WILCOX2006", "keys": []},
+    {"value": "LIMITER_KNOPP", "keys": []},
+    {"value": "LIMITER_AUPOIX", "keys": []}
+   ]
+  },
+  {
+   "id": "transition_model",
+   "title": "Transition model",
+   "selector": "KIND_TRANS_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SST"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "LM", "keys": ["LM_OPTIONS", "FREESTREAM_INTERMITTENCY", "HROUGHNESS"]}
+   ]
+  },
+  {
+   "id": "lm_options",
+   "title": "Langtry-Menter options",
+   "selector": "LM_OPTIONS",
+   "values_from": "schema",
+   "set_as": "( {value} )",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SST", "KIND_TRANS_MODEL": "LM"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "LM2015", "keys": []},
+    {"value": "MALAN", "keys": []},
+    {"value": "SULUKSNA", "keys": []},
+    {"value": "KRAUSE", "keys": []},
+    {"value": "KRAUSE_HYPER", "keys": []},
+    {"value": "MEDIDA_BAEDER", "keys": []},
+    {"value": "MENTER_LANGTRY", "keys": []},
+    {"value": "DEFAULT", "keys": []}
+   ]
+  },
+  {
+   "id": "hybrid_rans_les",
+   "title": "Hybrid RANS-LES",
+   "selector": "HYBRID_RANSLES",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SA", "TIME_DOMAIN": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {
+     "value": "SA_DES",
+     "keys": [
+      "DES_CONST",
+      "LES_FILTER_WIDTH",
+      "ENFORCE_LES",
+      "STOCHASTIC_BACKSCATTER",
+      "SBS_LENGTHSCALE_COEFF",
+      "SBS_TIMESCALE_COEFF",
+      "SBS_INTENSITY_COEFF",
+      "SBS_MAX_ITER_SMOOTH",
+      "SBS_SOURCE_NU_EQUATION",
+      "SBS_SOURCE_DIAGNOSTICS",
+      "SBS_RELAXATION_FACTOR",
+      "SBS_IN_BOX",
+      "SBS_BOX_BOUNDS"
+     ],
+     "case": {
+      "SOLVER": "RANS",
+      "KIND_TURB_MODEL": "SA",
+      "TIME_DOMAIN": "YES",
+      "STOCHASTIC_BACKSCATTER": "YES",
+      "SBS_IN_BOX": "YES"
+     }
+    },
+    {
+     "value": "SA_DDES",
+     "keys": [
+      "DES_CONST",
+      "LES_FILTER_WIDTH",
+      "ENFORCE_LES",
+      "STOCHASTIC_BACKSCATTER",
+      "SBS_LENGTHSCALE_COEFF",
+      "SBS_TIMESCALE_COEFF",
+      "SBS_INTENSITY_COEFF",
+      "SBS_MAX_ITER_SMOOTH",
+      "SBS_SOURCE_NU_EQUATION",
+      "SBS_SOURCE_DIAGNOSTICS",
+      "SBS_RELAXATION_FACTOR",
+      "SBS_IN_BOX",
+      "SBS_BOX_BOUNDS",
+      "SBS_FD_LOWER_THRESHOLD"
+     ],
+     "case": {
+      "SOLVER": "RANS",
+      "KIND_TURB_MODEL": "SA",
+      "TIME_DOMAIN": "YES",
+      "STOCHASTIC_BACKSCATTER": "YES",
+      "SBS_IN_BOX": "YES"
+     }
+    },
+    {
+     "value": "SA_ZDES",
+     "keys": [
+      "DES_CONST",
+      "LES_FILTER_WIDTH",
+      "ENFORCE_LES",
+      "STOCHASTIC_BACKSCATTER",
+      "SBS_LENGTHSCALE_COEFF",
+      "SBS_TIMESCALE_COEFF",
+      "SBS_INTENSITY_COEFF",
+      "SBS_MAX_ITER_SMOOTH",
+      "SBS_SOURCE_NU_EQUATION",
+      "SBS_SOURCE_DIAGNOSTICS",
+      "SBS_RELAXATION_FACTOR",
+      "SBS_IN_BOX",
+      "SBS_BOX_BOUNDS",
+      "SBS_FD_LOWER_THRESHOLD"
+     ],
+     "case": {
+      "SOLVER": "RANS",
+      "KIND_TURB_MODEL": "SA",
+      "TIME_DOMAIN": "YES",
+      "STOCHASTIC_BACKSCATTER": "YES",
+      "SBS_IN_BOX": "YES"
+     }
+    },
+    {
+     "value": "SA_EDDES",
+     "keys": [
+      "DES_CONST",
+      "LES_FILTER_WIDTH",
+      "ENFORCE_LES",
+      "STOCHASTIC_BACKSCATTER",
+      "SBS_LENGTHSCALE_COEFF",
+      "SBS_TIMESCALE_COEFF",
+      "SBS_INTENSITY_COEFF",
+      "SBS_MAX_ITER_SMOOTH",
+      "SBS_SOURCE_NU_EQUATION",
+      "SBS_SOURCE_DIAGNOSTICS",
+      "SBS_RELAXATION_FACTOR",
+      "SBS_IN_BOX",
+      "SBS_BOX_BOUNDS",
+      "SBS_FD_LOWER_THRESHOLD"
+     ],
+     "case": {
+      "SOLVER": "RANS",
+      "KIND_TURB_MODEL": "SA",
+      "TIME_DOMAIN": "YES",
+      "STOCHASTIC_BACKSCATTER": "YES",
+      "SBS_IN_BOX": "YES"
+     }
+    }
+   ]
+  },
+  {
+   "id": "roe_low_dissipation",
+   "title": "Roe low-dissipation (hybrid RANS-LES)",
+   "selector": "ROE_LOW_DISSIPATION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {
+    "SOLVER": "RANS",
+    "KIND_TURB_MODEL": "SA",
+    "HYBRID_RANSLES": "SA_DDES",
+    "CONV_NUM_METHOD_FLOW": "ROE"
+   },
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "FD", "keys": []},
+    {
+     "value": "NTS",
+     "keys": [],
+     "not_derived": {
+      "DES_CONST": "read by the NTS blending (v8.4 source CNSSolver.cpp:311); it sits on the turbulence page with the hybrid RANS-LES keys, and the Roe group has no pointer there yet."
+     }
+    },
+    {
+     "value": "NTS_DUCROS",
+     "keys": [],
+     "not_derived": {
+      "DES_CONST": "read by the NTS blending (v8.4 source CNSSolver.cpp:311); it sits on the turbulence page with the hybrid RANS-LES keys, and the Roe group has no pointer there yet."
+     }
+    },
+    {"value": "FD_DUCROS", "keys": []}
+   ]
+  },
+  {
+   "id": "sgs_model",
+   "title": "LES subgrid-scale model",
+   "selector": "KIND_SGS_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "FEM_LES"},
+   "values": [
+    {"value": "NONE", "keys": [], "case": {"SOLVER": "FEM_NAVIER_STOKES"}},
+    {"value": "IMPLICIT_LES", "keys": []},
+    {"value": "SMAGORINSKY", "keys": []},
+    {"value": "WALE", "keys": []},
+    {"value": "VREMAN", "keys": []}
+   ]
+  },
+  {
+   "id": "wall_functions",
+   "title": "Wall functions and wall models",
+   "selector": "MARKER_WALL_FUNCTIONS",
+   "values_from": "schema",
+   "set_as": "( wall, {value} )",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SST"},
+   "values": [
+    {"value": "NO_WALL_FUNCTION", "keys": []},
+    {
+     "value": "STANDARD_WALL_FUNCTION",
+     "keys": ["WALLMODEL_KAPPA", "WALLMODEL_B", "WALLMODEL_MAXITER", "WALLMODEL_RELFAC", "WALLMODEL_MINYPLUS"]
+    },
+    {
+     "value": "EQUILIBRIUM_WALL_MODEL",
+     "keys": [],
+     "case": {"SOLVER": "FEM_LES"},
+     "set_as": "( wall, {value}, 0.1, 1.2, 32 )"
+    },
+    {
+     "value": "LOGARITHMIC_WALL_MODEL",
+     "keys": [],
+     "case": {"SOLVER": "FEM_LES"},
+     "set_as": "( wall, {value}, 0.1, 1.2, 32 )"
+    }
+   ]
+  },
+  {
+   "id": "scalar_model",
+   "title": "Species transport and combustion model",
+   "selector": "KIND_SCALAR_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {
+     "value": "SPECIES_TRANSPORT",
+     "keys": [
+      "CONV_NUM_METHOD_SPECIES",
+      "MUSCL_SPECIES",
+      "SLOPE_LIMITER_SPECIES",
+      "TIME_DISCRE_SPECIES",
+      "CFL_REDUCTION_SPECIES",
+      "DIFFUSIVITY_MODEL",
+      "SPECIES_INIT",
+      "SPECIES_CLIPPING",
+      "MARKER_INLET_SPECIES",
+      "MARKER_WALL_SPECIES",
+      "MARKER_SPECIES_STRONG_BC",
+      "MIXING_VISCOSITY_MODEL",
+      "SPECIES_CLIPPING_MAX",
+      "SPECIES_CLIPPING_MIN"
+     ]
+    },
+    {
+     "value": "FLAMELET",
+     "keys": [
+      "CONV_NUM_METHOD_SPECIES",
+      "MUSCL_SPECIES",
+      "SLOPE_LIMITER_SPECIES",
+      "TIME_DISCRE_SPECIES",
+      "CFL_REDUCTION_SPECIES",
+      "DIFFUSIVITY_MODEL",
+      "SPECIES_INIT",
+      "SPECIES_CLIPPING",
+      "MARKER_INLET_SPECIES",
+      "FLAME_INIT_METHOD",
+      "CONTROLLING_VARIABLE_NAMES",
+      "CONTROLLING_VARIABLE_SOURCE_NAMES",
+      "FILENAMES_INTERPOLATOR",
+      "INTERPOLATION_METHOD",
+      "LOOKUP_NAMES",
+      "MARKER_SPECIES_STRONG_BC",
+      "MIXING_VISCOSITY_MODEL",
+      "PREFERENTIAL_DIFFUSION",
+      "SPECIES_CLIPPING_MAX",
+      "SPECIES_CLIPPING_MIN",
+      "USER_SCALAR_NAMES",
+      "USER_SOURCE_NAMES"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "flame_init",
+   "title": "Flamelet initialization",
+   "selector": "FLAME_INIT_METHOD",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "FLAMELET"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "FLAME_FRONT", "keys": ["FLAME_INIT"]},
+    {
+     "value": "SPARK",
+     "keys": ["SPARK_INIT", "SPARK_REACTION_RATES", "CANTERA_SPARK_TEMPERATURE"],
+     "conditional_keys": {
+      "CANTERA_SPARK_TEMPERATURE": "the spark temperature is a Cantera key (FLUID_CANTERA), not part of the flamelet minimal case; the SU2 package has no Cantera to check it"
+     }
+    }
+   ]
+  },
+  {
+   "id": "wall_species",
+   "title": "Species wall condition",
+   "selector": "MARKER_WALL_SPECIES",
+   "values_from": "schema",
+   "set_as": "( wall, {value}, 0.0 )",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT"},
+   "values": [{"value": "FLUX", "keys": []}, {"value": "VALUE", "keys": []}]
+  },
+  {
+   "id": "fluid_model",
+   "title": "Fluid model",
+   "selector": "FLUID_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "NAVIER_STOKES"},
+   "values": [
+    {"value": "STANDARD_AIR", "keys": []},
+    {"value": "IDEAL_GAS", "keys": ["GAMMA_VALUE", "GAS_CONSTANT"]},
+    {
+     "value": "VW_GAS",
+     "keys": ["GAMMA_VALUE", "GAS_CONSTANT", "CRITICAL_TEMPERATURE", "CRITICAL_PRESSURE"]
+    },
+    {
+     "value": "PR_GAS",
+     "keys": ["GAMMA_VALUE", "GAS_CONSTANT", "CRITICAL_TEMPERATURE", "CRITICAL_PRESSURE", "ACENTRIC_FACTOR"]
+    },
+    {
+     "value": "CONSTANT_DENSITY",
+     "keys": ["INC_DENSITY_INIT", "SPECIFIC_HEAT_CP"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES"}
+    },
+    {
+     "value": "INC_IDEAL_GAS",
+     "keys": ["SPECIFIC_HEAT_CP", "MOLECULAR_WEIGHT", "THERMODYNAMIC_PRESSURE"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES"}
+    },
+    {
+     "value": "INC_IDEAL_GAS_POLY",
+     "keys": ["CP_POLYCOEFFS", "MOLECULAR_WEIGHT", "THERMODYNAMIC_PRESSURE"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES"}
+    },
+    {
+     "value": "MUTATIONPP",
+     "keys": ["GAS_MODEL", "GAS_COMPOSITION", "TRANSPORT_COEFF_MODEL", "FROZEN_MIXTURE", "IONIZATION", "VT_RESIDUAL_LIMITING"],
+     "case": {"SOLVER": "NEMO_NAVIER_STOKES"}
+    },
+    {
+     "value": "SU2_NONEQ",
+     "keys": ["GAS_MODEL", "GAS_COMPOSITION", "TRANSPORT_COEFF_MODEL", "FROZEN_MIXTURE", "IONIZATION", "VT_RESIDUAL_LIMITING"],
+     "case": {"SOLVER": "NEMO_NAVIER_STOKES"}
+    },
+    {
+     "value": "FLUID_MIXTURE",
+     "keys": ["MOLECULAR_WEIGHT", "SPECIFIC_HEAT_CP", "MIXING_VISCOSITY_MODEL", "THERMODYNAMIC_PRESSURE"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT"}
+    },
+    {"value": "COOLPROP", "keys": ["FLUID_NAME"]},
+    {
+     "value": "DATADRIVEN_FLUID",
+     "keys": ["INTERPOLATION_METHOD", "DATADRIVEN_NEWTON_RELAXATION", "FILENAMES_INTERPOLATOR"]
+    },
+    {
+     "value": "FLUID_FLAMELET",
+     "keys": ["FILENAMES_INTERPOLATOR", "INTERPOLATION_METHOD"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "FLAMELET"}
+    },
+    {
+     "value": "FLUID_CANTERA",
+     "keys": ["FLAME_INIT_METHOD", "CANTERA_COMBUSTION", "CANTERA_CORRECTION_VELOCITY", "CANTERA_DC_MIN_TEMP", "CANTERA_MECHANISM_FILE", "CANTERA_PHASE_NAME", "CANTERA_SOURCE_JACOBIAN", "CANTERA_SPECIES_NAMES", "CANTERA_TRANSPORT_MODEL"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT"}
+    }
+   ]
+  },
+  {
+   "id": "interpolation_method",
+   "title": "Data-driven fluid regression",
+   "selector": "INTERPOLATION_METHOD",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "NAVIER_STOKES", "FLUID_MODEL": "DATADRIVEN_FLUID"},
+   "values": [{"value": "LUT", "keys": []}, {"value": "MLP", "keys": ["USE_PINN"]}]
+  },
+  {
+   "id": "viscosity_model",
+   "title": "Viscosity model",
+   "selector": "VISCOSITY_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "NAVIER_STOKES"},
+   "values": [
+    {"value": "CONSTANT_VISCOSITY", "keys": ["MU_CONSTANT"]},
+    {"value": "SUTHERLAND", "keys": ["MU_REF", "MU_T_REF", "SUTHERLAND_CONSTANT"]},
+    {
+     "value": "POLYNOMIAL_VISCOSITY",
+     "keys": ["MU_POLYCOEFFS"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES"}
+    },
+    {
+     "value": "FLAMELET",
+     "keys": [],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "FLAMELET"}
+    },
+    {
+     "value": "COOLPROP",
+     "keys": ["FLUID_NAME"],
+     "case": {"SOLVER": "NAVIER_STOKES", "FLUID_MODEL": "COOLPROP"}
+    },
+    {
+     "value": "CANTERA",
+     "keys": ["FLAME_INIT_METHOD", "CANTERA_COMBUSTION", "CANTERA_CORRECTION_VELOCITY", "CANTERA_DC_MIN_TEMP", "CANTERA_MECHANISM_FILE", "CANTERA_PHASE_NAME", "CANTERA_SOURCE_JACOBIAN", "CANTERA_SPECIES_NAMES", "CANTERA_TRANSPORT_MODEL"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT"}
+    }
+   ]
+  },
+  {
+   "id": "conductivity_model",
+   "title": "Thermal conductivity model",
+   "selector": "CONDUCTIVITY_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "NAVIER_STOKES"},
+   "values": [
+    {"value": "CONSTANT_CONDUCTIVITY", "keys": ["THERMAL_CONDUCTIVITY_CONSTANT"]},
+    {"value": "CONSTANT_PRANDTL", "keys": ["PRANDTL_LAM"]},
+    {
+     "value": "POLYNOMIAL_CONDUCTIVITY",
+     "keys": ["KT_POLYCOEFFS"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES"}
+    },
+    {
+     "value": "FLAMELET",
+     "keys": [],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "FLAMELET"}
+    },
+    {
+     "value": "COOLPROP",
+     "keys": ["FLUID_NAME"],
+     "case": {"SOLVER": "NAVIER_STOKES", "FLUID_MODEL": "COOLPROP"}
+    },
+    {
+     "value": "CANTERA",
+     "keys": ["FLAME_INIT_METHOD", "CANTERA_COMBUSTION", "CANTERA_CORRECTION_VELOCITY", "CANTERA_DC_MIN_TEMP", "CANTERA_MECHANISM_FILE", "CANTERA_PHASE_NAME", "CANTERA_SOURCE_JACOBIAN", "CANTERA_SPECIES_NAMES", "CANTERA_TRANSPORT_MODEL"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT"}
+    }
+   ]
+  },
+  {
+   "id": "turbulent_conductivity_model",
+   "title": "Turbulent conductivity model",
+   "selector": "TURBULENT_CONDUCTIVITY_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SA"},
+   "values": [{"value": "NONE", "keys": []}, {"value": "CONSTANT_PRANDTL_TURB", "keys": ["PRANDTL_TURB"]}]
+  },
+  {
+   "id": "diffusivity_model",
+   "title": "Mass diffusivity model",
+   "selector": "DIFFUSIVITY_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT"},
+   "values": [
+    {"value": "CONSTANT_DIFFUSIVITY", "keys": ["DIFFUSIVITY_CONSTANT"]},
+    {"value": "CONSTANT_SCHMIDT", "keys": ["SCHMIDT_NUMBER_LAMINAR", "SCHMIDT_NUMBER_TURBULENT"]},
+    {"value": "UNITY_LEWIS", "keys": []},
+    {"value": "CONSTANT_LEWIS", "keys": ["CONSTANT_LEWIS_NUMBER"]},
+    {
+     "value": "FLAMELET",
+     "keys": [],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "FLAMELET"}
+    },
+    {
+     "value": "CANTERA",
+     "keys": ["FLAME_INIT_METHOD", "CANTERA_COMBUSTION", "CANTERA_CORRECTION_VELOCITY", "CANTERA_DC_MIN_TEMP", "CANTERA_MECHANISM_FILE", "CANTERA_PHASE_NAME", "CANTERA_SOURCE_JACOBIAN", "CANTERA_SPECIES_NAMES", "CANTERA_TRANSPORT_MODEL"]
+    }
+   ]
+  },
+  {
+   "id": "mixing_viscosity_model",
+   "title": "Mixture viscosity model",
+   "selector": "MIXING_VISCOSITY_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {
+    "SOLVER": "INC_NAVIER_STOKES",
+    "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT",
+    "FLUID_MODEL": "FLUID_MIXTURE"
+   },
+   "values": [{"value": "WILKE", "keys": []}, {"value": "DAVIDSON", "keys": []}]
+  },
+  {
+   "id": "inc_density_model",
+   "title": "Incompressible density model",
+   "selector": "INC_DENSITY_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES"},
+   "values": [
+    {"value": "CONSTANT", "keys": ["INC_DENSITY_INIT"]},
+    {"value": "BOUSSINESQ", "keys": ["THERMAL_EXPANSION_COEFF", "INC_ENERGY_EQUATION"]},
+    {"value": "VARIABLE", "keys": ["INC_ENERGY_EQUATION"]},
+    {
+     "value": "FLAMELET",
+     "keys": [],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "FLAMELET"}
+    }
+   ]
+  },
+  {
+   "id": "inc_system",
+   "title": "Incompressible formulation",
+   "selector": "KIND_INCOMP_SYSTEM",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES"},
+   "values": [
+    {"value": "DENSITY_BASED", "keys": ["BETA_FACTOR"]},
+    {
+     "value": "PRESSURE_BASED",
+     "keys": ["KIND_PB_ITER", "RELAXATION_FACTOR_PRESSURE", "TRANSIENT_TERM_REMOVAL_FACTOR", "USE_AUTOMATIC_RELAXATION_FACTORS"]
+    }
+   ]
+  },
+  {
+   "id": "pressure_based_iteration",
+   "title": "Pressure-based algorithm",
+   "selector": "KIND_PB_ITER",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_INCOMP_SYSTEM": "PRESSURE_BASED"},
+   "keys": ["PISO_CORRECTIONS"],
+   "values": [{"value": "SIMPLE", "keys": []}, {"value": "SIMPLEC", "keys": []}]
+  },
+  {
+   "id": "streamwise_periodic",
+   "title": "Streamwise periodic flow",
+   "selector": "KIND_STREAMWISE_PERIODIC",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "INC_ENERGY_EQUATION": "YES"},
+   "keys": ["MARKER_PERIODIC"],
+   "values": [
+    {"value": "NONE", "keys": []},
+    {
+     "value": "PRESSURE_DROP",
+     "keys": ["STREAMWISE_PERIODIC_TEMPERATURE", "STREAMWISE_PERIODIC_OUTLET_HEAT", "STREAMWISE_PERIODIC_PRESSURE_DROP"]
+    },
+    {
+     "value": "MASSFLOW",
+     "keys": ["STREAMWISE_PERIODIC_TEMPERATURE", "STREAMWISE_PERIODIC_OUTLET_HEAT", "STREAMWISE_PERIODIC_MASSFLOW", "STREAMWISE_PERIODIC_PRESSURE_DROP"]
+    }
+   ]
+  },
+  {
+   "id": "nemo_transport_model",
+   "title": "NEMO transport coefficient model",
+   "selector": "TRANSPORT_COEFF_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "NEMO_NAVIER_STOKES"},
+   "values": [
+    {"value": "SUTHERLAND", "keys": []},
+    {"value": "WILKE", "keys": []},
+    {"value": "GUPTA-YOS", "keys": []},
+    {
+     "value": "CHAPMANN-ENSKOG",
+     "keys": [],
+     "case": {"SOLVER": "NEMO_NAVIER_STOKES", "FLUID_MODEL": "MUTATIONPP"}
+    }
+   ]
+  },
+  {
+   "id": "radiation_model",
+   "title": "Radiation model",
+   "selector": "RADIATION_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "INC_ENERGY_EQUATION": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {
+     "value": "P1",
+     "keys": [
+      "ABSORPTION_COEFF",
+      "SCATTERING_COEFF",
+      "P1_INITIALIZATION",
+      "CFL_NUMBER_RAD",
+      "TIME_DISCRE_RADIATION",
+      "MARKER_EMISSIVITY",
+      "HEAT_SOURCE",
+      "HEAT_SOURCE_VAL",
+      "HEAT_SOURCE_CENTER",
+      "HEAT_SOURCE_AXES",
+      "HEAT_SOURCE_ROTATION_Z"
+     ],
+     "conditional_keys": {
+      "HEAT_SOURCE_VAL": "read only with HEAT_SOURCE= YES (CIncEulerSolver.cpp, CRadP1Solver.cpp, v8.4); HEAT_SOURCE is a YES/NO key, so it has no feature set of its own",
+      "HEAT_SOURCE_CENTER": "read only with HEAT_SOURCE= YES (CIncEulerSolver.cpp, CRadP1Solver.cpp, v8.4); HEAT_SOURCE is a YES/NO key, so it has no feature set of its own",
+      "HEAT_SOURCE_AXES": "read only with HEAT_SOURCE= YES (CIncEulerSolver.cpp, CRadP1Solver.cpp, v8.4); HEAT_SOURCE is a YES/NO key, so it has no feature set of its own",
+      "HEAT_SOURCE_ROTATION_Z": "read only with HEAT_SOURCE= YES (CIncEulerSolver.cpp, CRadP1Solver.cpp, v8.4); HEAT_SOURCE is a YES/NO key, so it has no feature set of its own"
+     }
+    }
+   ]
+  },
+  {
+   "id": "p1_initialization",
+   "title": "P1 radiation initialization",
+   "selector": "P1_INITIALIZATION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "INC_ENERGY_EQUATION": "YES", "RADIATION_MODEL": "P1"},
+   "values": [{"value": "ZERO", "keys": []}, {"value": "TEMPERATURE_INIT", "keys": []}]
+  },
+  {
+   "id": "material_model",
+   "title": "Structural material model",
+   "selector": "MATERIAL_MODEL",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "ELASTICITY"},
+   "values": [
+    {"value": "LINEAR_ELASTIC", "keys": ["ELASTICITY_MODULUS", "POISSON_RATIO", "MATERIAL_DENSITY"]},
+    {
+     "value": "NEO_HOOKEAN",
+     "keys": ["ELASTICITY_MODULUS", "POISSON_RATIO", "MATERIAL_DENSITY", "MATERIAL_COMPRESSIBILITY"],
+     "case": {"SOLVER": "ELASTICITY", "GEOMETRIC_CONDITIONS": "LARGE_DEFORMATIONS"}
+    },
+    {
+     "value": "KNOWLES",
+     "keys": ["ELASTICITY_MODULUS", "POISSON_RATIO", "KNOWLES_B", "KNOWLES_N", "MATERIAL_DENSITY"],
+     "case": {
+      "SOLVER": "ELASTICITY",
+      "GEOMETRIC_CONDITIONS": "LARGE_DEFORMATIONS",
+      "MATERIAL_COMPRESSIBILITY": "NEARLY_INCOMPRESSIBLE"
+     }
+    },
+    {
+     "value": "IDEAL_DE",
+     "keys": ["ELECTRIC_FIELD_MOD", "ELECTRIC_FIELD_DIR", "ELECTRIC_FIELD_CONST", "DE_EFFECTS"],
+     "case": {
+      "SOLVER": "ELASTICITY",
+      "GEOMETRIC_CONDITIONS": "LARGE_DEFORMATIONS",
+      "MATERIAL_COMPRESSIBILITY": "NEARLY_INCOMPRESSIBLE",
+      "DE_EFFECTS": "YES"
+     }
+    }
+   ]
+  },
+  {
+   "id": "material_compressibility",
+   "title": "Structural material compressibility",
+   "selector": "MATERIAL_COMPRESSIBILITY",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {
+    "SOLVER": "ELASTICITY",
+    "GEOMETRIC_CONDITIONS": "LARGE_DEFORMATIONS",
+    "MATERIAL_MODEL": "NEO_HOOKEAN"
+   },
+   "values": [{"value": "COMPRESSIBLE", "keys": []}, {
+                                                      "value": "NEARLY_INCOMPRESSIBLE",
+                                                      "keys": [],
+                                                      "case": {
+                                                       "SOLVER": "ELASTICITY",
+                                                       "GEOMETRIC_CONDITIONS": "LARGE_DEFORMATIONS",
+                                                       "MATERIAL_MODEL": "KNOWLES"
+                                                      }
+                                                     }]
+  },
+  {
+   "id": "geometric_conditions",
+   "title": "Structural analysis (small or large deformations)",
+   "selector": "GEOMETRIC_CONDITIONS",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "ELASTICITY"},
+   "values": [
+    {"value": "SMALL_DEFORMATIONS", "keys": []},
+    {
+     "value": "LARGE_DEFORMATIONS",
+     "keys": [
+      "NONLINEAR_FEM_SOLUTION_METHOD",
+      "INCREMENTAL_LOAD",
+      "NUMBER_INCREMENTS",
+      "INCREMENTAL_CRITERIA"
+     ],
+     "case": {"SOLVER": "ELASTICITY", "INCREMENTAL_LOAD": "YES"}
+    }
+   ]
+  },
+  {
+   "id": "nonlinear_fem_method",
+   "title": "Nonlinear structural solution method",
+   "selector": "NONLINEAR_FEM_SOLUTION_METHOD",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "ELASTICITY", "GEOMETRIC_CONDITIONS": "LARGE_DEFORMATIONS"},
+   "values": [{"value": "NEWTON_RAPHSON", "keys": []}, {"value": "MODIFIED_NEWTON_RAPHSON", "keys": []}]
+  },
+  {
+   "id": "elasticity_2d",
+   "title": "2-D elasticity formulation",
+   "selector": "FORMULATION_ELASTICITY_2D",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "ELASTICITY"},
+   "values": [{"value": "PLANE_STRESS", "keys": []}, {"value": "PLANE_STRAIN", "keys": []}]
+  },
+  {
+   "id": "structural_time",
+   "title": "Structural time integration",
+   "selector": "TIME_DISCRE_FEA",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "ELASTICITY", "TIME_DOMAIN": "YES"},
+   "values": [
+    {
+     "value": "NEWMARK_IMPLICIT",
+     "keys": ["NEWMARK_BETA", "NEWMARK_GAMMA", "TIME_INT_STRUCT_COEFFS"]
+    }
+   ]
+  },
+  {
+   "id": "structural_design_variable",
+   "title": "Structural design variable",
+   "selector": "DESIGN_VARIABLE_FEA",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "ELASTICITY"},
+   "keys": ["FEA_FILENAME"],
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "YOUNG_MODULUS", "keys": []},
+    {"value": "POISSON_RATIO", "keys": []},
+    {"value": "DENSITY", "keys": []},
+    {"value": "DEAD_WEIGHT", "keys": []},
+    {"value": "ELECTRIC_FIELD", "keys": []}
+   ]
+  },
+  {
+   "id": "load_transfer",
+   "title": "FSI load transfer ramp",
+   "selector": "DYNAMIC_LOAD_TRANSFER",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "ELASTICITY", "TIME_DOMAIN": "YES"},
+   "values": [
+    {"value": "INSTANTANEOUS", "keys": []},
+    {"value": "RAMP", "keys": []},
+    {"value": "CUBIC", "keys": []},
+    {"value": "QUINTIC", "keys": []},
+    {"value": "SIGMOID_10", "keys": []},
+    {"value": "SIGMOID_20", "keys": []}
+   ]
+  },
+  {
+   "id": "topology_filter",
+   "title": "Topology optimization filter kernel",
+   "selector": "TOPOL_OPTIM_FILTER_KERNEL",
+   "values_from": "schema",
+   "set_as": "( {value} )",
+   "case": {"SOLVER": "ELASTICITY", "TOPOLOGY_OPTIMIZATION": "YES"},
+   "keys": ["TOPOL_OPTIM_FILTER_RADIUS", "TOPOL_OPTIM_KERNEL_PARAM"],
+   "values": [
+    {"value": "CONSTANT", "keys": []},
+    {"value": "CONICAL", "keys": []},
+    {"value": "GAUSSIAN", "keys": []},
+    {"value": "DILATE", "keys": []},
+    {"value": "ERODE", "keys": []}
+   ]
+  },
+  {
+   "id": "topology_projection",
+   "title": "Topology optimization projection",
+   "selector": "TOPOL_OPTIM_PROJECTION_TYPE",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "ELASTICITY", "TOPOLOGY_OPTIMIZATION": "YES"},
+   "values": [
+    {"value": "NO_PROJECTION", "keys": []},
+    {"value": "HEAVISIDE_UP", "keys": ["TOPOL_OPTIM_PROJECTION_PARAM"]},
+    {"value": "HEAVISIDE_DOWN", "keys": ["TOPOL_OPTIM_PROJECTION_PARAM"]}
+   ]
+  },
+  {
+   "id": "inlet_type",
+   "title": "Compressible inlet type",
+   "selector": "INLET_TYPE",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER"},
+   "values": [
+    {"value": "TOTAL_CONDITIONS", "keys": []},
+    {"value": "MASS_FLOW", "keys": []},
+    {
+     "value": "INPUT_FILE",
+     "keys": ["INLET_FILENAME", "SPECIFIED_INLET_PROFILE", "INLET_MATCHING_TOLERANCE", "INLET_INTERPOLATION_FUNCTION", "PRINT_INLET_INTERPOLATED_DATA"]
+    },
+    {"value": "VELOCITY_INLET", "keys": []},
+    {"value": "PRESSURE_INLET", "keys": []}
+   ]
+  },
+  {
+   "id": "inc_inlet_type",
+   "title": "Incompressible inlet type",
+   "selector": "INC_INLET_TYPE",
+   "values_from": "schema",
+   "set_as": "( {value} )",
+   "case": {"SOLVER": "INC_NAVIER_STOKES"},
+   "values": [
+    {"value": "VELOCITY_INLET", "keys": []},
+    {"value": "PRESSURE_INLET", "keys": ["INC_INLET_DAMPING"]}
+   ]
+  },
+  {
+   "id": "inc_outlet_type",
+   "title": "Incompressible outlet type",
+   "selector": "INC_OUTLET_TYPE",
+   "values_from": "schema",
+   "set_as": "( {value} )",
+   "case": {"SOLVER": "INC_NAVIER_STOKES"},
+   "values": [
+    {"value": "PRESSURE_OUTLET", "keys": []},
+    {"value": "MASS_FLOW_OUTLET", "keys": ["INC_OUTLET_DAMPING"]}
+   ]
+  },
+  {
+   "id": "inlet_interpolation",
+   "title": "Inlet profile interpolation",
+   "selector": "INLET_INTERPOLATION_FUNCTION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "SPECIFIED_INLET_PROFILE": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "LINEAR_1D", "keys": ["INLET_INTERPOLATION_DATA_TYPE"]},
+    {"value": "AKIMA_1D", "keys": ["INLET_INTERPOLATION_DATA_TYPE"]},
+    {"value": "CUBIC_1D", "keys": ["INLET_INTERPOLATION_DATA_TYPE"]}
+   ]
+  },
+  {
+   "id": "riemann_type",
+   "title": "Riemann boundary sub-type",
+   "selector": "MARKER_RIEMANN",
+   "values_from": "schema",
+   "set_as": "( far, {value}, 1.0, 1.0, 1.0, 0.0, 0.0 )",
+   "case": {"SOLVER": "EULER"},
+   "values": [
+    {"value": "TOTAL_CONDITIONS_PT", "keys": []},
+    {"value": "DENSITY_VELOCITY", "keys": []},
+    {"value": "STATIC_PRESSURE", "keys": []},
+    {"value": "TOTAL_SUPERSONIC_INFLOW", "keys": []},
+    {"value": "STATIC_SUPERSONIC_INFLOW_PT", "keys": []},
+    {"value": "STATIC_SUPERSONIC_INFLOW_PD", "keys": []},
+    {"value": "MIXING_IN", "keys": []},
+    {"value": "MIXING_OUT", "keys": []},
+    {"value": "MIXING_IN_1D", "keys": []},
+    {"value": "MIXING_OUT_1D", "keys": []},
+    {"value": "SUPERSONIC_OUTFLOW", "keys": []},
+    {"value": "RADIAL_EQUILIBRIUM", "keys": []},
+    {"value": "TOTAL_CONDITIONS_PT_1D", "keys": []},
+    {"value": "STATIC_PRESSURE_1D", "keys": []},
+    {"value": "MASS_FLOW_OUTLET", "keys": []}
+   ]
+  },
+  {
+   "id": "giles_type",
+   "title": "Giles boundary sub-type",
+   "selector": "MARKER_GILES",
+   "values_from": "schema",
+   "set_as": "( m, {value}, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0 )",
+   "case": {"SOLVER": "EULER"},
+   "keys": ["GILES_EXTRA_RELAXFACTOR", "SPATIAL_FOURIER"],
+   "values": [
+    {"value": "TOTAL_CONDITIONS_PT", "keys": []},
+    {"value": "DENSITY_VELOCITY", "keys": []},
+    {"value": "STATIC_PRESSURE", "keys": []},
+    {"value": "TOTAL_SUPERSONIC_INFLOW", "keys": []},
+    {"value": "STATIC_SUPERSONIC_INFLOW_PT", "keys": []},
+    {"value": "STATIC_SUPERSONIC_INFLOW_PD", "keys": []},
+    {"value": "MIXING_IN", "keys": []},
+    {"value": "MIXING_OUT", "keys": []},
+    {"value": "MIXING_IN_1D", "keys": []},
+    {"value": "MIXING_OUT_1D", "keys": []},
+    {"value": "SUPERSONIC_OUTFLOW", "keys": []},
+    {"value": "RADIAL_EQUILIBRIUM", "keys": []},
+    {"value": "TOTAL_CONDITIONS_PT_1D", "keys": []},
+    {"value": "STATIC_PRESSURE_1D", "keys": []},
+    {"value": "MASS_FLOW_OUTLET", "keys": []}
+   ]
+  },
+  {
+   "id": "engine_inflow_type",
+   "title": "Engine inflow type",
+   "selector": "ENGINE_INFLOW_TYPE",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER"},
+   "keys": ["MARKER_ENGINE_INFLOW"],
+   "values": [
+    {"value": "FAN_FACE_MACH", "keys": []},
+    {"value": "FAN_FACE_MDOT", "keys": []},
+    {"value": "FAN_FACE_PRESSURE", "keys": []}
+   ]
+  },
+  {
+   "id": "actuator_disk_type",
+   "title": "Actuator disk type",
+   "selector": "ACTDISK_TYPE",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "MARKER_ACTDISK": "( DISK, DISK_BACK, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 )"},
+   "keys": ["MARKER_ACTDISK", "ACTDISK_DOUBLE_SURFACE"],
+   "values": [
+    {"value": "VARIABLES_JUMP", "keys": ["ACTDISK_JUMP"]},
+    {"value": "BC_THRUST", "keys": ["INITIAL_BCTHRUST", "UPDATE_BCTHRUST"]},
+    {"value": "NET_THRUST", "keys": []},
+    {"value": "DRAG_MINUS_THRUST", "keys": []},
+    {"value": "MASSFLOW", "keys": []},
+    {"value": "POWER", "keys": []},
+    {"value": "VARIABLE_LOAD", "keys": ["ACTDISK_FILENAME"]},
+    {
+     "value": "BLADE_ELEMENT",
+     "keys": ["BEM_PROP_FILENAME", "BEM_PROP_BLADE_ANGLE", "BEM_FREQ", "MARKER_ACTDISK_BEM_CG", "MARKER_ACTDISK_BEM_AXIS"]
+    }
+   ]
+  },
+  {
+   "id": "turbomachinery_kind",
+   "title": "Turbomachinery kind",
+   "selector": "TURBOMACHINERY_KIND",
+   "values_from": "schema",
+   "set_as": "( {value} )",
+   "case": {"SOLVER": "EULER"},
+   "keys": ["MARKER_TURBOMACHINERY", "TURBO_PERF_KIND"],
+   "values": [
+    {"value": "AXIAL", "keys": []},
+    {"value": "CENTRIFUGAL", "keys": []},
+    {"value": "CENTRIPETAL", "keys": []},
+    {"value": "CENTRIPETAL_AXIAL", "keys": []},
+    {"value": "AXIAL_CENTRIFUGAL", "keys": []}
+   ]
+  },
+  {
+   "id": "turbo_performance",
+   "title": "Turbomachinery performance kind",
+   "selector": "TURBO_PERF_KIND",
+   "values_from": "schema",
+   "set_as": "( {value} )",
+   "case": {"SOLVER": "EULER", "TURBOMACHINERY_KIND": "( AXIAL )"},
+   "values": [
+    {"value": "TURBINE", "keys": []},
+    {"value": "COMPRESSOR", "keys": []},
+    {"value": "PROPELLOR", "keys": []}
+   ]
+  },
+  {
+   "id": "average_process",
+   "title": "Turbomachinery averaging",
+   "selector": "AVERAGE_PROCESS_KIND",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "TURBOMACHINERY_KIND": "( AXIAL )"},
+   "values": [
+    {"value": "ALGEBRAIC", "keys": []},
+    {"value": "AREA", "keys": []},
+    {"value": "MIXEDOUT", "keys": ["MIXEDOUT_COEFF"]},
+    {"value": "MASSFLUX", "keys": []}
+   ]
+  },
+  {
+   "id": "performance_average_process",
+   "title": "Turbomachinery performance averaging",
+   "selector": "PERFORMANCE_AVERAGE_PROCESS_KIND",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "TURBOMACHINERY_KIND": "( AXIAL )"},
+   "values": [
+    {"value": "ALGEBRAIC", "keys": []},
+    {"value": "AREA", "keys": []},
+    {"value": "MIXEDOUT", "keys": ["MIXEDOUT_COEFF"]},
+    {"value": "MASSFLUX", "keys": []}
+   ]
+  },
+  {
+   "id": "mixing_plane_interface",
+   "title": "Mixing-plane interface",
+   "selector": "MIXINGPLANE_INTERFACE_KIND",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "TURBOMACHINERY_KIND": "( AXIAL )"},
+   "keys": ["MARKER_MIXINGPLANE_INTERFACE", "TURBULENT_MIXINGPLANE"],
+   "values": [
+    {"value": "MATCHING", "keys": []},
+    {"value": "NEAREST_SPAN", "keys": []},
+    {"value": "LINEAR_INTERPOLATION", "keys": []}
+   ]
+  },
+  {
+   "id": "spanwise_kind",
+   "title": "Turbomachinery span-wise sections",
+   "selector": "SPANWISE_KIND",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "TURBOMACHINERY_KIND": "( AXIAL )"},
+   "values": [{"value": "AUTOMATIC", "keys": []}, {"value": "EQUISPACED", "keys": ["NUM_SPANWISE_SECTIONS"]}]
+  },
+  {
+   "id": "conv_flow",
+   "title": "Convective scheme: flow",
+   "selector": "CONV_NUM_METHOD_FLOW",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "JST", "keys": ["JST_SENSOR_COEFF", "CENTRAL_JACOBIAN_FIX_FACTOR", "LAX_SENSOR_COEFF"]},
+    {"value": "JST_KE", "keys": ["JST_SENSOR_COEFF", "CENTRAL_JACOBIAN_FIX_FACTOR", "LAX_SENSOR_COEFF"]},
+    {"value": "JST_MAT", "keys": ["JST_SENSOR_COEFF", "CENTRAL_JACOBIAN_FIX_FACTOR", "LAX_SENSOR_COEFF"]},
+    {"value": "LAX-FRIEDRICH", "keys": ["LAX_SENSOR_COEFF", "CENTRAL_JACOBIAN_FIX_FACTOR"]},
+    {
+     "value": "LD2",
+     "keys": ["CENTRAL_INC_JACOBIAN_FIX_FACTOR", "LAX_SENSOR_COEFF"],
+     "case": {"SOLVER": "INC_EULER"}
+    },
+    {"value": "CDS", "keys": ["CENTRAL_JACOBIAN_FIX_FACTOR", "LAX_SENSOR_COEFF"]},
+    {
+     "value": "ROE",
+     "keys": [
+      "MUSCL_FLOW",
+      "SLOPE_LIMITER_FLOW",
+      "ROE_KAPPA",
+      "ENTROPY_FIX_COEFF",
+      "ROE_LOW_DISSIPATION",
+      "MUSCL_KAPPA_FLOW"
+     ]
+    },
+    {
+     "value": "TURKEL_PREC",
+     "keys": [
+      "MUSCL_FLOW",
+      "SLOPE_LIMITER_FLOW",
+      "MIN_ROE_TURKEL_PREC",
+      "MAX_ROE_TURKEL_PREC",
+      "MUSCL_KAPPA_FLOW"
+     ]
+    },
+    {"value": "AUSM", "keys": ["MUSCL_FLOW", "SLOPE_LIMITER_FLOW", "MUSCL_KAPPA_FLOW"]},
+    {
+     "value": "AUSMPLUSUP",
+     "keys": ["MUSCL_FLOW", "SLOPE_LIMITER_FLOW", "USE_ACCURATE_FLUX_JACOBIANS", "MUSCL_KAPPA_FLOW"]
+    },
+    {
+     "value": "AUSMPLUSUP2",
+     "keys": ["MUSCL_FLOW", "SLOPE_LIMITER_FLOW", "USE_ACCURATE_FLUX_JACOBIANS", "MUSCL_KAPPA_FLOW"]
+    },
+    {
+     "value": "AUSMPLUSM",
+     "keys": ["MUSCL_FLOW", "SLOPE_LIMITER_FLOW", "MUSCL_KAPPA_FLOW"],
+     "case": {"SOLVER": "NEMO_EULER"}
+    },
+    {
+     "value": "SLAU",
+     "keys": [
+      "MUSCL_FLOW",
+      "SLOPE_LIMITER_FLOW",
+      "USE_ACCURATE_FLUX_JACOBIANS",
+      "ROE_LOW_DISSIPATION",
+      "MUSCL_KAPPA_FLOW"
+     ]
+    },
+    {"value": "HLLC", "keys": ["MUSCL_FLOW", "SLOPE_LIMITER_FLOW", "MUSCL_KAPPA_FLOW"]},
+    {"value": "MSW", "keys": ["MUSCL_FLOW", "SLOPE_LIMITER_FLOW", "MSW_ALPHA", "MUSCL_KAPPA_FLOW"]},
+    {"value": "L2ROE", "keys": ["MUSCL_FLOW", "SLOPE_LIMITER_FLOW", "ROE_KAPPA", "MUSCL_KAPPA_FLOW"]},
+    {"value": "LMROE", "keys": ["MUSCL_FLOW", "SLOPE_LIMITER_FLOW", "ROE_KAPPA", "MUSCL_KAPPA_FLOW"]},
+    {
+     "value": "SLAU2",
+     "keys": [
+      "MUSCL_FLOW",
+      "SLOPE_LIMITER_FLOW",
+      "USE_ACCURATE_FLUX_JACOBIANS",
+      "ROE_LOW_DISSIPATION",
+      "MUSCL_KAPPA_FLOW"
+     ]
+    },
+    {
+     "value": "FDS",
+     "keys": ["MUSCL_FLOW", "SLOPE_LIMITER_FLOW", "MUSCL_KAPPA_FLOW"],
+     "case": {"SOLVER": "INC_EULER"}
+    },
+    {
+     "value": "UDS",
+     "keys": ["MUSCL_FLOW", "MUSCL_KAPPA_FLOW", "SLOPE_LIMITER_FLOW"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_INCOMP_SYSTEM": "PRESSURE_BASED"}
+    }
+   ]
+  },
+  {
+   "id": "conv_turb",
+   "title": "Convective scheme: turbulence",
+   "selector": "CONV_NUM_METHOD_TURB",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SA"},
+   "values": [
+    {"value": "ROE", "keys": []},
+    {"value": "TURKEL_PREC", "keys": []},
+    {"value": "AUSM", "keys": []},
+    {"value": "AUSMPLUSUP", "keys": []},
+    {"value": "AUSMPLUSUP2", "keys": []},
+    {"value": "AUSMPLUSM", "keys": []},
+    {"value": "SLAU", "keys": []},
+    {"value": "HLLC", "keys": []},
+    {"value": "SW", "keys": []},
+    {"value": "MSW", "keys": []},
+    {"value": "SCALAR_UPWIND", "keys": ["MUSCL_TURB", "SLOPE_LIMITER_TURB"]},
+    {"value": "BOUNDED_SCALAR", "keys": ["MUSCL_TURB", "SLOPE_LIMITER_TURB"]},
+    {"value": "CONVECTIVE_TEMPLATE", "keys": []},
+    {"value": "L2ROE", "keys": []},
+    {"value": "LMROE", "keys": []},
+    {"value": "SLAU2", "keys": []},
+    {"value": "FDS", "keys": []},
+    {"value": "UDS", "keys": []}
+   ]
+  },
+  {
+   "id": "conv_species",
+   "title": "Convective scheme: species",
+   "selector": "CONV_NUM_METHOD_SPECIES",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT"},
+   "values": [
+    {"value": "ROE", "keys": []},
+    {"value": "TURKEL_PREC", "keys": []},
+    {"value": "AUSM", "keys": []},
+    {"value": "AUSMPLUSUP", "keys": []},
+    {"value": "AUSMPLUSUP2", "keys": []},
+    {"value": "AUSMPLUSM", "keys": []},
+    {"value": "SLAU", "keys": []},
+    {"value": "HLLC", "keys": []},
+    {"value": "SW", "keys": []},
+    {"value": "MSW", "keys": []},
+    {
+     "value": "SCALAR_UPWIND",
+     "keys": ["MUSCL_SPECIES", "SLOPE_LIMITER_SPECIES", "MUSCL_KAPPA_SPECIES"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT", "MUSCL_SPECIES": "YES"}
+    },
+    {
+     "value": "BOUNDED_SCALAR",
+     "keys": ["MUSCL_SPECIES", "SLOPE_LIMITER_SPECIES", "MUSCL_KAPPA_SPECIES"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT", "MUSCL_SPECIES": "YES"}
+    },
+    {"value": "CONVECTIVE_TEMPLATE", "keys": []},
+    {"value": "L2ROE", "keys": []},
+    {"value": "LMROE", "keys": []},
+    {"value": "SLAU2", "keys": []},
+    {"value": "FDS", "keys": []},
+    {"value": "UDS", "keys": []}
+   ]
+  },
+  {
+   "id": "conv_heat",
+   "title": "Convective scheme: heat",
+   "selector": "CONV_NUM_METHOD_HEAT",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "HEAT_EQUATION"},
+   "values": [
+    {"value": "ROE", "keys": []},
+    {"value": "TURKEL_PREC", "keys": []},
+    {"value": "AUSM", "keys": []},
+    {"value": "AUSMPLUSUP", "keys": []},
+    {"value": "AUSMPLUSUP2", "keys": []},
+    {"value": "AUSMPLUSM", "keys": []},
+    {"value": "SLAU", "keys": []},
+    {"value": "HLLC", "keys": []},
+    {"value": "SW", "keys": []},
+    {"value": "MSW", "keys": []},
+    {
+     "value": "SCALAR_UPWIND",
+     "keys": ["MUSCL_HEAT", "SLOPE_LIMITER_HEAT"],
+     "case": {"SOLVER": "HEAT_EQUATION", "MUSCL_HEAT": "YES"}
+    },
+    {"value": "BOUNDED_SCALAR", "keys": ["MUSCL_HEAT", "SLOPE_LIMITER_HEAT"]},
+    {"value": "CONVECTIVE_TEMPLATE", "keys": []},
+    {"value": "L2ROE", "keys": []},
+    {"value": "LMROE", "keys": []},
+    {"value": "SLAU2", "keys": []},
+    {"value": "FDS", "keys": []},
+    {"value": "UDS", "keys": []}
+   ]
+  },
+  {
+   "id": "conv_adjflow",
+   "title": "Convective scheme: adjoint flow",
+   "selector": "CONV_NUM_METHOD_ADJFLOW",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "MATH_PROBLEM": "CONTINUOUS_ADJOINT"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "JST", "keys": ["ADJ_JST_SENSOR_COEFF"]},
+    {"value": "JST_KE", "keys": []},
+    {"value": "JST_MAT", "keys": []},
+    {"value": "LAX-FRIEDRICH", "keys": ["ADJ_LAX_SENSOR_COEFF"]},
+    {"value": "LD2", "keys": []},
+    {"value": "CDS", "keys": []},
+    {"value": "ROE", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "TURKEL_PREC", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "AUSM", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "AUSMPLUSUP", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "AUSMPLUSUP2", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "AUSMPLUSM", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "SLAU", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "HLLC", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "SW", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "MSW", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "SCALAR_UPWIND", "keys": []},
+    {"value": "BOUNDED_SCALAR", "keys": []},
+    {"value": "CONVECTIVE_TEMPLATE", "keys": []},
+    {"value": "L2ROE", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "LMROE", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "SLAU2", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "FDS", "keys": ["MUSCL_ADJFLOW", "SLOPE_LIMITER_ADJFLOW"]},
+    {"value": "UDS", "keys": []}
+   ]
+  },
+  {
+   "id": "conv_adjturb",
+   "title": "Convective scheme: adjoint turbulence",
+   "selector": "CONV_NUM_METHOD_ADJTURB",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SA", "MATH_PROBLEM": "CONTINUOUS_ADJOINT"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "JST", "keys": []},
+    {"value": "JST_KE", "keys": []},
+    {"value": "JST_MAT", "keys": []},
+    {"value": "LAX-FRIEDRICH", "keys": []},
+    {"value": "LD2", "keys": []},
+    {"value": "CDS", "keys": []},
+    {"value": "ROE", "keys": []},
+    {"value": "TURKEL_PREC", "keys": []},
+    {"value": "AUSM", "keys": []},
+    {"value": "AUSMPLUSUP", "keys": []},
+    {"value": "AUSMPLUSUP2", "keys": []},
+    {"value": "AUSMPLUSM", "keys": []},
+    {"value": "SLAU", "keys": []},
+    {"value": "HLLC", "keys": []},
+    {"value": "SW", "keys": []},
+    {"value": "MSW", "keys": []},
+    {"value": "SCALAR_UPWIND", "keys": ["MUSCL_ADJTURB", "SLOPE_LIMITER_ADJTURB"]},
+    {"value": "BOUNDED_SCALAR", "keys": ["MUSCL_ADJTURB", "SLOPE_LIMITER_ADJTURB"]},
+    {"value": "CONVECTIVE_TEMPLATE", "keys": []},
+    {"value": "L2ROE", "keys": []},
+    {"value": "LMROE", "keys": []},
+    {"value": "SLAU2", "keys": []},
+    {"value": "FDS", "keys": []},
+    {"value": "UDS", "keys": []}
+   ]
+  },
+  {
+   "id": "fem_riemann",
+   "title": "DG-FEM Riemann solver",
+   "selector": "RIEMANN_SOLVER_FEM",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "FEM_EULER"},
+   "values": [
+    {"value": "ROE", "keys": []},
+    {"value": "TURKEL_PREC", "keys": []},
+    {"value": "AUSM", "keys": []},
+    {"value": "HLLC", "keys": []},
+    {"value": "MSW", "keys": []},
+    {"value": "LAX-FRIEDRICH", "keys": []}
+   ]
+  },
+  {
+   "id": "fem_method",
+   "title": "FEM flow discretization",
+   "selector": "NUM_METHOD_FEM_FLOW",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "FEM_EULER"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {
+     "value": "DG",
+     "keys": ["RIEMANN_SOLVER_FEM", "QUADRATURE_FACTOR_STRAIGHT_FEM", "QUADRATURE_FACTOR_CURVED_FEM", "THETA_INTERIOR_PENALTY_DG_FEM", "USE_LUMPED_MASSMATRIX_DGFEM", "TIME_DISCRE_FEM_FLOW"]
+    }
+   ]
+  },
+  {
+   "id": "fem_shock_capturing",
+   "title": "DG-FEM shock capturing",
+   "selector": "KIND_FEM_DG_SHOCK",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "FEM_NAVIER_STOKES"},
+   "values": [{"value": "NONE", "keys": []}, {"value": "PERSSON", "keys": []}]
+  },
+  {
+   "id": "limiter_flow",
+   "title": "Slope limiter: flow",
+   "selector": "SLOPE_LIMITER_FLOW",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "CONV_NUM_METHOD_FLOW": "ROE", "MUSCL_FLOW": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "VENKATAKRISHNAN", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "NISHIKAWA_R3", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R4", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R5", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "VENKATAKRISHNAN_WANG", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "BARTH_JESPERSEN", "keys": ["LIMITER_ITER"]},
+    {"value": "VAN_ALBADA_EDGE", "keys": []},
+    {"value": "SHARP_EDGES", "keys": ["ADJ_SHARP_LIMITER_COEFF", "REF_SHARP_EDGES"]},
+    {"value": "WALL_DISTANCE", "keys": ["ADJ_SHARP_LIMITER_COEFF"]}
+   ]
+  },
+  {
+   "id": "limiter_turb",
+   "title": "Slope limiter: turbulence",
+   "selector": "SLOPE_LIMITER_TURB",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SA", "MUSCL_TURB": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "VENKATAKRISHNAN", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "NISHIKAWA_R3", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R4", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R5", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "VENKATAKRISHNAN_WANG", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "BARTH_JESPERSEN", "keys": ["LIMITER_ITER"]},
+    {"value": "VAN_ALBADA_EDGE", "keys": []},
+    {"value": "SHARP_EDGES", "keys": ["ADJ_SHARP_LIMITER_COEFF", "REF_SHARP_EDGES"]},
+    {"value": "WALL_DISTANCE", "keys": ["ADJ_SHARP_LIMITER_COEFF"]}
+   ]
+  },
+  {
+   "id": "limiter_species",
+   "title": "Slope limiter: species",
+   "selector": "SLOPE_LIMITER_SPECIES",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT", "MUSCL_SPECIES": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "VENKATAKRISHNAN", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "NISHIKAWA_R3", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R4", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R5", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "VENKATAKRISHNAN_WANG", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "BARTH_JESPERSEN", "keys": ["LIMITER_ITER"]},
+    {"value": "VAN_ALBADA_EDGE", "keys": []},
+    {"value": "SHARP_EDGES", "keys": ["ADJ_SHARP_LIMITER_COEFF", "REF_SHARP_EDGES"]},
+    {"value": "WALL_DISTANCE", "keys": ["ADJ_SHARP_LIMITER_COEFF"]}
+   ]
+  },
+  {
+   "id": "limiter_heat",
+   "title": "Slope limiter: heat",
+   "selector": "SLOPE_LIMITER_HEAT",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "HEAT_EQUATION", "MUSCL_HEAT": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "VENKATAKRISHNAN", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "NISHIKAWA_R3", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R4", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R5", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "VENKATAKRISHNAN_WANG", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "BARTH_JESPERSEN", "keys": ["LIMITER_ITER"]},
+    {"value": "VAN_ALBADA_EDGE", "keys": []},
+    {"value": "SHARP_EDGES", "keys": ["ADJ_SHARP_LIMITER_COEFF", "REF_SHARP_EDGES"]},
+    {"value": "WALL_DISTANCE", "keys": ["ADJ_SHARP_LIMITER_COEFF"]}
+   ]
+  },
+  {
+   "id": "limiter_adjflow",
+   "title": "Slope limiter: adjoint flow",
+   "selector": "SLOPE_LIMITER_ADJFLOW",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "MATH_PROBLEM": "CONTINUOUS_ADJOINT", "MUSCL_ADJFLOW": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "VENKATAKRISHNAN", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "NISHIKAWA_R3", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R4", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R5", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "VENKATAKRISHNAN_WANG", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "BARTH_JESPERSEN", "keys": ["LIMITER_ITER"]},
+    {"value": "VAN_ALBADA_EDGE", "keys": []},
+    {"value": "SHARP_EDGES", "keys": ["ADJ_SHARP_LIMITER_COEFF", "REF_SHARP_EDGES"]},
+    {"value": "WALL_DISTANCE", "keys": ["ADJ_SHARP_LIMITER_COEFF"]}
+   ]
+  },
+  {
+   "id": "limiter_adjturb",
+   "title": "Slope limiter: adjoint turbulence",
+   "selector": "SLOPE_LIMITER_ADJTURB",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {
+    "SOLVER": "RANS",
+    "KIND_TURB_MODEL": "SA",
+    "MATH_PROBLEM": "CONTINUOUS_ADJOINT",
+    "MUSCL_ADJTURB": "YES"
+   },
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "VENKATAKRISHNAN", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "NISHIKAWA_R3", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R4", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "NISHIKAWA_R5", "keys": ["VENKAT_LIMITER_COEFF"]},
+    {"value": "VENKATAKRISHNAN_WANG", "keys": ["VENKAT_LIMITER_COEFF", "LIMITER_ITER"]},
+    {"value": "BARTH_JESPERSEN", "keys": ["LIMITER_ITER"]},
+    {"value": "VAN_ALBADA_EDGE", "keys": []},
+    {"value": "SHARP_EDGES", "keys": ["ADJ_SHARP_LIMITER_COEFF", "REF_SHARP_EDGES"]},
+    {"value": "WALL_DISTANCE", "keys": ["ADJ_SHARP_LIMITER_COEFF"]}
+   ]
+  },
+  {
+   "id": "gradient_method",
+   "title": "Gradient method",
+   "selector": "NUM_METHOD_GRAD",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "GREEN_GAUSS", "keys": []},
+    {"value": "WEIGHTED_LEAST_SQUARES", "keys": []}
+   ]
+  },
+  {
+   "id": "gradient_reconstruction",
+   "title": "Gradient method for MUSCL reconstruction",
+   "selector": "NUM_METHOD_GRAD_RECON",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "CONV_NUM_METHOD_FLOW": "ROE", "MUSCL_FLOW": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "GREEN_GAUSS", "keys": []},
+    {"value": "LEAST_SQUARES", "keys": []},
+    {"value": "WEIGHTED_LEAST_SQUARES", "keys": []}
+   ]
+  },
+  {
+   "id": "muscl_ramp",
+   "title": "MUSCL ramp",
+   "selector": "KIND_MUSCL_RAMP",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "RAMP_MUSCL": "YES"},
+   "keys": ["RAMP_MUSCL", "RAMP_MUSCL_COEFF", "RAMP_MUSCL_POWER"],
+   "values": [{"value": "ITERATION", "keys": []}, {"value": "SMOOTH_FUNCTION", "keys": []}]
+  },
+  {
+   "id": "time_flow",
+   "title": "Time discretization: flow",
+   "selector": "TIME_DISCRE_FLOW",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER"},
+   "values": [
+    {"value": "RUNGE-KUTTA_EXPLICIT", "keys": ["RK_ALPHA_COEFF"]},
+    {"value": "EULER_EXPLICIT", "keys": []},
+    {
+     "value": "EULER_IMPLICIT",
+     "keys": ["LINEAR_SOLVER", "LINEAR_SOLVER_PREC", "LINEAR_SOLVER_ERROR", "LINEAR_SOLVER_ITER"]
+    },
+    {"value": "CLASSICAL_RK4_EXPLICIT", "keys": []},
+    {"value": "ADER_DG", "keys": []}
+   ]
+  },
+  {
+   "id": "time_turb",
+   "title": "Time discretization: turbulence",
+   "selector": "TIME_DISCRE_TURB",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SA"},
+   "values": [
+    {"value": "EULER_EXPLICIT", "keys": []},
+    {
+     "value": "EULER_IMPLICIT",
+     "keys": ["LINEAR_SOLVER", "LINEAR_SOLVER_PREC", "LINEAR_SOLVER_ERROR", "LINEAR_SOLVER_ITER"]
+    }
+   ]
+  },
+  {
+   "id": "time_species",
+   "title": "Time discretization: species",
+   "selector": "TIME_DISCRE_SPECIES",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT"},
+   "values": [
+    {"value": "EULER_EXPLICIT", "keys": []},
+    {
+     "value": "EULER_IMPLICIT",
+     "keys": ["LINEAR_SOLVER", "LINEAR_SOLVER_PREC", "LINEAR_SOLVER_ERROR", "LINEAR_SOLVER_ITER"]
+    }
+   ]
+  },
+  {
+   "id": "time_heat",
+   "title": "Time discretization: heat",
+   "selector": "TIME_DISCRE_HEAT",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "HEAT_EQUATION"},
+   "values": [
+    {"value": "RUNGE-KUTTA_EXPLICIT", "keys": ["RK_ALPHA_COEFF"]},
+    {"value": "EULER_EXPLICIT", "keys": []},
+    {
+     "value": "EULER_IMPLICIT",
+     "keys": ["LINEAR_SOLVER", "LINEAR_SOLVER_PREC", "LINEAR_SOLVER_ERROR", "LINEAR_SOLVER_ITER"]
+    },
+    {"value": "CLASSICAL_RK4_EXPLICIT", "keys": []},
+    {"value": "ADER_DG", "keys": []}
+   ]
+  },
+  {
+   "id": "time_radiation",
+   "title": "Time discretization: radiation",
+   "selector": "TIME_DISCRE_RADIATION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "INC_ENERGY_EQUATION": "YES", "RADIATION_MODEL": "P1"},
+   "values": [
+    {"value": "RUNGE-KUTTA_EXPLICIT", "keys": ["RK_ALPHA_COEFF"]},
+    {"value": "EULER_EXPLICIT", "keys": []},
+    {
+     "value": "EULER_IMPLICIT",
+     "keys": ["LINEAR_SOLVER", "LINEAR_SOLVER_PREC", "LINEAR_SOLVER_ERROR", "LINEAR_SOLVER_ITER"]
+    },
+    {"value": "CLASSICAL_RK4_EXPLICIT", "keys": []},
+    {"value": "ADER_DG", "keys": []}
+   ]
+  },
+  {
+   "id": "time_adjflow",
+   "title": "Time discretization: adjoint flow",
+   "selector": "TIME_DISCRE_ADJFLOW",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "MATH_PROBLEM": "CONTINUOUS_ADJOINT"},
+   "values": [
+    {"value": "RUNGE-KUTTA_EXPLICIT", "keys": ["RK_ALPHA_COEFF"]},
+    {"value": "EULER_EXPLICIT", "keys": []},
+    {
+     "value": "EULER_IMPLICIT",
+     "keys": ["LINEAR_SOLVER", "LINEAR_SOLVER_PREC", "LINEAR_SOLVER_ERROR", "LINEAR_SOLVER_ITER"]
+    },
+    {"value": "CLASSICAL_RK4_EXPLICIT", "keys": []},
+    {"value": "ADER_DG", "keys": []}
+   ]
+  },
+  {
+   "id": "time_adjturb",
+   "title": "Time discretization: adjoint turbulence",
+   "selector": "TIME_DISCRE_ADJTURB",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SA", "MATH_PROBLEM": "CONTINUOUS_ADJOINT"},
+   "values": [
+    {"value": "RUNGE-KUTTA_EXPLICIT", "keys": ["RK_ALPHA_COEFF"]},
+    {"value": "EULER_EXPLICIT", "keys": []},
+    {
+     "value": "EULER_IMPLICIT",
+     "keys": ["LINEAR_SOLVER", "LINEAR_SOLVER_PREC", "LINEAR_SOLVER_ERROR", "LINEAR_SOLVER_ITER"]
+    },
+    {"value": "CLASSICAL_RK4_EXPLICIT", "keys": []},
+    {"value": "ADER_DG", "keys": []}
+   ]
+  },
+  {
+   "id": "time_fem_flow",
+   "title": "Time discretization: DG-FEM flow",
+   "selector": "TIME_DISCRE_FEM_FLOW",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "FEM_EULER"},
+   "values": [
+    {"value": "RUNGE-KUTTA_EXPLICIT", "keys": ["RK_ALPHA_COEFF"]},
+    {"value": "EULER_EXPLICIT", "keys": []},
+    {"value": "EULER_IMPLICIT", "keys": []},
+    {"value": "CLASSICAL_RK4_EXPLICIT", "keys": []},
+    {
+     "value": "ADER_DG",
+     "keys": ["ADER_PREDICTOR", "TIME_DOFS_ADER_DG", "QUADRATURE_FACTOR_TIME_ADER_DG", "LEVELS_TIME_ACCURATE_LTS"]
+    }
+   ]
+  },
+  {
+   "id": "ader_predictor",
+   "title": "ADER-DG predictor",
+   "selector": "ADER_PREDICTOR",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "FEM_EULER", "TIME_DISCRE_FEM_FLOW": "ADER_DG"},
+   "values": [
+    {"value": "ADER_ALIASED_PREDICTOR", "keys": []},
+    {"value": "ADER_NON_ALIASED_PREDICTOR", "keys": []}
+   ]
+  },
+  {
+   "id": "heat_time_step",
+   "title": "Heat solver time step",
+   "selector": "TIMESTEP_HEAT",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "HEAT_EQUATION"},
+   "values": [
+    {"value": "LOCAL", "keys": []},
+    {"value": "CONVECTIVE", "keys": []},
+    {"value": "VISCOUS", "keys": []},
+    {"value": "BYFLOW", "keys": []}
+   ]
+  },
+  {
+   "id": "time_marching",
+   "title": "Time method",
+   "selector": "TIME_MARCHING",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "TIME_DOMAIN": "YES"},
+   "values": [
+    {"value": "NO", "keys": [], "case": {"SOLVER": "EULER"}},
+    {"value": "TIME_STEPPING", "keys": ["TIME_STEP", "MAX_TIME", "TIME_ITER", "UNST_CFL_NUMBER"]},
+    {
+     "value": "DUAL_TIME_STEPPING-1ST_ORDER",
+     "keys": ["TIME_STEP", "MAX_TIME", "TIME_ITER", "INNER_ITER", "UNST_CFL_NUMBER"]
+    },
+    {
+     "value": "DUAL_TIME_STEPPING-2ND_ORDER",
+     "keys": ["TIME_STEP", "MAX_TIME", "TIME_ITER", "INNER_ITER", "UNST_CFL_NUMBER"]
+    },
+    {
+     "value": "HARMONIC_BALANCE",
+     "keys": ["TIME_INSTANCES", "HB_PERIOD", "OMEGA_HB", "HB_PRECONDITION"],
+     "case": {"SOLVER": "EULER"}
+    },
+    {"value": "ROTATIONAL_FRAME", "keys": [], "case": {"SOLVER": "EULER"}}
+   ]
+  },
+  {
+   "id": "time_window",
+   "title": "Time-averaging window",
+   "selector": "WINDOW_FUNCTION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "TIME_DOMAIN": "YES"},
+   "keys": ["WINDOW_START_ITER"],
+   "values": [
+    {"value": "SQUARE", "keys": []},
+    {"value": "HANN", "keys": []},
+    {"value": "HANN_SQUARE", "keys": []},
+    {"value": "BUMP", "keys": []}
+   ]
+  },
+  {
+   "id": "linear_solver",
+   "title": "Linear solver",
+   "selector": "LINEAR_SOLVER",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "TIME_DISCRE_FLOW": "EULER_IMPLICIT"},
+   "keys": ["LINEAR_SOLVER_ERROR", "LINEAR_SOLVER_ITER"],
+   "values": [
+    {"value": "CONJUGATE_GRADIENT", "keys": []},
+    {"value": "BCGSTAB", "keys": []},
+    {"value": "FGMRES", "keys": []},
+    {"value": "RESTARTED_FGMRES", "keys": ["LINEAR_SOLVER_RESTART_FREQUENCY"]},
+    {
+     "value": "FGCRODR",
+     "keys": ["LINEAR_SOLVER_RESTART_FREQUENCY", "LINEAR_SOLVER_RESTART_DEFLATION"]
+    },
+    {"value": "SMOOTHER", "keys": ["LINEAR_SOLVER_SMOOTHER_RELAXATION"]},
+    {"value": "PASTIX_LDLT", "keys": ["PASTIX_FACTORIZATION_FREQUENCY", "PASTIX_VERBOSITY_LEVEL"]},
+    {"value": "PASTIX_LU", "keys": ["PASTIX_FACTORIZATION_FREQUENCY", "PASTIX_VERBOSITY_LEVEL"]}
+   ]
+  },
+  {
+   "id": "linear_solver_prec",
+   "title": "Linear solver preconditioner",
+   "selector": "LINEAR_SOLVER_PREC",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "TIME_DISCRE_FLOW": "EULER_IMPLICIT"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "IDENTITY", "keys": []},
+    {"value": "JACOBI", "keys": []},
+    {"value": "LU_SGS", "keys": []},
+    {"value": "LINELET", "keys": []},
+    {"value": "ILU", "keys": ["LINEAR_SOLVER_ILU_FILL_IN"]},
+    {"value": "Q_LU_SGS", "keys": []},
+    {"value": "Q_JACOBI", "keys": []},
+    {"value": "Q_IDENTITY", "keys": []},
+    {
+     "value": "PASTIX_ILU",
+     "keys": ["PASTIX_FILL_LEVEL", "PASTIX_FACTORIZATION_FREQUENCY", "PASTIX_VERBOSITY_LEVEL"]
+    },
+    {"value": "PASTIX_LU", "keys": ["PASTIX_FACTORIZATION_FREQUENCY", "PASTIX_VERBOSITY_LEVEL"]},
+    {"value": "PASTIX_LDLT", "keys": ["PASTIX_FACTORIZATION_FREQUENCY", "PASTIX_VERBOSITY_LEVEL"]}
+   ]
+  },
+  {
+   "id": "linear_solver_inner",
+   "title": "Inner linear solver (FGCRODR / FGMRES)",
+   "selector": "LINEAR_SOLVER_INNER",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "TIME_DISCRE_FLOW": "EULER_IMPLICIT", "LINEAR_SOLVER": "FGMRES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "BCGSTAB", "keys": []},
+    {"value": "SMOOTHER", "keys": []}
+   ]
+  },
+  {
+   "id": "discadj_linear_solver",
+   "title": "Discrete adjoint linear solver",
+   "selector": "DISCADJ_LIN_SOLVER",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SA", "MATH_PROBLEM": "DISCRETE_ADJOINT"},
+   "values": [
+    {"value": "CONJUGATE_GRADIENT", "keys": []},
+    {"value": "BCGSTAB", "keys": []},
+    {"value": "FGMRES", "keys": []},
+    {"value": "RESTARTED_FGMRES", "keys": ["LINEAR_SOLVER_RESTART_FREQUENCY"]},
+    {
+     "value": "FGCRODR",
+     "keys": ["LINEAR_SOLVER_RESTART_FREQUENCY", "LINEAR_SOLVER_RESTART_DEFLATION"]
+    },
+    {"value": "SMOOTHER", "keys": ["LINEAR_SOLVER_SMOOTHER_RELAXATION"]},
+    {"value": "PASTIX_LDLT", "keys": ["PASTIX_FACTORIZATION_FREQUENCY", "PASTIX_VERBOSITY_LEVEL"]},
+    {"value": "PASTIX_LU", "keys": ["PASTIX_FACTORIZATION_FREQUENCY", "PASTIX_VERBOSITY_LEVEL"]}
+   ]
+  },
+  {
+   "id": "discadj_linear_prec",
+   "title": "Discrete adjoint preconditioner",
+   "selector": "DISCADJ_LIN_PREC",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SA", "MATH_PROBLEM": "DISCRETE_ADJOINT"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "IDENTITY", "keys": []},
+    {"value": "JACOBI", "keys": []},
+    {"value": "LU_SGS", "keys": []},
+    {"value": "LINELET", "keys": []},
+    {"value": "ILU", "keys": ["LINEAR_SOLVER_ILU_FILL_IN"]},
+    {"value": "Q_LU_SGS", "keys": []},
+    {"value": "Q_JACOBI", "keys": []},
+    {"value": "Q_IDENTITY", "keys": []},
+    {
+     "value": "PASTIX_ILU",
+     "keys": ["PASTIX_FILL_LEVEL", "PASTIX_FACTORIZATION_FREQUENCY", "PASTIX_VERBOSITY_LEVEL"]
+    },
+    {"value": "PASTIX_LU", "keys": ["PASTIX_FACTORIZATION_FREQUENCY", "PASTIX_VERBOSITY_LEVEL"]},
+    {"value": "PASTIX_LDLT", "keys": ["PASTIX_FACTORIZATION_FREQUENCY", "PASTIX_VERBOSITY_LEVEL"]}
+   ]
+  },
+  {
+   "id": "deform_linear_solver",
+   "title": "Mesh deformation linear solver",
+   "selector": "DEFORM_LINEAR_SOLVER",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "DEFORM_MESH": "YES"},
+   "keys": ["DEFORM_LINEAR_SOLVER_ERROR", "DEFORM_LINEAR_SOLVER_ITER"],
+   "values": [
+    {"value": "CONJUGATE_GRADIENT", "keys": []},
+    {"value": "BCGSTAB", "keys": []},
+    {"value": "FGMRES", "keys": []},
+    {"value": "RESTARTED_FGMRES", "keys": []},
+    {"value": "FGCRODR", "keys": []},
+    {"value": "SMOOTHER", "keys": []},
+    {"value": "PASTIX_LDLT", "keys": []},
+    {"value": "PASTIX_LU", "keys": []}
+   ]
+  },
+  {
+   "id": "deform_linear_prec",
+   "title": "Mesh deformation preconditioner",
+   "selector": "DEFORM_LINEAR_SOLVER_PREC",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "DEFORM_MESH": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "IDENTITY", "keys": []},
+    {"value": "JACOBI", "keys": []},
+    {"value": "LU_SGS", "keys": []},
+    {"value": "LINELET", "keys": []},
+    {"value": "ILU", "keys": []},
+    {"value": "Q_LU_SGS", "keys": []},
+    {"value": "Q_JACOBI", "keys": []},
+    {"value": "Q_IDENTITY", "keys": []},
+    {"value": "PASTIX_ILU", "keys": []},
+    {"value": "PASTIX_LU", "keys": []},
+    {"value": "PASTIX_LDLT", "keys": []}
+   ]
+  },
+  {
+   "id": "gradient_smoothing_solver",
+   "title": "Gradient smoothing linear solver",
+   "selector": "GRAD_LINEAR_SOLVER",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "MATH_PROBLEM": "DISCRETE_ADJOINT", "SMOOTH_GRADIENT": "YES"},
+   "keys": ["GRAD_LINEAR_SOLVER_ERROR", "GRAD_LINEAR_SOLVER_ITER"],
+   "values": [
+    {"value": "CONJUGATE_GRADIENT", "keys": []},
+    {"value": "BCGSTAB", "keys": []},
+    {"value": "FGMRES", "keys": []},
+    {"value": "RESTARTED_FGMRES", "keys": []},
+    {"value": "FGCRODR", "keys": []},
+    {"value": "SMOOTHER", "keys": []},
+    {"value": "PASTIX_LDLT", "keys": []},
+    {"value": "PASTIX_LU", "keys": []}
+   ]
+  },
+  {
+   "id": "gradient_smoothing_prec",
+   "title": "Gradient smoothing preconditioner",
+   "selector": "GRAD_LINEAR_SOLVER_PREC",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "MATH_PROBLEM": "DISCRETE_ADJOINT", "SMOOTH_GRADIENT": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "IDENTITY", "keys": []},
+    {"value": "JACOBI", "keys": []},
+    {"value": "LU_SGS", "keys": []},
+    {"value": "LINELET", "keys": []},
+    {"value": "ILU", "keys": []},
+    {"value": "Q_LU_SGS", "keys": []},
+    {"value": "Q_JACOBI", "keys": []},
+    {"value": "Q_IDENTITY", "keys": []},
+    {"value": "PASTIX_ILU", "keys": []},
+    {"value": "PASTIX_LU", "keys": []},
+    {"value": "PASTIX_LDLT", "keys": []}
+   ]
+  },
+  {
+   "id": "poisson_linear_solver",
+   "title": "Poisson linear solver",
+   "selector": "POISSON_LINEAR_SOLVER",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_INCOMP_SYSTEM": "PRESSURE_BASED"},
+   "keys": ["POISSON_LINEAR_SOLVER_ERROR", "POISSON_LINEAR_SOLVER_ITER"],
+   "values": [
+    {"value": "CONJUGATE_GRADIENT", "keys": []},
+    {"value": "BCGSTAB", "keys": []},
+    {"value": "FGMRES", "keys": []},
+    {"value": "RESTARTED_FGMRES", "keys": []},
+    {"value": "FGCRODR", "keys": []},
+    {"value": "SMOOTHER", "keys": []},
+    {"value": "PASTIX_LDLT", "keys": []},
+    {"value": "PASTIX_LU", "keys": []}
+   ]
+  },
+  {
+   "id": "poisson_linear_prec",
+   "title": "Poisson preconditioner",
+   "selector": "POISSON_LINEAR_SOLVER_PREC",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES", "KIND_INCOMP_SYSTEM": "PRESSURE_BASED"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "IDENTITY", "keys": []},
+    {"value": "JACOBI", "keys": []},
+    {"value": "LU_SGS", "keys": []},
+    {"value": "LINELET", "keys": []},
+    {"value": "ILU", "keys": []},
+    {"value": "Q_LU_SGS", "keys": []},
+    {"value": "Q_JACOBI", "keys": []},
+    {"value": "Q_IDENTITY", "keys": []},
+    {"value": "PASTIX_ILU", "keys": []},
+    {"value": "PASTIX_LU", "keys": []},
+    {"value": "PASTIX_LDLT", "keys": []}
+   ]
+  },
+  {
+   "id": "multigrid_cycle",
+   "title": "Multigrid cycle",
+   "selector": "MGCYCLE",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER"},
+   "keys": ["MGLEVEL", "MG_PRE_SMOOTH", "MG_POST_SMOOTH", "MG_CORRECTION_SMOOTH", "MG_DAMP_RESTRICTION", "MG_DAMP_PROLONGATION"],
+   "values": [
+    {"value": "V_CYCLE", "keys": []},
+    {"value": "W_CYCLE", "keys": []},
+    {"value": "FULLMG_CYCLE", "keys": []}
+   ]
+  },
+  {
+   "id": "grid_movement",
+   "title": "Grid movement",
+   "selector": "GRID_MOVEMENT",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "TIME_DOMAIN": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {
+     "value": "RIGID_MOTION",
+     "keys": ["MOTION_ORIGIN", "ROTATION_RATE", "TRANSLATION_RATE", "PITCHING_OMEGA", "PITCHING_AMPL", "PITCHING_PHASE", "PLUNGING_OMEGA", "PLUNGING_AMPL", "MACH_MOTION"]
+    },
+    {
+     "value": "ROTATING_FRAME",
+     "keys": ["MOTION_ORIGIN", "ROTATION_RATE", "RAMP_MOTION_FRAME", "RAMP_MOTION_FRAME_COEFF"],
+     "case": {"SOLVER": "EULER", "RAMP_MOTION_FRAME": "YES"}
+    },
+    {"value": "STEADY_TRANSLATION", "keys": ["TRANSLATION_RATE"], "case": {"SOLVER": "EULER"}},
+    {"value": "GUST", "keys": ["WIND_GUST", "GUST_TYPE"]}
+   ]
+  },
+  {
+   "id": "surface_movement",
+   "title": "Surface movement",
+   "selector": "SURFACE_MOVEMENT",
+   "values_from": "schema",
+   "set_as": "( {value} )",
+   "case": {"SOLVER": "EULER", "TIME_DOMAIN": "YES"},
+   "values": [
+    {
+     "value": "DEFORMING",
+     "keys": ["MARKER_MOVING", "SURFACE_MOTION_ORIGIN", "SURFACE_TRANSLATION_RATE", "SURFACE_ROTATION_RATE", "SURFACE_PITCHING_OMEGA", "SURFACE_PITCHING_AMPL", "SURFACE_PITCHING_PHASE", "SURFACE_PLUNGING_OMEGA", "SURFACE_PLUNGING_AMPL"]
+    },
+    {
+     "value": "MOVING_WALL",
+     "keys": ["MARKER_MOVING", "SURFACE_MOTION_ORIGIN", "SURFACE_TRANSLATION_RATE", "SURFACE_ROTATION_RATE"]
+    },
+    {
+     "value": "AEROELASTIC_RIGID_MOTION",
+     "keys": ["MARKER_MOVING", "AEROELASTIC_ITER", "FLUTTER_SPEED_INDEX", "PLUNGE_NATURAL_FREQUENCY", "PITCH_NATURAL_FREQUENCY", "AIRFOIL_MASS_RATIO", "CG_LOCATION", "RADIUS_GYRATION_SQUARED"]
+    },
+    {
+     "value": "AEROELASTIC",
+     "keys": ["MARKER_MOVING", "AEROELASTIC_ITER", "FLUTTER_SPEED_INDEX", "PLUNGE_NATURAL_FREQUENCY", "PITCH_NATURAL_FREQUENCY", "AIRFOIL_MASS_RATIO", "CG_LOCATION", "RADIUS_GYRATION_SQUARED"]
+    },
+    {"value": "EXTERNAL", "keys": ["MARKER_MOVING"]},
+    {"value": "EXTERNAL_ROTATION", "keys": ["MARKER_MOVING"]}
+   ]
+  },
+  {
+   "id": "wind_gust",
+   "title": "Wind gust",
+   "selector": "GUST_TYPE",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "TIME_DOMAIN": "YES", "GRID_MOVEMENT": "GUST", "WIND_GUST": "YES"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {
+     "value": "TOP_HAT",
+     "keys": ["GUST_WAVELENGTH", "GUST_PERIODS", "GUST_AMPL", "GUST_BEGIN_TIME", "GUST_BEGIN_LOC", "GUST_DIR"]
+    },
+    {
+     "value": "SINE",
+     "keys": ["GUST_WAVELENGTH", "GUST_PERIODS", "GUST_AMPL", "GUST_BEGIN_TIME", "GUST_BEGIN_LOC", "GUST_DIR"]
+    },
+    {
+     "value": "ONE_M_COSINE",
+     "keys": ["GUST_WAVELENGTH", "GUST_PERIODS", "GUST_AMPL", "GUST_BEGIN_TIME", "GUST_BEGIN_LOC", "GUST_DIR"]
+    },
+    {
+     "value": "VORTEX",
+     "keys": ["GUST_WAVELENGTH", "GUST_PERIODS", "GUST_AMPL", "GUST_BEGIN_TIME", "GUST_BEGIN_LOC", "GUST_DIR"]
+    },
+    {
+     "value": "EOG",
+     "keys": ["GUST_WAVELENGTH", "GUST_PERIODS", "GUST_AMPL", "GUST_BEGIN_TIME", "GUST_BEGIN_LOC", "GUST_DIR"]
+    }
+   ]
+  },
+  {
+   "id": "deform_kind",
+   "title": "Mesh deformation method",
+   "selector": "DEFORM_KIND",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "DEFORM_MESH": "YES"},
+   "values": [
+    {
+     "value": "ELASTIC",
+     "keys": ["DEFORM_STIFFNESS_TYPE", "DEFORM_LINEAR_SOLVER", "DEFORM_LINEAR_SOLVER_PREC", "DEFORM_COEFF"]
+    },
+    {
+     "value": "RBF",
+     "keys": ["RBF_DATA_REDUCTION", "RBF_GREEDY_TOLERANCE", "KIND_RADIAL_BASIS_FUNCTION", "RADIAL_BASIS_FUNCTION_PARAMETER"]
+    }
+   ]
+  },
+  {
+   "id": "deform_stiffness",
+   "title": "Mesh deformation stiffness",
+   "selector": "DEFORM_STIFFNESS_TYPE",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "DEFORM_MESH": "YES"},
+   "values": [
+    {"value": "CONSTANT_STIFFNESS", "keys": ["DEFORM_ELASTICITY_MODULUS", "DEFORM_POISSONS_RATIO"]},
+    {"value": "INVERSE_VOLUME", "keys": []},
+    {"value": "WALL_DISTANCE", "keys": ["DEFORM_STIFF_LAYER_SIZE"]}
+   ]
+  },
+  {
+   "id": "multizone_solver",
+   "title": "Multizone solver",
+   "selector": "MULTIZONE_SOLVER",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "MULTIPHYSICS"},
+   "keys": ["OUTER_ITER", "CONFIG_LIST"],
+   "values": [
+    {"value": "BLOCK_GAUSS_SEIDEL", "keys": ["BGS_RELAXATION"]},
+    {"value": "BLOCK_JACOBI", "keys": []}
+   ]
+  },
+  {
+   "id": "bgs_relaxation",
+   "title": "Block Gauss-Seidel relaxation",
+   "selector": "BGS_RELAXATION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "MULTIPHYSICS"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "FIXED_PARAMETER", "keys": ["STAT_RELAX_PARAMETER"]},
+    {"value": "AITKEN_DYNAMIC", "keys": ["AITKEN_DYN_MAX_INITIAL", "AITKEN_DYN_MIN_INITIAL"]}
+   ]
+  },
+  {
+   "id": "cht_coupling",
+   "title": "Conjugate heat transfer coupling",
+   "selector": "CHT_COUPLING_METHOD",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "MULTIPHYSICS"},
+   "keys": ["MARKER_CHT_INTERFACE"],
+   "values": [
+    {"value": "DIRECT_TEMPERATURE_NEUMANN_HEATFLUX", "keys": []},
+    {"value": "AVERAGED_TEMPERATURE_NEUMANN_HEATFLUX", "keys": []},
+    {"value": "DIRECT_TEMPERATURE_ROBIN_HEATFLUX", "keys": []},
+    {"value": "AVERAGED_TEMPERATURE_ROBIN_HEATFLUX", "keys": []}
+   ]
+  },
+  {
+   "id": "interface_interpolation",
+   "title": "Interface interpolation",
+   "selector": "KIND_INTERPOLATION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "MULTIPHYSICS"},
+   "keys": ["CONSERVATIVE_INTERPOLATION"],
+   "values": [
+    {"value": "NEAREST_NEIGHBOR", "keys": ["NUM_NEAREST_NEIGHBORS"]},
+    {"value": "ISOPARAMETRIC", "keys": []},
+    {"value": "WEIGHTED_AVERAGE", "keys": []},
+    {
+     "value": "RADIAL_BASIS_FUNCTION",
+     "keys": ["KIND_RADIAL_BASIS_FUNCTION", "RADIAL_BASIS_FUNCTION_PARAMETER", "RADIAL_BASIS_FUNCTION_POLYNOMIAL_TERM", "RADIAL_BASIS_FUNCTION_PRUNE_TOLERANCE"]
+    }
+   ]
+  },
+  {
+   "id": "radial_basis_function",
+   "title": "Radial basis function",
+   "selector": "KIND_RADIAL_BASIS_FUNCTION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "MULTIPHYSICS", "KIND_INTERPOLATION": "RADIAL_BASIS_FUNCTION"},
+   "keys": ["RADIAL_BASIS_FUNCTION_PARAMETER"],
+   "values": [
+    {"value": "WENDLAND_C2", "keys": []},
+    {"value": "INV_MULTI_QUADRIC", "keys": []},
+    {"value": "GAUSSIAN", "keys": []},
+    {"value": "THIN_PLATE_SPLINE", "keys": []},
+    {"value": "MULTI_QUADRIC", "keys": []}
+   ]
+  },
+  {
+   "id": "output_files",
+   "title": "Output file formats",
+   "selector": "OUTPUT_FILES",
+   "values_from": "schema",
+   "set_as": "( {value} )",
+   "case": {"SOLVER": "EULER"},
+   "keys": ["OUTPUT_WRT_FREQ"],
+   "values": [
+    {"value": "TECPLOT_ASCII", "keys": ["VOLUME_FILENAME", "VOLUME_OUTPUT"]},
+    {"value": "TECPLOT", "keys": ["VOLUME_FILENAME", "VOLUME_OUTPUT"]},
+    {"value": "SURFACE_TECPLOT_ASCII", "keys": ["SURFACE_FILENAME", "MARKER_PLOTTING"]},
+    {"value": "SURFACE_TECPLOT", "keys": ["SURFACE_FILENAME", "MARKER_PLOTTING"]},
+    {"value": "CSV", "keys": ["VOLUME_FILENAME", "VOLUME_OUTPUT"]},
+    {"value": "SURFACE_CSV", "keys": ["SURFACE_FILENAME", "MARKER_PLOTTING"]},
+    {"value": "PARAVIEW_ASCII", "keys": ["VOLUME_FILENAME", "VOLUME_OUTPUT"]},
+    {"value": "PARAVIEW_LEGACY", "keys": ["VOLUME_FILENAME", "VOLUME_OUTPUT"]},
+    {"value": "SURFACE_PARAVIEW_ASCII", "keys": ["SURFACE_FILENAME", "MARKER_PLOTTING"]},
+    {"value": "SURFACE_PARAVIEW_LEGACY", "keys": ["SURFACE_FILENAME", "MARKER_PLOTTING"]},
+    {"value": "PARAVIEW", "keys": ["VOLUME_FILENAME", "VOLUME_OUTPUT"]},
+    {"value": "SURFACE_PARAVIEW", "keys": ["SURFACE_FILENAME", "MARKER_PLOTTING"]},
+    {"value": "PARAVIEW_MULTIBLOCK", "keys": ["VOLUME_FILENAME", "VOLUME_OUTPUT"]},
+    {"value": "MESH", "keys": ["MESH_OUT_FILENAME"]},
+    {"value": "MESH_BINARY", "keys": ["MESH_OUT_FILENAME"]},
+    {"value": "RESTART_ASCII", "keys": ["RESTART_FILENAME"]},
+    {"value": "RESTART", "keys": ["RESTART_FILENAME"]},
+    {"value": "CGNS", "keys": ["VOLUME_FILENAME", "VOLUME_OUTPUT"]},
+    {"value": "SURFACE_CGNS", "keys": ["SURFACE_FILENAME", "MARKER_PLOTTING"]},
+    {"value": "STL_ASCII", "keys": ["SURFACE_FILENAME", "MARKER_PLOTTING"]}
+   ]
+  },
+  {
+   "id": "mesh_format",
+   "title": "Mesh format",
+   "selector": "MESH_FORMAT",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER"},
+   "keys": ["MESH_FILENAME"],
+   "values": [
+    {"value": "SU2", "keys": []},
+    {"value": "SU2B", "keys": []},
+    {"value": "CGNS", "keys": []},
+    {
+     "value": "RECTANGLE",
+     "keys": ["MESH_BOX_SIZE", "MESH_BOX_LENGTH", "MESH_BOX_OFFSET", "MESH_BOX_POLY_SOL_FEM"],
+     "conditional_keys": {
+      "MESH_BOX_POLY_SOL_FEM": "the solution polynomial degree of a generated box is read for FEM-DG solvers only; the minimal case is a finite-volume solver"
+     }
+    },
+    {
+     "value": "BOX",
+     "keys": ["MESH_BOX_SIZE", "MESH_BOX_LENGTH", "MESH_BOX_OFFSET", "MESH_BOX_POLY_SOL_FEM"],
+     "conditional_keys": {
+      "MESH_BOX_POLY_SOL_FEM": "the solution polynomial degree of a generated box is read for FEM-DG solvers only; the minimal case is a finite-volume solver"
+     }
+    }
+   ]
+  },
+  {
+   "id": "reduced_order_model",
+   "title": "Reduced-order model basis (libROM)",
+   "selector": "BASIS_GENERATION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "SAVE_LIBROM": "YES"},
+   "keys": ["SAVE_LIBROM", "LIBROM_BASE_FILENAME", "MAX_BASIS_DIM", "ROM_SAVE_FREQ"],
+   "values": [{"value": "STATIC_POD", "keys": []}, {"value": "INCREMENTAL_POD", "keys": []}]
+  },
+  {
+   "id": "direct_diff",
+   "title": "Forward-mode differentiation variable",
+   "selector": "DIRECT_DIFF",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "MACH", "keys": []},
+    {"value": "AOA", "keys": []},
+    {"value": "PRESSURE", "keys": []},
+    {"value": "TEMPERATURE", "keys": []},
+    {"value": "DENSITY", "keys": []},
+    {"value": "TURB2LAM", "keys": []},
+    {"value": "SIDESLIP", "keys": []},
+    {"value": "VISCOSITY", "keys": []},
+    {"value": "REYNOLDS", "keys": []},
+    {"value": "DESIGN_VARIABLES", "keys": []},
+    {"value": "YOUNG_MODULUS", "keys": []},
+    {"value": "POISSON_RATIO", "keys": []},
+    {"value": "STRUCTURAL_DENSITY", "keys": []},
+    {"value": "STRUCTURAL_DEAD_LOAD", "keys": []},
+    {"value": "ELECTRIC_FIELD", "keys": []}
+   ]
+  },
+  {
+   "id": "design_variable_kind",
+   "title": "Design variable kind",
+   "selector": "DV_KIND",
+   "values_from": "schema",
+   "set_as": "( {value} )",
+   "case": {"SOLVER": "EULER"},
+   "values": [
+    {
+     "value": "FFD_SETTING",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {
+     "value": "FFD_CONTROL_POINT_2D",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {
+     "value": "FFD_ANGLE_OF_ATTACK",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {
+     "value": "FFD_CAMBER_2D",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {
+     "value": "FFD_THICKNESS_2D",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {"value": "HICKS_HENNE", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {"value": "HICKS_HENNE_CAMBER", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {"value": "SURFACE_BUMP", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {"value": "ANGLE_OF_ATTACK", "keys": ["DV_VALUE"]},
+    {"value": "NACA_4DIGITS", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {"value": "TRANSLATION", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {"value": "ROTATION", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {"value": "SCALE", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {
+     "value": "FFD_CONTROL_POINT",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {
+     "value": "FFD_ROTATION",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {
+     "value": "FFD_CONTROL_SURFACE",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {
+     "value": "FFD_NACELLE",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {
+     "value": "FFD_GULL",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {
+     "value": "FFD_TWIST",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {
+     "value": "FFD_CAMBER",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {
+     "value": "FFD_THICKNESS",
+     "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE", "FFD_DEFINITION", "FFD_DEGREE"]
+    },
+    {"value": "PARABOLIC", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {"value": "AIRFOIL", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {"value": "SURFACE_FILE", "keys": ["DV_MARKER", "DV_FILENAME"]},
+    {"value": "NO_DEFORMATION", "keys": []},
+    {"value": "CST", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {"value": "ELECTRIC_FIELD", "keys": ["DV_VALUE"], "case": {"SOLVER": "ELASTICITY"}},
+    {"value": "YOUNG_MODULUS", "keys": ["DV_VALUE"], "case": {"SOLVER": "ELASTICITY"}},
+    {"value": "POISSON_RATIO", "keys": ["DV_VALUE"], "case": {"SOLVER": "ELASTICITY"}},
+    {"value": "STRUCTURAL_DENSITY", "keys": ["DV_VALUE"], "case": {"SOLVER": "ELASTICITY"}},
+    {"value": "DEAD_WEIGHT", "keys": ["DV_VALUE"], "case": {"SOLVER": "ELASTICITY"}},
+    {"value": "TRANSLATE_GRID", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {"value": "ROTATE_GRID", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]},
+    {"value": "SCALE_GRID", "keys": ["DV_MARKER", "DV_PARAM", "DV_VALUE"]}
+   ]
+  },
+  {
+   "id": "objective_function",
+   "title": "Objective function",
+   "selector": "OBJECTIVE_FUNCTION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "MATH_PROBLEM": "DISCRETE_ADJOINT"},
+   "keys": ["OBJECTIVE_WEIGHT"],
+   "values": [
+    {"value": "DRAG", "keys": ["MARKER_MONITORING", "REF_AREA"]},
+    {"value": "LIFT", "keys": ["MARKER_MONITORING", "REF_AREA"]},
+    {"value": "SIDEFORCE", "keys": ["MARKER_MONITORING", "REF_AREA"]},
+    {"value": "EFFICIENCY", "keys": ["MARKER_MONITORING", "REF_AREA"]},
+    {"value": "INVERSE_DESIGN_PRESSURE", "keys": ["INV_DESIGN_CP", "MARKER_MONITORING"]},
+    {
+     "value": "INVERSE_DESIGN_HEATFLUX",
+     "keys": ["INV_DESIGN_HEATFLUX", "MARKER_MONITORING"],
+     "case": {"SOLVER": "NAVIER_STOKES", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {
+     "value": "MOMENT_X",
+     "keys": ["MARKER_MONITORING", "REF_LENGTH", "REF_ORIGIN_MOMENT_X", "REF_ORIGIN_MOMENT_Y", "REF_ORIGIN_MOMENT_Z"]
+    },
+    {
+     "value": "MOMENT_Y",
+     "keys": ["MARKER_MONITORING", "REF_LENGTH", "REF_ORIGIN_MOMENT_X", "REF_ORIGIN_MOMENT_Y", "REF_ORIGIN_MOMENT_Z"]
+    },
+    {
+     "value": "MOMENT_Z",
+     "keys": ["MARKER_MONITORING", "REF_LENGTH", "REF_ORIGIN_MOMENT_X", "REF_ORIGIN_MOMENT_Y", "REF_ORIGIN_MOMENT_Z"]
+    },
+    {
+     "value": "EQUIVALENT_AREA",
+     "keys": ["EQUIV_AREA", "EA_INT_LIMIT", "EA_SCALE_FACTOR", "MARKER_NEARFIELD"]
+    },
+    {"value": "NEARFIELD_PRESSURE", "keys": ["MARKER_NEARFIELD", "EA_INT_LIMIT"]},
+    {"value": "FORCE_X", "keys": ["MARKER_MONITORING", "REF_AREA"]},
+    {"value": "FORCE_Y", "keys": ["MARKER_MONITORING", "REF_AREA"]},
+    {"value": "FORCE_Z", "keys": ["MARKER_MONITORING", "REF_AREA"]},
+    {"value": "THRUST", "keys": ["MARKER_MONITORING", "REF_AREA"]},
+    {
+     "value": "TORQUE",
+     "keys": ["MARKER_MONITORING", "REF_LENGTH", "REF_ORIGIN_MOMENT_X", "REF_ORIGIN_MOMENT_Y", "REF_ORIGIN_MOMENT_Z"]
+    },
+    {
+     "value": "TOTAL_HEATFLUX",
+     "keys": ["MARKER_MONITORING"],
+     "case": {"SOLVER": "NAVIER_STOKES", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {
+     "value": "MAXIMUM_HEATFLUX",
+     "keys": ["MARKER_MONITORING"],
+     "case": {"SOLVER": "NAVIER_STOKES", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {
+     "value": "AVG_TEMPERATURE",
+     "keys": ["MARKER_MONITORING"],
+     "case": {"SOLVER": "NAVIER_STOKES", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {"value": "FIGURE_OF_MERIT", "keys": ["MARKER_MONITORING", "REF_AREA"]},
+    {"value": "BUFFET", "keys": ["BUFFET_K", "BUFFET_LAMBDA", "MARKER_MONITORING"]},
+    {"value": "SURFACE_TOTAL_PRESSURE", "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"]},
+    {"value": "SURFACE_STATIC_PRESSURE", "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"]},
+    {"value": "SURFACE_STATIC_TEMPERATURE", "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"]},
+    {"value": "SURFACE_MASSFLOW", "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"]},
+    {"value": "SURFACE_MACH", "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"]},
+    {"value": "SURFACE_UNIFORMITY", "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"]},
+    {"value": "SURFACE_SECONDARY", "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"]},
+    {"value": "SURFACE_MOM_DISTORTION", "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"]},
+    {"value": "SURFACE_SECOND_OVER_UNIFORM", "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"]},
+    {"value": "SURFACE_PRESSURE_DROP", "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"]},
+    {
+     "value": "SURFACE_SPECIES_0",
+     "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"],
+     "case": {
+      "SOLVER": "INC_NAVIER_STOKES",
+      "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT",
+      "MATH_PROBLEM": "DISCRETE_ADJOINT"
+     }
+    },
+    {
+     "value": "SURFACE_SPECIES_VARIANCE",
+     "keys": ["MARKER_ANALYZE", "MARKER_ANALYZE_AVERAGE"],
+     "case": {
+      "SOLVER": "INC_NAVIER_STOKES",
+      "KIND_SCALAR_MODEL": "SPECIES_TRANSPORT",
+      "MATH_PROBLEM": "DISCRETE_ADJOINT"
+     }
+    },
+    {"value": "CUSTOM_OBJFUNC", "keys": ["CUSTOM_OBJFUNC"]},
+    {
+     "value": "REFERENCE_GEOMETRY",
+     "keys": ["REFERENCE_GEOMETRY", "REFERENCE_GEOMETRY_FILENAME", "REFERENCE_GEOMETRY_FORMAT", "REFERENCE_GEOMETRY_PENALTY", "REFERENCE_GEOMETRY_SURFACE"],
+     "case": {"SOLVER": "ELASTICITY", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {
+     "value": "REFERENCE_NODE",
+     "keys": ["REFERENCE_NODE", "REFERENCE_NODE_DISPLACEMENT", "REFERENCE_NODE_PENALTY"],
+     "case": {"SOLVER": "ELASTICITY", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {
+     "value": "VOLUME_FRACTION",
+     "keys": ["TOPOLOGY_OPTIMIZATION"],
+     "case": {"SOLVER": "ELASTICITY", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {
+     "value": "TOPOL_DISCRETENESS",
+     "keys": ["TOPOLOGY_OPTIMIZATION"],
+     "case": {"SOLVER": "ELASTICITY", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {
+     "value": "TOPOL_COMPLIANCE",
+     "keys": ["TOPOLOGY_OPTIMIZATION"],
+     "case": {"SOLVER": "ELASTICITY", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {
+     "value": "STRESS_PENALTY",
+     "keys": ["STRESS_PENALTY_PARAM"],
+     "case": {"SOLVER": "ELASTICITY", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {
+     "value": "ENTROPY_GENERATION",
+     "keys": ["MARKER_TURBOMACHINERY"],
+     "case": {"SOLVER": "EULER", "TURBOMACHINERY_KIND": "( AXIAL )", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {
+     "value": "TOTAL_PRESSURE_LOSS",
+     "keys": ["MARKER_TURBOMACHINERY"],
+     "case": {"SOLVER": "EULER", "TURBOMACHINERY_KIND": "( AXIAL )", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    },
+    {
+     "value": "KINETIC_ENERGY_LOSS",
+     "keys": ["MARKER_TURBOMACHINERY"],
+     "case": {"SOLVER": "EULER", "TURBOMACHINERY_KIND": "( AXIAL )", "MATH_PROBLEM": "DISCRETE_ADJOINT"}
+    }
+   ]
+  },
+  {
+   "id": "sensitivity_smoothing",
+   "title": "Sensitivity smoothing (continuous adjoint)",
+   "selector": "SENS_SMOOTHING",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "MATH_PROBLEM": "CONTINUOUS_ADJOINT"},
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "SOBOLEV", "keys": []},
+    {"value": "BIGRID", "keys": []}
+   ]
+  },
+  {
+   "id": "sobolev_mode",
+   "title": "Sobolev gradient smoothing mode",
+   "selector": "SOBOLEV_MODE",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {
+    "SOLVER": "EULER",
+    "MATH_PROBLEM": "DISCRETE_ADJOINT",
+    "SMOOTH_GRADIENT": "YES",
+    "SMOOTH_ON_SURFACE": "YES"
+   },
+   "keys": ["SMOOTH_GRADIENT", "SMOOTHING_EPSILON1", "SMOOTHING_EPSILON2", "SEPARATE_DIMENSIONS", "SMOOTH_ON_SURFACE", "DIRICHLET_SURFACE_BOUNDARY", "GRAD_LINEAR_SOLVER", "GRAD_LINEAR_SOLVER_PREC"],
+   "values": [
+    {"value": "NONE", "keys": []},
+    {"value": "PARAM_LEVEL_COMPLETE", "keys": []},
+    {"value": "MESH_LEVEL", "keys": []},
+    {"value": "ONLY_GRADIENT", "keys": []}
+   ]
+  },
+  {
+   "id": "geometry_description",
+   "title": "Geometry evaluation (SU2_GEO)",
+   "selector": "GEO_DESCRIPTION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "MATH_PROBLEM": "DISCRETE_ADJOINT"},
+   "keys": ["GEO_MARKER"],
+   "values": [
+    {"value": "AIRFOIL", "keys": ["GEO_LOCATION_STATIONS"]},
+    {"value": "WING", "keys": ["GEO_BOUNDS", "GEO_NUMBER_STATIONS", "GEO_PLOT_STATIONS"]},
+    {"value": "FUSELAGE", "keys": ["GEO_BOUNDS", "GEO_NUMBER_STATIONS", "GEO_PLOT_STATIONS"]},
+    {"value": "NACELLE", "keys": ["GEO_NACELLE_LOCATION", "GEO_NUMBER_STATIONS"]}
+   ]
+  },
+  {
+   "id": "ffd_blending",
+   "title": "FFD blending",
+   "selector": "FFD_BLENDING",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "DV_KIND": "FFD_SETTING"},
+   "values": [{"value": "BSPLINE_UNIFORM", "keys": ["FFD_BSPLINE_ORDER"]}, {"value": "BEZIER", "keys": []}]
+  },
+  {
+   "id": "ffd_coordinate_system",
+   "title": "FFD coordinate system",
+   "selector": "FFD_COORD_SYSTEM",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "DV_KIND": "FFD_SETTING"},
+   "values": [
+    {"value": "CARTESIAN", "keys": []},
+    {"value": "CYLINDRICAL", "keys": ["FFD_AXIS"]},
+    {"value": "SPHERICAL", "keys": ["FFD_AXIS"]},
+    {"value": "POLAR", "keys": ["FFD_AXIS"]}
+   ]
+  },
+  {
+   "id": "ffd_continuity",
+   "title": "FFD continuity",
+   "selector": "FFD_CONTINUITY",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "DV_KIND": "FFD_SETTING"},
+   "values": [
+    {"value": "NO_DERIVATIVE", "keys": []},
+    {"value": "1ST_DERIVATIVE", "keys": []},
+    {"value": "2ND_DERIVATIVE", "keys": []},
+    {"value": "USER_INPUT", "keys": ["FFD_FIX_I", "FFD_FIX_J", "FFD_FIX_K"]}
+   ]
+  },
+  {
+   "id": "init_option",
+   "title": "Compressible free-stream initialization",
+   "selector": "INIT_OPTION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "NAVIER_STOKES"},
+   "values": [
+    {"value": "REYNOLDS", "keys": ["REYNOLDS_NUMBER", "REYNOLDS_LENGTH"]},
+    {"value": "TD_CONDITIONS", "keys": ["FREESTREAM_PRESSURE", "FREESTREAM_TEMPERATURE"]}
+   ]
+  },
+  {
+   "id": "freestream_option",
+   "title": "Free-stream thermodynamic input",
+   "selector": "FREESTREAM_OPTION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER"},
+   "values": [
+    {"value": "TEMPERATURE_FS", "keys": ["FREESTREAM_TEMPERATURE"]},
+    {"value": "DENSITY_FS", "keys": ["FREESTREAM_DENSITY"]}
+   ]
+  },
+  {
+   "id": "inc_init_option",
+   "title": "Incompressible initialization",
+   "selector": "INIT_OPTION_INC",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES"},
+   "values": [
+    {"value": "DENSITY_INIT", "keys": ["INC_DENSITY_INIT"]},
+    {
+     "value": "OPERATING_PRESSURE",
+     "keys": ["THERMODYNAMIC_PRESSURE"],
+     "case": {"SOLVER": "INC_NAVIER_STOKES", "INC_DENSITY_MODEL": "VARIABLE", "FLUID_MODEL": "INC_IDEAL_GAS"}
+    }
+   ]
+  },
+  {
+   "id": "verification_solution",
+   "title": "Verification solution",
+   "selector": "KIND_VERIFICATION_SOLUTION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "NAVIER_STOKES"},
+   "values": [
+    {"value": "NO_VERIFICATION_SOLUTION", "keys": []},
+    {"value": "INVISCID_VORTEX", "keys": []},
+    {"value": "RINGLEB", "keys": []},
+    {"value": "NS_UNIT_QUAD", "keys": []},
+    {"value": "TAYLOR_GREEN_VORTEX", "keys": []},
+    {"value": "MMS_NS_UNIT_QUAD", "keys": []},
+    {"value": "MMS_NS_UNIT_QUAD_WALL_BC", "keys": []},
+    {"value": "MMS_NS_TWO_HALF_CIRCLES", "keys": []},
+    {"value": "MMS_NS_TWO_HALF_SPHERES", "keys": []},
+    {"value": "MMS_INC_EULER", "keys": []},
+    {"value": "MMS_INC_NS", "keys": []}
+   ]
+  },
+  {
+   "id": "reference_dimensionalization",
+   "title": "Compressible non-dimensionalization",
+   "selector": "REF_DIMENSIONALIZATION",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER"},
+   "values": [
+    {"value": "DIMENSIONAL", "keys": []},
+    {"value": "FREESTREAM_PRESS_EQ_ONE", "keys": []},
+    {"value": "FREESTREAM_VEL_EQ_MACH", "keys": []},
+    {"value": "FREESTREAM_VEL_EQ_ONE", "keys": []},
+    {"value": "INITIAL_VALUES", "keys": []},
+    {"value": "REFERENCE_VALUES", "keys": []}
+   ]
+  },
+  {
+   "id": "inc_nondimensionalization",
+   "title": "Incompressible non-dimensionalization",
+   "selector": "INC_NONDIM",
+   "values_from": "schema",
+   "set_as": "{value}",
+   "case": {"SOLVER": "INC_NAVIER_STOKES"},
+   "values": [
+    {"value": "DIMENSIONAL", "keys": []},
+    {"value": "FREESTREAM_PRESS_EQ_ONE", "keys": []},
+    {"value": "FREESTREAM_VEL_EQ_MACH", "keys": []},
+    {"value": "FREESTREAM_VEL_EQ_ONE", "keys": []},
+    {"value": "INITIAL_VALUES", "keys": []},
+    {
+     "value": "REFERENCE_VALUES",
+     "keys": ["INC_DENSITY_REF", "INC_VELOCITY_REF", "INC_TEMPERATURE_REF"]
+    }
+   ]
+  },
+  {
+   "id": "boundary_kind",
+   "title": "Boundary kind",
+   "selector": null,
+   "values_from": "object_kinds",
+   "object": "Boundary",
+   "note": "One value per boundary kind of objects/boundary.py KINDS (CConfig::SetMarkers); each value is selected by its own marker key; its keys are the companion fields the Boundary editor shows for the kind (KIND_COMPANIONS) and the kind's sub-type selector.",
+   "case": {},
+   "values": [
+    {
+     "value": "euler_wall",
+     "selector": "MARKER_EULER",
+     "set_as": "( m )",
+     "keys": [],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "farfield",
+     "selector": "MARKER_FAR",
+     "set_as": "( m )",
+     "keys": [],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "symmetry",
+     "selector": "MARKER_SYM",
+     "set_as": "( m )",
+     "keys": [],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "periodic",
+     "selector": "MARKER_PERIODIC",
+     "set_as": "( m, n, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 )",
+     "keys": [],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "actuator_disk",
+     "selector": "MARKER_ACTDISK",
+     "set_as": "( m, n, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 )",
+     "keys": ["MARKER_ACTDISK_BEM_CG", "MARKER_ACTDISK_BEM_AXIS", "ACTDISK_TYPE"],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "nearfield",
+     "selector": "MARKER_NEARFIELD",
+     "set_as": "( m )",
+     "keys": [],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "fluid_interface",
+     "selector": "MARKER_FLUID_INTERFACE",
+     "set_as": "( m, n )",
+     "keys": [],
+     "case": {"SOLVER": "MULTIPHYSICS"}
+    },
+    {
+     "value": "cht_interface",
+     "selector": "MARKER_CHT_INTERFACE",
+     "set_as": "( m, n )",
+     "keys": ["CHT_COUPLING_METHOD"],
+     "case": {"SOLVER": "MULTIPHYSICS"}
+    },
+    {
+     "value": "inlet",
+     "selector": "MARKER_INLET",
+     "set_as": "( m, 1.0, 1.0, 1.0, 1.0, 1.0 )",
+     "keys": ["INC_INLET_TYPE", "MARKER_INLET_TURBULENT", "MARKER_INLET_SPECIES", "INLET_TYPE"],
+     "case": {"SOLVER": "EULER"},
+     "conditional_keys": {
+      "INC_INLET_TYPE": "an incompressible-solver key of this boundary; the minimal case is the compressible solver",
+      "MARKER_INLET_TURBULENT": "the turbulence values of an inlet apply with a RANS solver only; the minimal case is the Euler solver",
+      "MARKER_INLET_SPECIES": "the species values of an inlet apply with species transport or flamelet only; the minimal case has no scalar model"
+     }
+    },
+    {
+     "value": "riemann",
+     "selector": "MARKER_RIEMANN",
+     "set_as": "( m, TOTAL_CONDITIONS_PT, 1.0, 1.0, 1.0, 1.0, 1.0 )",
+     "keys": [],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "giles",
+     "selector": "MARKER_GILES",
+     "set_as": "( m, TOTAL_CONDITIONS_PT, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 )",
+     "keys": ["GILES_EXTRA_RELAXFACTOR"],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "engine_inflow",
+     "selector": "MARKER_ENGINE_INFLOW",
+     "set_as": "( m, 1.0 )",
+     "keys": ["ENGINE_INFLOW_TYPE"],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "engine_exhaust",
+     "selector": "MARKER_ENGINE_EXHAUST",
+     "set_as": "( m, 1.0, 1.0 )",
+     "keys": [],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "supersonic_inlet",
+     "selector": "MARKER_SUPERSONIC_INLET",
+     "set_as": "( m, 1.0, 1.0, 1.0, 1.0, 1.0 )",
+     "keys": [],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "supersonic_outlet",
+     "selector": "MARKER_SUPERSONIC_OUTLET",
+     "set_as": "( m )",
+     "keys": [],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "internal",
+     "selector": "MARKER_INTERNAL",
+     "set_as": "( m )",
+     "keys": [],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "custom",
+     "selector": "MARKER_CUSTOM",
+     "set_as": "( m )",
+     "keys": [],
+     "case": {"SOLVER": "EULER"}
+    },
+    {
+     "value": "outlet",
+     "selector": "MARKER_OUTLET",
+     "set_as": "( m, 1.0 )",
+     "keys": ["INC_OUTLET_TYPE"],
+     "case": {"SOLVER": "EULER"},
+     "conditional_keys": {
+      "INC_OUTLET_TYPE": "an incompressible-solver key of this boundary; the minimal case is the compressible solver"
+     }
+    },
+    {
+     "value": "isothermal_wall",
+     "selector": "MARKER_ISOTHERMAL",
+     "set_as": "( m, 1.0 )",
+     "keys": ["MARKER_WALL_FUNCTIONS", "WALL_ROUGHNESS", "MARKER_WALL_SPECIES", "MARKER_EMISSIVITY"],
+     "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SST"},
+     "conditional_keys": {
+      "MARKER_EMISSIVITY": "the wall emissivity applies with the incompressible P1 radiation model only; the minimal case is compressible RANS"
+     }
+    },
+    {
+     "value": "smoluchowski_maxwell",
+     "selector": "MARKER_SMOLUCHOWSKI_MAXWELL",
+     "set_as": "( m, 1.0 )",
+     "keys": [],
+     "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SST"}
+    },
+    {
+     "value": "heatflux_wall",
+     "selector": "MARKER_HEATFLUX",
+     "set_as": "( m, 1.0 )",
+     "keys": [
+      "MARKER_WALL_FUNCTIONS",
+      "WALL_ROUGHNESS",
+      "MARKER_WALL_SPECIES",
+      "MARKER_EMISSIVITY",
+      "INTEGRATED_HEATFLUX"
+     ],
+     "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SST"},
+     "conditional_keys": {
+      "MARKER_EMISSIVITY": "the wall emissivity applies with the incompressible P1 radiation model only; the minimal case is compressible RANS"
+     }
+    },
+    {
+     "value": "heattransfer_wall",
+     "selector": "MARKER_HEATTRANSFER",
+     "set_as": "( m, 1.0, 1.0 )",
+     "keys": ["MARKER_WALL_FUNCTIONS", "WALL_ROUGHNESS", "MARKER_WALL_SPECIES", "MARKER_EMISSIVITY"],
+     "case": {"SOLVER": "RANS", "KIND_TURB_MODEL": "SST"},
+     "conditional_keys": {
+      "MARKER_EMISSIVITY": "the wall emissivity applies with the incompressible P1 radiation model only; the minimal case is compressible RANS"
+     }
+    },
+    {
+     "value": "clamped",
+     "selector": "MARKER_CLAMPED",
+     "set_as": "( m )",
+     "keys": [],
+     "case": {"SOLVER": "ELASTICITY"}
+    },
+    {
+     "value": "normal_displacement",
+     "selector": "MARKER_NORMAL_DISPL",
+     "set_as": "( m, 1.0 )",
+     "keys": [],
+     "case": {"SOLVER": "ELASTICITY"}
+    },
+    {
+     "value": "pressure",
+     "selector": "MARKER_PRESSURE",
+     "set_as": "( m, 1.0 )",
+     "keys": [],
+     "case": {"SOLVER": "ELASTICITY"}
+    },
+    {
+     "value": "damper",
+     "selector": "MARKER_DAMPER",
+     "set_as": "( m, 1.0 )",
+     "keys": [],
+     "case": {"SOLVER": "ELASTICITY"}
+    },
+    {
+     "value": "load",
+     "selector": "MARKER_LOAD",
+     "set_as": "( m, 1.0, 1.0, 1.0, 1.0, 1.0 )",
+     "keys": [],
+     "case": {"SOLVER": "ELASTICITY"}
+    },
+    {
+     "value": "displacement",
+     "selector": "MARKER_DISPLACEMENT",
+     "set_as": "( m, 1.0, 1.0, 1.0, 1.0, 1.0 )",
+     "keys": [],
+     "case": {"SOLVER": "ELASTICITY"}
+    }
+   ]
+  },
+  {
+   "id": "nemo_gas_model",
+   "title": "NEMO gas model (SU2TCLib)",
+   "selector": "GAS_MODEL",
+   "values_from": "su2_source",
+   "source": {
+    "root": "src",
+    "file": "Common/src/CConfig.cpp",
+    "contains": "Choose one of the options: N2, AIR-5, AIR-7, or ARGON."
+   },
+   "note": "GAS_MODEL is a free string in SU2; for FLUID_MODEL= SU2_NONEQ the values are checked in CConfig.cpp (Mutation++ accepts any of its mixture names).",
+   "set_as": "{value}",
+   "case": {"SOLVER": "NEMO_NAVIER_STOKES", "FLUID_MODEL": "SU2_NONEQ"},
+   "values": [
+    {"value": "N2", "keys": ["GAS_COMPOSITION"]},
+    {"value": "AIR-5", "keys": ["GAS_COMPOSITION"]},
+    {"value": "AIR-7", "keys": ["GAS_COMPOSITION"]},
+    {"value": "ARGON", "keys": ["GAS_COMPOSITION"]}
+   ]
+  },
+  {
+   "id": "python_gradient_method",
+   "title": "Gradient method of the Python design scripts",
+   "selector": "GRADIENT_METHOD",
+   "values_from": "su2_python",
+   "source": {
+    "root": "bin",
+    "file": "shape_optimization.py",
+    "contains": "(CONTINUOUS_ADJOINT, DISCRETE_ADJOINT, FINDIFF, NONE)"
+   },
+   "note": "shape_optimization.py -g sets GRADIENT_METHOD in the config it runs.",
+   "set_as": "{value}",
+   "case": {"SOLVER": "EULER", "MATH_PROBLEM": "DISCRETE_ADJOINT"},
+   "values": [
+    {"value": "CONTINUOUS_ADJOINT", "keys": []},
+    {"value": "DISCRETE_ADJOINT", "keys": []},
+    {"value": "FINDIFF", "keys": ["FIN_DIFF_STEP"]},
+    {"value": "NONE", "keys": []}
+   ]
+  },
+  {
+   "id": "python_optimizer",
+   "title": "Optimizer of shape_optimization.py",
+   "selector": null,
+   "selected_by": "shape_optimization.py -o (command line, no config key)",
+   "values_from": "su2_python",
+   "source": {
+    "root": "bin",
+    "file": "shape_optimization.py",
+    "contains": "OPTIMIZATION techique (SLSQP, CG, BFGS, POWELL)"
+   },
+   "note": "SU2 has no config key for the optimizer; the matrix lists the keys each optimizer reads (SU2/opt/scipy_tools.py). Only SLSQP takes constraints.",
+   "case": {"SOLVER": "EULER", "MATH_PROBLEM": "DISCRETE_ADJOINT"},
+   "values": [
+    {
+     "value": "SLSQP",
+     "keys": ["OPT_OBJECTIVE", "OPT_ITERATIONS", "OPT_ACCURACY", "OPT_BOUND_UPPER", "OPT_BOUND_LOWER", "OPT_GRADIENT_FACTOR", "DEFINITION_DV", "OPT_CONSTRAINT"]
+    },
+    {
+     "value": "CG",
+     "keys": ["OPT_OBJECTIVE", "OPT_ITERATIONS", "OPT_ACCURACY", "OPT_BOUND_UPPER", "OPT_BOUND_LOWER", "OPT_GRADIENT_FACTOR", "DEFINITION_DV"]
+    },
+    {
+     "value": "BFGS",
+     "keys": ["OPT_OBJECTIVE", "OPT_ITERATIONS", "OPT_ACCURACY", "OPT_BOUND_UPPER", "OPT_BOUND_LOWER", "OPT_GRADIENT_FACTOR", "DEFINITION_DV"]
+    },
+    {
+     "value": "POWELL",
+     "keys": ["OPT_OBJECTIVE", "OPT_ITERATIONS", "OPT_ACCURACY", "OPT_BOUND_UPPER", "OPT_BOUND_LOWER", "OPT_GRADIENT_FACTOR", "DEFINITION_DV"]
+    }
+   ]
+  }
+ ],
+ "plain_options": [
+  {"key": "CONSOLE", "reason": "screen output level of SU2's Python scripts"},
+  {"key": "OPT_COMBINE_OBJECTIVE", "reason": "SU2's Python scripts sum several objectives into one"},
+  {
+   "key": "KIND_MATRIX_COLORING",
+   "reason": "edge colouring algorithm for shared-memory parallelism"
+  },
+  {"key": "SYSTEM_MEASUREMENTS", "reason": "unit system of the file (SI or US)"},
+  {"key": "VOLUME_OUTPUT_PRECISION", "reason": "number precision of the volume output files"},
+  {"key": "TABULAR_FORMAT", "reason": "format of the history and tabular files"},
+  {"key": "MESH_OUT_FORMAT", "reason": "format of a written mesh"},
+  {"key": "COMM_LEVEL", "reason": "MPI communication level"},
+  {"key": "CHECK_TAPE_TYPE", "reason": "debug check of the AD tape"},
+  {"key": "CHECK_TAPE_VARIABLES", "reason": "debug check of the AD tape"},
+  {"key": "DV_SENSITIVITY_FORMAT", "reason": "format of the sensitivity input file"},
+  {"key": "GEO_MODE", "reason": "SU2_GEO evaluates the function or its gradient"},
+  {"key": "REFERENCE_GEOMETRY_FORMAT", "reason": "format of the reference geometry file"},
+  {"key": "ACTDISK_JUMP", "reason": "actuator-disk jump given as a difference or a ratio"},
+  {"key": "GUST_DIR", "reason": "direction of the gust"},
+  {"key": "MARKER_ANALYZE_AVERAGE", "reason": "averaging of the analyzed-marker outputs"},
+  {"key": "FLAME_ENTHALPY_BC", "reason": "which markers take the flamelet enthalpy condition"},
+  {"key": "INLET_INTERPOLATION_DATA_TYPE", "reason": "column layout of the inlet profile file"}
+ ],
+ "not_exercised": []
+}

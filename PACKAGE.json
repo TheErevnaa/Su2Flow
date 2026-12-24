@@ -1,0 +1,14 @@
+{
+  "name": "SU2Flow",
+  "su2_version": "8.6.0",
+  "base": {
+    "name": "FoamFlow",
+    "version": "1.1.7",
+    "build": 1,
+    "commit": "fa107ddc0316114bacba958aca3ba14b0f13def0"
+  },
+  "platforms": [
+    "Windows with SU2 in WSL",
+    "Linux"
+  ]
+}

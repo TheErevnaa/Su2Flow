@@ -1,0 +1,18 @@
+{
+  "id": "vorticity_confinement",
+  "title": "Vorticity Confinement",
+  "summary": "Vorticity confinement source term of the compressible finite-volume solver.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "vorticity_confinement",
+      "title": "Vorticity Confinement",
+      "kind": "box",
+      "applies_when": {"ref": "is_comp_fv"},
+      "items": [
+        {"key": "VORTICITY_CONFINEMENT", "label": "Vorticity Confinement", "help": "Add the vorticity confinement source term (not for incompressible, NEMO or axisymmetric flow)."},
+        {"key": "CONFINEMENT_PARAM", "label": "Confinement Parameter", "help": "Confinement parameter of the vorticity confinement term (0.0 by default)."}
+      ]
+    }
+  ]
+}

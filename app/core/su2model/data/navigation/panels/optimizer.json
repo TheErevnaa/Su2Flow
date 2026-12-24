@@ -1,0 +1,59 @@
+{
+  "id": "optimizer",
+  "title": "Optimizer",
+  "summary": "Settings of SU2's Python optimizer and line search, gradient evaluation, multipoint design and script values (the process and zone counts are on the Run page).",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "optimizer",
+      "title": "Optimizer",
+      "kind": "box",
+      "items": [
+        {"key": "OPT_ITERATIONS", "widget": "integer", "label": "Maximum Iterations", "help": "Maximum number of optimizer iterations of shape_optimization.py."},
+        {"key": "OPT_ACCURACY", "widget": "number", "label": "Requested Accuracy", "help": "Requested accuracy of the optimizer; the scripts scale it by OPT_GRADIENT_FACTOR."},
+        {"key": "OPT_GRADIENT_FACTOR", "widget": "number", "label": "Gradient Scale Factor", "help": "Factor that scales the objective and gradient in the Python scripts; a gradient norm near 1E-6 is advised."},
+        {"key": "OPT_BOUND_LOWER", "widget": "number", "label": "Lower Bound", "help": "Lower bound of every design variable in the Python optimizer (divided by OPT_RELAX_FACTOR)."},
+        {"key": "OPT_BOUND_UPPER", "widget": "number", "label": "Upper Bound", "help": "Upper bound of every design variable in the Python optimizer (divided by OPT_RELAX_FACTOR)."},
+        {"key": "OPT_RELAX_FACTOR", "label": "Line Search Relaxation Factor", "help": "Scales the line search to relax or accelerate the optimizer; read by SU2_DEF and the Python scripts."},
+        {"key": "OPT_LINE_SEARCH_BOUND", "label": "Line Search Bound", "help": "Bound of the line search in SU2_DEF."}
+      ]
+    },
+    {
+      "id": "gradient",
+      "title": "Gradient Evaluation",
+      "kind": "box",
+      "items": [
+        {"key": "GRADIENT_METHOD", "widget": "combo", "label": "Design Gradient Method", "help": "Gradient method of the Python scripts: CONTINUOUS_ADJOINT, DISCRETE_ADJOINT, FINDIFF, DIRECTDIFF or NONE; shape_optimization.py sets it from --gradient."},
+        {"key": "FIN_DIFF_STEP", "widget": "number", "label": "Finite Difference Step", "help": "Finite difference step for gradient estimation in the Python scripts; 0.001 x REF_LENGTH is advised."}
+      ]
+    },
+    {
+      "id": "multipoint",
+      "title": "Multipoint Design",
+      "kind": "box",
+      "items": [
+        {"key": "MULTIPOINT_WEIGHT", "label": "Point Weights", "help": "Weight of each operating point, for the MULTIPOINT_ objectives and constraints (e.g. MULTIPOINT_DRAG)."},
+        {"key": "MULTIPOINT_MACH_NUMBER", "label": "Mach Numbers", "help": "Mach number of each operating point."},
+        {"key": "MULTIPOINT_AOA", "label": "Angles of Attack", "help": "Angle of attack of each operating point."},
+        {"key": "MULTIPOINT_SIDESLIP_ANGLE", "label": "Sideslip Angles", "help": "Sideslip angle of each operating point."},
+        {"key": "MULTIPOINT_REYNOLDS_NUMBER", "label": "Reynolds Numbers", "help": "Reynolds number of each operating point."},
+        {"key": "MULTIPOINT_TARGET_CL", "label": "Target CL Values", "help": "Target lift coefficient of each operating point."},
+        {"key": "MULTIPOINT_FREESTREAM_PRESSURE", "label": "Freestream Pressures", "help": "Freestream pressure of each operating point."},
+        {"key": "MULTIPOINT_FREESTREAM_TEMPERATURE", "label": "Freestream Temperatures", "help": "Freestream temperature of each operating point."},
+        {"key": "MULTIPOINT_OUTLET_VALUE", "label": "Outlet Values", "help": "Outlet value of each operating point (varying back pressure or mass flow operating points)."},
+        {"key": "MULTIPOINT_MESH_FILENAME", "label": "Mesh Files", "help": "Mesh file of each operating point, if the points use different meshes."}
+      ]
+    },
+    {
+      "id": "python",
+      "title": "Python Scripts",
+      "kind": "box",
+      "items": [
+        {"key": "CONSOLE", "widget": "combo", "label": "Console Verbosity", "help": "Verbosity of the Python scripts on stdout: VERBOSE (default), CONCISE or QUIET; --quiet sets CONCISE."},
+        {"key": "DECOMPOSED", "label": "Mesh Decomposed", "help": "Flag that the mesh was decomposed; SU2 v8.6's Python scripts do not read it."},
+        {"key": "DV_VALUE_NEW", "label": "Current Design Values", "help": "Current values of the design variables; written by SU2's Python scripts."},
+        {"key": "DV_VALUE_OLD", "label": "Previous Design Values", "help": "Previous values of the design variables; written by SU2's Python scripts."}
+      ]
+    }
+  ]
+}

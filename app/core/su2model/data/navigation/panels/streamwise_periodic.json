@@ -1,0 +1,29 @@
+{
+  "id": "streamwise_periodic",
+  "title": "Streamwise Periodicity",
+  "summary": "Incompressible streamwise periodic flow driven by a pressure drop or a mass flow.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "streamwise_periodic",
+      "title": "Streamwise Periodic Flow",
+      "kind": "box",
+      "applies_when": {"ref": "is_incompressible"},
+      "items": [
+        {"key": "KIND_STREAMWISE_PERIODIC", "label": "Streamwise Periodic Flow", "help": "Drive a streamwise periodic flow with a body force: NONE, PRESSURE_DROP or MASSFLOW; needs a MARKER_PERIODIC pair."},
+        {"key": "STREAMWISE_PERIODIC_PRESSURE_DROP", "label": "Periodic Pressure Drop", "help": "Pressure drop that drives the periodic flow; the initial value when MASSFLOW is chosen (1.0 Pa by default)."},
+        {"key": "STREAMWISE_PERIODIC_MASSFLOW", "label": "Target Mass Flow", "help": "Target mass flow for MASSFLOW; the pressure drop is adapted until it is met."}
+      ]
+    },
+    {
+      "id": "streamwise_periodic_energy",
+      "title": "Streamwise Periodic Energy",
+      "kind": "box",
+      "applies_when": {"all": [{"ref": "streamwise_periodic"}, {"ref": "inc_energy"}]},
+      "items": [
+        {"key": "STREAMWISE_PERIODIC_TEMPERATURE", "label": "Periodic Temperature", "help": "Use real streamwise periodicity for temperature; if NO, the heat is taken out at the outlet. Needs the energy equation."},
+        {"key": "STREAMWISE_PERIODIC_OUTLET_HEAT", "label": "Outlet Heat Removal", "help": "Heat in W removed at the periodic outlet so the net domain heat flux is zero; 0 sums all MARKER_HEATFLUX walls."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "ffd_box",
+  "title": "FFD Box",
+  "summary": "One free-form deformation box: its tag, its eight corners and its degree.",
+  "kind": "object_editor",
+  "object": "FFDBox",
+  "cardinality": "many",
+  "groups": [
+    {
+      "id": "box",
+      "title": "FFD Box",
+      "kind": "box",
+      "items": [
+        {"key": "FFD_DEFINITION", "label": "Box Definition", "help": "Each box: a tag and x, y, z of its 8 corners (2D: 4 corners with z = 0, then 12 zeros); boxes separated by ';'."},
+        {"key": "FFD_DEGREE", "label": "Box Degree", "help": "Polynomial degree of each box in i, j, k (2D: i, j, 0), in the order of FFD_DEFINITION, separated by ';'."}
+      ]
+    }
+  ]
+}

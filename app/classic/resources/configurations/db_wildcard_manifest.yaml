@@ -1,0 +1,28 @@
+# Elements of the project file that take free content.
+version: 1
+wildcard_containers:
+  - xpath: /models/DPMModels/clouds/cloud/physicalProperties
+  - xpath: /models/DPMModels/clouds/cloud/lagrangianModels
+  - xpath: /models/DPMModels/clouds/cloud/lagrangianSchemes
+  - xpath: /models/DPMModels/clouds/cloud/lagrangianSolution
+  - xpath: /models/DPMModels/clouds/cloud/injections
+  - xpath: /models/premixedXi/ignitionSites
+  - xpath: /regions/region/phaseInteractions/interactionModels
+  - xpath: /dynamicMesh/advancedOptions
+  - xpath: /dynamicMesh/regionMotions
+  - xpath: /dynamicMesh/multiValveEngine
+  - xpath: /dynamicMesh/topoChanger
+  - xpath: /dynamicMesh/zonesGenerator
+  - xpath: /dynamicMesh/meshSequence
+  - xpath: /dynamicMesh/remesh
+  - xpath: /monitors/functionObjects
+  - xpath: /reports
+  - xpath: /expressions
+  - xpath: /graphics/graphic/displayItems/displayItem/properties
+  - xpath: /graphics/graphic/renderOptions
+  - xpath: /regions/region/initialization/initialValues/scalarFields
+  - xpath: /regions/region/initialization/initialValues/vectorFields
+  - xpath: /regions/region/initialization/advanced/sections/section/scalarFields
+  - xpath: /regions/region/initialization/advanced/sections/section/vectorFields
+  - xpath: /models/DPMModels/clouds/cloud/fields/field/boundaryEntries/entry/coeffs
+  - xpath: /models/DPMModels/clouds/cloud/fields/field/sourceEntries/entry/coeffs

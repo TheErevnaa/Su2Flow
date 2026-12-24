@@ -1,0 +1,19 @@
+{
+  "id": "averaging",
+  "title": "Windowed Averages",
+  "summary": "Time averages of the output over a window of an unsteady run.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "averaging",
+      "title": "Time Averaging",
+      "kind": "box",
+      "applies_when": {"ref": "is_unsteady"},
+      "items": [
+        {"key": "COMPUTE_AVERAGE", "label": "Compute Time Averages", "help": "Compute time-averaged values during an unsteady simulation."},
+        {"key": "WINDOW_FUNCTION", "label": "Averaging Window Function", "help": "Weight function of the windowed time average and of the unsteady adjoint objective: SQUARE, HANN, HANN_SQUARE or BUMP."},
+        {"key": "WINDOW_START_ITER", "label": "Averaging Start Time Step", "help": "Time iteration at which the windowed average starts; unset it is RESTART_ITER, and it must not be smaller than RESTART_ITER."}
+      ]
+    }
+  ]
+}

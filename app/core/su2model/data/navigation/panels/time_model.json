@@ -1,0 +1,18 @@
+{
+  "id": "time_model",
+  "title": "Time",
+  "summary": "Steady or time-dependent, and the time-marching method.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "time_model",
+      "title": "Time",
+      "kind": "box",
+      "see_also": [{"panel": "time_stepping", "note": "Time step and iterations of the time-marching method"}, {"panel": "harmonic_balance", "note": "Time instances and frequencies of HARMONIC_BALANCE"}],
+      "items": [
+        {"key": "TIME_DOMAIN", "label": "Time-Dependent", "help": "Solve the problem in the time domain (unsteady); NO solves for a steady state."},
+        {"key": "TIME_MARCHING", "label": "Time-Marching Method", "help": "Time method: steady (NO), time stepping, 1st- or 2nd-order dual time stepping, or harmonic balance. A rotating frame is set with GRID_MOVEMENT, not here."}
+      ]
+    }
+  ]
+}

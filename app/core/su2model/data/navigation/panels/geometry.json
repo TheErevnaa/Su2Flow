@@ -1,0 +1,31 @@
+{
+  "id": "geometry",
+  "title": "Geometry Evaluation",
+  "summary": "Body type, mode and stations of the geometric analysis by SU2_GEO.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "analysis",
+      "title": "Analysis",
+      "kind": "box",
+      "items": [
+        {"key": "GEO_DESCRIPTION", "label": "Body Type", "help": "Kind of body to slice and analyze: airfoil, wing, fuselage or nacelle."},
+        {"key": "GEO_MODE", "label": "Evaluation Mode", "help": "SU2_GEO mode: function analysis (FUNCTION) or gradient evaluation (GRADIENT)."},
+        {"key": "GEO_PLOT_STATIONS", "label": "Plot Station Sections", "help": "Plot loads and Cp distributions on each airfoil section (station)."},
+        {"key": "GEO_PARAM", "label": "Geometric Function", "help": "Set by SU2's Python scripts to the geometric function being evaluated; the solver ignores it."}
+      ]
+    },
+    {
+      "id": "stations",
+      "title": "Sections and Stations",
+      "kind": "box",
+      "items": [
+        {"key": "GEO_LOCATION_STATIONS", "label": "Station Locations", "help": "Station (section cut) locations: y for a wing, x for a fuselage, angles in degrees about the axis for a NACELLE.", "components": [{"name": "station", "label": "Station location", "unit_when": [{"when": {"eq": ["GEO_DESCRIPTION", "NACELLE"]}, "unit": {"dimension": "angle", "si": "deg", "us": "deg"}}]}], "repeat": "free"},
+        {"key": "GEO_BOUNDS", "components": [{"name": "lower", "label": "Lower bound", "unit": {"dimension": "length", "si": "m", "us": "in"}}, {"name": "upper", "label": "Upper bound", "unit": {"dimension": "length", "si": "m", "us": "in"}}], "label": "Analysis Bounds", "help": "Bounds of the analysis: the Y range of a wing or the X range of a fuselage, as ( lower, upper )."},
+        {"key": "GEO_NUMBER_STATIONS", "label": "Number of Stations", "help": "Number of section cuts made to compute the wing geometry."},
+        {"key": "GEO_WATERLINE_LOCATION", "label": "Waterline Z Location", "help": "Z location of the waterline."},
+        {"key": "GEO_NACELLE_LOCATION", "components": [{"name": "highlite_x", "label": "Highlight X", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "highlite_y", "label": "Highlight Y", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "highlite_z", "label": "Highlight Z", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "tilt_angle", "label": "Tilt angle", "unit": {"dimension": "angle", "si": "deg", "us": "deg"}}, {"name": "toe_angle", "label": "Toe angle", "unit": {"dimension": "angle", "si": "deg", "us": "deg"}}], "label": "Nacelle Location", "help": "Nacelle location: highlight x, y, z, tilt angle and toe angle; the angles are in degrees (v8.4 SU2_GEO.cpp:266 and 275 multiply them by pi/180)."}
+      ]
+    }
+  ]
+}

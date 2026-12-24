@@ -1,0 +1,18 @@
+{
+  "id": "constraint",
+  "title": "Constraint",
+  "summary": "One constraint of SU2's Python optimizer: function, operator, value and scale.",
+  "kind": "object_editor",
+  "object": "Constraint",
+  "cardinality": "many",
+  "groups": [
+    {
+      "id": "constraint",
+      "title": "Optimizer Constraint",
+      "kind": "box",
+      "items": [
+        {"key": "OPT_CONSTRAINT", "label": "Optimizer Constraint", "help": "Constraint of SU2's Python optimizer, as ( name > value ) * scale with <, > or =; constraints separated by ';'."}
+      ]
+    }
+  ]
+}

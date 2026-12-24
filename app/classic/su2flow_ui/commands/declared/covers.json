@@ -1,0 +1,122 @@
+{
+ "boundary.copy": [
+  "w:page:BoundaryConditionsPage:copy"
+ ],
+ "boundary.list": [
+  "w:page:BoundaryConditionsPage:boundaries",
+  "w:page:BoundaryConditionsPage:filter"
+ ],
+ "boundary.type.set": [
+  "w:page:BoundaryConditionsPage:changeType"
+ ],
+ "case_tools.files.list": [
+  "s:su2flow_ui/view/main_window/main_window.ui:MainWindow:action:actionDictPreview",
+  "r:menu/menuCaseTools/actionDictPreview#0",
+  "s:su2flow_ui/view/main_window/menu/dict_preview_dialog.py:DictPreviewDialog:widget:QTreeWidget:_tree"
+ ],
+ "case_tools.files.read": [
+  "s:su2flow_ui/view/main_window/menu/dict_preview_dialog.py:DictPreviewDialog:widget:QTextEdit:_onDiskEditor"
+ ],
+ "case_tools.folder.open": [
+  "s:su2flow_ui/view/main_window/main_window.ui:MainWindow:action:actionOpenCaseFolder",
+  "r:menu/menuCaseTools/actionOpenCaseFolder#0"
+ ],
+ "case_tools.post_processing.clean": [
+  "s:su2flow_ui/view/main_window/main_window.ui:MainWindow:action:actionCleanPostProcessing",
+  "r:menu/menuCaseTools/actionCleanPostProcessing#0"
+ ],
+ "case_tools.time_dirs.clean": [
+  "s:su2flow_ui/view/main_window/main_window.ui:MainWindow:action:actionCleanTimeDirs",
+  "r:menu/menuCaseTools/actionCleanTimeDirs#0"
+ ],
+ "case_tools.validate": [
+  "s:su2flow_ui/view/main_window/main_window.ui:MainWindow:action:actionValidateCase",
+  "r:menu/menuCaseTools/actionValidateCase#0"
+ ],
+ "materials.material.apply_fit": [
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QPushButton:_useButton",
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QPushButton:_fitButton",
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QComboBox:_formCombo",
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QComboBox:_sourceCombo",
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QComboBox:_curveCombo",
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QLineEdit:_entryEdit",
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QPlainTextEdit:_tableEdit",
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QPlainTextEdit:_coeffText",
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QSpinBox:_ncoSpin",
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QDoubleSpinBox:_tolSpin",
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QPushButton:csv",
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:file_picker:Load data"
+ ],
+ "materials.material.get": [
+  "s:su2flow_ui/view/setup/materials/material_card.ui:MaterialCard:widget:QPushButton:edit"
+ ],
+ "materials.user_library.case_spec": [
+  "s:su2flow_ui/view/setup/materials/property_fit_dialog.py:PropertyFitDialog:widget:QPushButton:_saveButton"
+ ],
+ "materials.user_library.delete": [
+  "w:auto:UserLibraryDialog:userLibraryDelete"
+ ],
+ "materials.user_library.duplicate": [
+  "w:auto:UserLibraryDialog:userLibraryDuplicate"
+ ],
+ "materials.user_library.export": [
+  "w:auto:UserLibraryDialog:userLibraryExport",
+  "s:su2flow_ui/view/setup/materials/user_library_dialog.py:UserLibraryDialog:file_picker:Export to folder"
+ ],
+ "materials.user_library.get": [
+  "w:auto:UserLibraryDialog:userLibraryModels"
+ ],
+ "materials.user_library.import_entry": [
+  "w:auto:UserLibraryDialog:userLibraryImport",
+  "s:su2flow_ui/view/setup/materials/user_library_dialog.py:UserLibraryDialog:file_picker:Import material"
+ ],
+ "materials.user_library.list": [
+  "w:page:MaterialPage:userLibraryButton",
+  "w:auto:UserLibraryDialog:userLibraryTree"
+ ],
+ "materials.user_library.save_material": [
+  "s:su2flow_ui/view/setup/materials/user_library_dialog.py:SaveToLibraryDialog:widget:QCheckBox:_overwrite",
+  "s:su2flow_ui/view/setup/materials/user_library_dialog.py:SaveToLibraryDialog:widget:QLineEdit:_idEdit",
+  "s:su2flow_ui/view/setup/materials/user_library_dialog.py:SaveToLibraryDialog:widget:QLineEdit:_nameEdit",
+  "s:su2flow_ui/view/setup/materials/user_library_dialog.py:SaveToLibraryDialog:widget:QPlainTextEdit:_noteEdit"
+ ],
+ "materials.user_library.save_preview": [
+  "s:su2flow_ui/view/setup/materials/user_library_dialog.py:SaveToLibraryDialog:widget:QListWidget:_content"
+ ],
+ "materials.user_library.update": [
+  "w:auto:UserLibraryDialog:userLibraryAliases",
+  "w:auto:UserLibraryDialog:userLibraryCas",
+  "w:auto:UserLibraryDialog:userLibraryCategory",
+  "w:auto:UserLibraryDialog:userLibraryFormula",
+  "w:auto:UserLibraryDialog:userLibraryName",
+  "w:auto:UserLibraryDialog:userLibraryNote",
+  "w:auto:UserLibraryDialog:userLibrarySave"
+ ],
+ "mesh.quality.export": [
+  "w:auto:MeshQualityDialog:shell.meshQuality.export",
+  "s:su2flow_ui/view/main_window/menu/mesh/mesh_quality_dialog.py:MeshQualityDialog:file_picker:Export table"
+ ],
+ "mesh.quality.last": [
+  "w:auto:MeshQualityDialog:shell.meshQuality.table",
+  "s:su2flow_ui/view/mesh_strip.py:MeshStrip:widget:QToolButton:_chip"
+ ],
+ "mesh.quality.regions": [
+  "w:auto:MeshQualityDialog:shell.meshQuality.region"
+ ],
+ "models.summary": [
+  "w:page:ModelsPage:list",
+  "w:page:ModelsPage:edit"
+ ],
+ "monitors.add_menu": [
+  "w:page:MonitorsPage:add"
+ ],
+ "monitors.get": [
+  "w:page:MonitorsPage:edit"
+ ],
+ "monitors.list": [
+  "w:page:MonitorsPage:list"
+ ],
+ "monitors.remove": [
+  "w:page:MonitorsPage:delete_"
+ ]
+}

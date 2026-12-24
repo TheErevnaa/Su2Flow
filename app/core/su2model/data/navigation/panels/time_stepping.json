@@ -1,0 +1,48 @@
+{
+  "id": "time_stepping",
+  "title": "Time Stepping and Iterations",
+  "summary": "Iteration counts, time step and end time for the time method chosen on the General page.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "steady",
+      "title": "Steady Iterations",
+      "kind": "box",
+      "applies_when": {"not": {"ref": "is_unsteady"}},
+      "see_also": [{"panel": "time_model", "note": "TIME_DOMAIN and TIME_MARCHING select the groups of this panel"}],
+      "items": [
+        {"key": "ITER", "label": "Number of Iterations", "help": "Iterations of a steady single-zone run (also harmonic balance and rotational frame); SU2 rejects it in unsteady or multizone runs."}
+      ]
+    },
+    {
+      "id": "time_stepping",
+      "title": "Physical Time Stepping",
+      "kind": "box",
+      "applies_when": {"ref": "is_unsteady"},
+      "items": [
+        {"key": "TIME_STEP", "label": "Physical Time Step", "help": "Physical time step; used when the unsteady CFL number is 0 (with a CFL number, DG-FEM uses it as the synchronization time)."},
+        {"key": "UNST_CFL_NUMBER", "label": "Unsteady CFL Number", "help": "CFL number of the finest grid from which SU2 computes the time step; 0 uses the fixed physical time step."},
+        {"key": "MAX_TIME", "label": "Maximum Physical Time", "help": "Total physical time of the time-domain run."},
+        {"key": "TIME_ITER", "label": "Number of Time Steps", "help": "Number of physical time steps; when restarting it must be larger than RESTART_ITER."}
+      ]
+    },
+    {
+      "id": "inner",
+      "title": "Inner Iterations",
+      "kind": "box",
+      "applies_when": {"ne": ["TIME_MARCHING", "TIME_STEPPING"]},
+      "items": [
+        {"key": "INNER_ITER", "label": "Inner Iterations per Step", "help": "Pseudo-time iterations per dual time step or multizone block; replaces ITER in a steady single zone. Forced to 1 with TIME_STEPPING."}
+      ]
+    },
+    {
+      "id": "multizone",
+      "title": "Multizone Coupling",
+      "kind": "box",
+      "applies_when": {"ref": "is_multizone"},
+      "items": [
+        {"key": "OUTER_ITER", "label": "Outer Iterations", "help": "Number of outer (coupling) iterations between the zones of a multizone run."}
+      ]
+    }
+  ]
+}

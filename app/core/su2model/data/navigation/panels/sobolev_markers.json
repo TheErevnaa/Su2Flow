@@ -1,0 +1,18 @@
+{
+  "id": "sobolev_markers",
+  "title": "Sobolev Smoothing Boundaries",
+  "summary": "The boundaries that bound the Sobolev gradient smoothing problem.",
+  "kind": "object_editor",
+  "object": "Boundary",
+  "cardinality": "many",
+  "groups": [
+    {
+      "id": "sobolev",
+      "title": "Sobolev Smoothing Boundaries",
+      "kind": "box",
+      "items": [
+        {"key": "MARKER_SOBOLEVBC", "label": "Sobolev Smoothing Boundary", "help": "Markers that bound the gradient smoothing (Sobolev) problem."}
+      ]
+    }
+  ]
+}

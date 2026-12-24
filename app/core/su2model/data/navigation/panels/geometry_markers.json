@@ -1,0 +1,18 @@
+{
+  "id": "geometry_markers",
+  "title": "Geometry Evaluation Surfaces",
+  "summary": "The boundaries whose geometry SU2_GEO evaluates.",
+  "kind": "object_editor",
+  "object": "Boundary",
+  "cardinality": "many",
+  "groups": [
+    {
+      "id": "geometry",
+      "title": "Geometry Evaluation Surfaces",
+      "kind": "box",
+      "items": [
+        {"key": "GEO_MARKER", "label": "Geometry Evaluation Surface", "help": "Markers of the surface where the geometrical functions are evaluated."}
+      ]
+    }
+  ]
+}

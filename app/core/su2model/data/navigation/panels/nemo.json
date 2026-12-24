@@ -1,0 +1,45 @@
+{
+  "id": "nemo",
+  "title": "Nonequilibrium Gas",
+  "summary": "Thermochemical nonequilibrium gas model (NEMO solvers).",
+  "kind": "dialog",
+  "applies_when": {"ref": "is_nemo"},
+  "groups": [
+    {
+      "id": "gas",
+      "title": "Gas Model",
+      "kind": "box",
+      "see_also": [{"panel": "material", "note": "FLUID_MODEL chooses SU2_NONEQ or MUTATIONPP"}],
+      "items": [
+        {"key": "GAS_MODEL", "label": "Gas Mixture", "help": "Chemical model of the gas mixture, for example N2, AIR-5, AIR-7 or ARGON with the SU2 library, or a Mutation++ mixture."},
+        {"key": "GAS_COMPOSITION", "components": [{"name": "value", "label": "Mass fraction of the species"}], "repeat": "free", "label": "Gas Composition", "help": "Mass fraction of each species of the mixture, one value per species; the fractions sum to 1."},
+        {"key": "FROZEN_MIXTURE", "label": "Frozen Mixture", "help": "Freeze the chemical reactions of the mixture."},
+        {"key": "IONIZATION", "label": "Ionization", "help": "Include ionization in the gas model."},
+        {"key": "TRANSPORT_COEFF_MODEL", "label": "Transport Coefficient Model", "help": "Mixture transport properties model: SUTHERLAND, WILKE, GUPTA-YOS or CHAPMANN-ENSKOG."},
+        {"key": "VT_RESIDUAL_LIMITING", "label": "VT Residual Limiting", "help": "Limit the residual of the vibrational-translational energy transfer."}
+      ]
+    },
+    {
+      "id": "freestream_inlet",
+      "title": "Freestream and Inlet State",
+      "kind": "box",
+      "items": [
+        {"key": "FREESTREAM_TEMPERATURE_VE", "label": "Freestream Vib-El Temperature", "help": "Freestream vibrational-electronic temperature (288.15 K by default)."},
+        {"key": "INLET_GAS_COMPOSITION", "components": [{"name": "value", "label": "Mass fraction of the species"}], "repeat": "free", "label": "Inlet Gas Composition", "help": "Mass fraction of each species at NEMO inlets, one value per species; the fractions sum to 1."},
+        {"key": "INLET_TEMPERATURE_VE", "label": "Inlet Vib-El Temperature", "help": "Vibrational-electronic temperature at NEMO inlets; 0 sets it to the translational temperature."}
+      ]
+    },
+    {
+      "id": "catalytic",
+      "title": "Catalytic Walls",
+      "kind": "box",
+      "applies_when": {"eq": ["SOLVER", "NEMO_NAVIER_STOKES"]},
+      "items": [
+        {"key": "CATALYTIC_WALL", "label": "Catalytic Walls", "help": "Wall markers that are catalytic, as a list of marker names."},
+        {"key": "CATALYTIC_EFFICIENCY", "label": "Catalytic Efficiency", "help": "Catalytic efficiency of the walls when the gamma model is used."},
+        {"key": "SUPERCATALYTIC_WALL", "label": "Supercatalytic Wall", "help": "Treat the catalytic walls as supercatalytic (fixed wall composition)."},
+        {"key": "SUPERCATALYTIC_WALL_COMPOSITION", "components": [{"name": "value", "label": "Mass fraction of the species"}], "repeat": "free", "label": "Supercatalytic Wall Composition", "help": "Species mass fractions imposed at a supercatalytic wall, one value per species; the fractions sum to 1."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "mesh_deformation",
+  "title": "Mesh Deformation Solver",
+  "summary": "Volume mesh deformation: method, linear solver and RBF settings.",
+  "kind": "dialog",
+  "groups": [
+    {
+      "id": "method",
+      "title": "Method",
+      "kind": "tab",
+      "see_also": [{"panel": "multizone", "note": "Basis function and support radius of DEFORM_KIND= RBF"}],
+      "items": [
+        {"key": "DEFORM_MESH", "label": "Deform Volume Mesh", "help": "Turns on the pseudo-elastic volume mesh deformation solver, driven by the deforming boundaries."},
+        {"key": "DEFORM_KIND", "label": "Deformation Method", "help": "Volume mesh deformation method: linear elasticity (ELASTIC) or radial basis functions (RBF)."},
+        {"key": "DEFORM_NONLINEAR_ITER", "label": "Deformation Increments", "help": "Number of nonlinear deformation iterations, i.e. increments in which the surface deformation is applied (1 by default)."},
+        {"key": "DEFORM_LIMIT", "label": "Deformation Distance Limit", "help": "Deforms only the part of the volume mesh within this distance of the surface (1E6 by default)."},
+        {"key": "DEFORM_CONSOLE_OUTPUT", "label": "Print Deformation Residuals", "help": "Prints the residuals of the mesh deformation to the console."}
+      ]
+    },
+    {
+      "id": "elastic",
+      "title": "Elastic Stiffness",
+      "kind": "tab",
+      "applies_when": {"eq": ["DEFORM_KIND", "ELASTIC"]},
+      "items": [
+        {"key": "DEFORM_STIFFNESS_TYPE", "label": "Element Stiffness", "help": "Stiffness of the elements: constant, inverse of the cell volume, or based on the wall distance (default)."},
+        {"key": "DEFORM_ELASTICITY_MODULUS", "label": "Young's Modulus", "help": "Young's modulus of the constant-stiffness method (2E11 by default)."},
+        {"key": "DEFORM_POISSONS_RATIO", "label": "Poisson's Ratio", "help": "Poisson's ratio of the constant-stiffness method (0.3 by default)."},
+        {"key": "DEFORM_STIFF_LAYER_SIZE", "label": "Stiff Layer Thickness", "help": "Size of the layer of highest stiffness for the wall-distance stiffness (0 by default)."},
+        {"key": "DEFORM_COEFF", "label": "Deformation Coefficient", "help": "Deformation coefficient of the linear elasticity method, from -1.0 to 0.5; larger values are possible (1E6 by default)."}
+      ]
+    },
+    {
+      "id": "linear_solver",
+      "title": "Linear Solver",
+      "kind": "tab",
+      "items": [
+        {"key": "DEFORM_LINEAR_SOLVER", "label": "Linear Solver", "help": "Linear solver or smoother for the mesh deformation system (FGMRES by default)."},
+        {"key": "DEFORM_LINEAR_SOLVER_PREC", "label": "Preconditioner", "help": "Preconditioner of the deformation Krylov linear solver (ILU by default)."},
+        {"key": "DEFORM_LINEAR_SOLVER_ERROR", "label": "Linear Solver Tolerance", "help": "Residual tolerance at which the deformation linear solver stops (1E-14 by default)."},
+        {"key": "DEFORM_LINEAR_SOLVER_ITER", "label": "Maximum Linear Iterations", "help": "Maximum number of iterations of the deformation linear solver (1000 by default)."}
+      ]
+    },
+    {
+      "id": "rbf",
+      "title": "RBF Data Reduction",
+      "kind": "tab",
+      "applies_when": {"eq": ["DEFORM_KIND", "RBF"]},
+      "items": [
+        {"key": "RBF_DATA_REDUCTION", "label": "Data Reduction", "help": "Uses data reduction methods for RBF-interpolated mesh deformation (YES by default)."},
+        {"key": "RBF_GREEDY_TOLERANCE", "label": "Greedy Tolerance", "help": "Tolerance of the data reduction methods used in RBF mesh deformation (0.01 by default)."}
+      ]
+    }
+  ]
+}

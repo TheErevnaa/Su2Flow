@@ -1,0 +1,53 @@
+{
+  "id": "multigrid",
+  "title": "Multigrid",
+  "summary": "Agglomeration multigrid of the finite-volume flow solver: levels and cycle, smoothing sweeps, early exit and damping (not in the pressure-based incompressible solver).",
+  "kind": "dialog",
+  "applies_when": {"all": [{"ref": "is_fv_flow"}, {"not": {"ref": "pressure_based"}}]},
+  "groups": [
+    {
+      "id": "cycle",
+      "title": "Levels and Cycle",
+      "kind": "tab",
+      "items": [
+        {"key": "MGLEVEL", "label": "Multigrid Levels", "help": "Maximum number of coarse multigrid levels; 0 turns multigrid off."},
+        {"key": "MGCYCLE", "label": "Multigrid Cycle", "help": "Multigrid cycle: V_CYCLE, W_CYCLE or FULLMG_CYCLE."},
+        {"key": "MG_MIN_MESHSIZE", "label": "Minimum Coarse Level Size", "help": "Minimum number of control volumes on a coarse level, counted over all ranks; a smaller level is not created."},
+        {"key": "MG_IMPLICIT_LINES", "label": "Implicit Line Agglomeration", "help": "Pave the coarse grids with advancing fronts raised from boundaries that carry a stretched layer normal to them."},
+        {"key": "MG_CFL_SCALING", "label": "Coarse Level CFL Scaling", "help": "Ratio CFL(i+1)/CFL(i) per coarse level, as a list; the last value is repeated for the remaining levels."}
+      ]
+    },
+    {
+      "id": "smoothing",
+      "title": "Smoothing Sweeps",
+      "kind": "tab",
+      "items": [
+        {"key": "MG_PRE_SMOOTH", "label": "Pre-Smoothing Sweeps per Level", "help": "Number of pre-smoothing iterations on each multigrid level, one value per level."},
+        {"key": "MG_POST_SMOOTH", "label": "Post-Smoothing Sweeps per Level", "help": "Number of post-smoothing iterations on each multigrid level, one value per level."},
+        {"key": "MG_CORRECTION_SMOOTH", "label": "Correction Smoothing per Level", "help": "Number of Jacobi implicit smoothing sweeps of the prolongated correction on each level, one value per level."},
+        {"key": "MG_SMOOTH_COEFF", "label": "Correction Smoothing Coefficient", "help": "Smoothing coefficient of the Jacobi smoother of the correction prolongation (1.25 by default)."}
+      ]
+    },
+    {
+      "id": "early_exit",
+      "title": "Smoothing Early Exit",
+      "kind": "tab",
+      "applies_when": {"ne": ["MGLEVEL", "0"]},
+      "items": [
+        {"key": "MG_SMOOTH_EARLY_EXIT", "label": "Early Exit", "help": "Stop the multigrid smoothing early when the residual RMS drops below MG_SMOOTH_RES_THRESHOLD times its initial value."},
+        {"key": "MG_SMOOTH_RES_THRESHOLD", "label": "Residual Reduction Threshold", "help": "Smoothing stops when the RMS residual is below this fraction of the initial RMS residual."},
+        {"key": "MG_SMOOTH_STAGNATION_TOL", "label": "Stagnation Tolerance", "help": "Stop smoothing when the RMS reaches this fraction of the previous RMS: below 1 exits on stagnation, 1 only on growth, 0 disables."},
+        {"key": "MG_SMOOTH_OUTPUT", "label": "Print Smoothing Summary", "help": "Print a compact per-cycle summary of the smoothing iterations and residuals."}
+      ]
+    },
+    {
+      "id": "damping",
+      "title": "Damping",
+      "kind": "tab",
+      "items": [
+        {"key": "MG_DAMP_RESTRICTION", "label": "Restriction Damping Factor", "help": "Damping factor of the residual restriction to the coarse level."},
+        {"key": "MG_DAMP_PROLONGATION", "label": "Prolongation Damping Factor", "help": "Damping factor of the correction prolongation to the fine level."}
+      ]
+    }
+  ]
+}

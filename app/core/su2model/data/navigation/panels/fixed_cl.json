@@ -1,0 +1,31 @@
+{
+  "id": "fixed_cl",
+  "title": "Fixed-CL Driver",
+  "summary": "Drive the angle of attack to a target lift coefficient (compressible finite-volume and NEMO solvers).",
+  "kind": "box",
+  "applies_when": {"any": [{"ref": "is_comp_fv"}, {"ref": "is_nemo"}]},
+  "groups": [
+    {
+      "id": "fixed_cl",
+      "title": "Fixed-CL Mode",
+      "kind": "box",
+      "items": [
+        {"key": "FIXED_CL_MODE", "label": "Fixed-CL Mode", "help": "Specifies a lift coefficient instead of the angle of attack, which SU2 then adjusts (compressible only)."}
+      ]
+    },
+    {
+      "id": "fixed_cl_settings",
+      "title": "Fixed-CL Settings",
+      "kind": "box",
+      "applies_when": {"ref": "fixed_cl"},
+      "items": [
+        {"key": "TARGET_CL", "label": "Target Lift Coefficient", "help": "Lift coefficient that the angle of attack is driven to (0.0 by default)."},
+        {"key": "DCL_DALPHA", "label": "dCL/dAlpha Damping Factor", "help": "Damping factor of the fixed-CL mode, the dCL/dAlpha used to update the angle of attack (0.2 by default)."},
+        {"key": "UPDATE_AOA_ITER_LIMIT", "label": "Maximum Iterations per AoA Update", "help": "Maximum number of iterations between angle-of-attack updates (200 by default; must not be 0)."},
+        {"key": "ITER_DCL_DALPHA", "label": "dCL/dAlpha Evaluation Iterations", "help": "Number of iterations used to evaluate dCL/dAlpha (500 by default)."},
+        {"key": "EVAL_DOF_DCX", "label": "Evaluate dOF/dCL During Run", "help": "Evaluates dOF/dCL or dOF/dCMy during the run (NO by default)."},
+        {"key": "UPDATE_IH", "label": "Number of Fixed-CM Updates", "help": "Number of updates in a fixed-CL/CM run; SU2 updates every INNER_ITER / (value + 1) iterations (5 by default)."}
+      ]
+    }
+  ]
+}

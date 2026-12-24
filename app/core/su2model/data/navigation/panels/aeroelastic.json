@@ -1,0 +1,24 @@
+{
+  "id": "aeroelastic",
+  "title": "Aeroelastic Section",
+  "summary": "Typical-section (pitch and plunge) aeroelastic model.",
+  "kind": "box",
+  "applies_when": {"ref": "is_flow"},
+  "groups": [
+    {
+      "id": "section",
+      "title": "Typical Section Model",
+      "kind": "box",
+      "applies_when": {"any": [{"contains": ["SURFACE_MOVEMENT", "AEROELASTIC"]}, {"contains": ["SURFACE_MOVEMENT", "AEROELASTIC_RIGID_MOTION"]}]},
+      "items": [
+        {"key": "FLUTTER_SPEED_INDEX", "label": "Flutter Speed Index", "help": "Flutter speed index of the typical section; it modifies the freestream condition (0.6 by default)."},
+        {"key": "PLUNGE_NATURAL_FREQUENCY", "label": "Plunge Natural Frequency", "help": "Natural frequency of the spring in the plunging direction, in rad/s (100 by default)."},
+        {"key": "PITCH_NATURAL_FREQUENCY", "label": "Pitch Natural Frequency", "help": "Natural frequency of the spring in the pitching direction, in rad/s (100 by default)."},
+        {"key": "AIRFOIL_MASS_RATIO", "label": "Airfoil Mass Ratio", "help": "Mass ratio of the airfoil in the typical-section model (60 by default)."},
+        {"key": "CG_LOCATION", "label": "Center of Gravity Offset", "help": "Distance in semichords by which the center of gravity lies behind the elastic axis (1.8 by default)."},
+        {"key": "RADIUS_GYRATION_SQUARED", "label": "Radius of Gyration Squared", "help": "Squared radius of gyration of the section about the elastic axis, in semichords (3.48 by default)."},
+        {"key": "AEROELASTIC_ITER", "label": "Aeroelastic Update Interval", "help": "Solves the aeroelastic equations every given number of inner iterations (3 by default)."}
+      ]
+    }
+  ]
+}

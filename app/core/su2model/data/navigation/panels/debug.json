@@ -1,0 +1,18 @@
+{
+  "id": "debug",
+  "title": "Debug",
+  "summary": "Experimental output not meant for general use.",
+  "kind": "advanced",
+  "groups": [
+    {
+      "id": "debug",
+      "title": "Experimental Output",
+      "kind": "box",
+      "items": [
+        {"key": "EXTRA_OUTPUT", "label": "Extra Output", "help": "Write extra output; experimental and not meant for general use."},
+        {"key": "EXTRA_HEAT_ZONE_OUTPUT", "label": "Extra Heat Output Zone", "help": "Heat solver zone for which extra heat output is written; the default -1 selects none."},
+        {"key": "VISUALIZE_CV", "label": "Visualized Control Volume", "help": "Node number whose control volume is written for visualization (Tecplot); the default -1 selects none."}
+      ]
+    }
+  ]
+}

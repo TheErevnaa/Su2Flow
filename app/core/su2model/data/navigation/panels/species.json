@@ -1,0 +1,58 @@
+{
+  "id": "species",
+  "title": "Species & Combustion",
+  "summary": "Species transport, the flamelet model and Cantera detailed chemistry.",
+  "kind": "dialog",
+  "applies_when": {"ref": "is_flow"},
+  "groups": [
+    {
+      "id": "scalar_model",
+      "title": "Species Transport",
+      "kind": "tab",
+      "see_also": [{"panel": "scalar_discretization", "note": "Convective scheme and time integration of the species"}, {"panel": "initialization", "note": "Initial species and flame ignition"}, {"panel": "boundary", "note": "Species values at inlets and walls"}, {"panel": "material", "note": "Mixture viscosity model"}, {"panel": "material_options", "note": "Look-up table of the flamelet model"}],
+      "items": [
+        {"key": "KIND_SCALAR_MODEL", "label": "Species Model", "help": "Scalar transport model: NONE, SPECIES_TRANSPORT or FLAMELET."},
+        {"key": "DIFFUSIVITY_MODEL", "label": "Mass Diffusivity Model", "help": "Mass diffusivity model: CONSTANT_DIFFUSIVITY, CONSTANT_SCHMIDT, UNITY_LEWIS, CONSTANT_LEWIS, FLAMELET or CANTERA."},
+        {"key": "DIFFUSIVITY_CONSTANT", "label": "Mass Diffusivity", "help": "Mass diffusivity for CONSTANT_DIFFUSIVITY; it must be set with that model."},
+        {"key": "SCHMIDT_NUMBER_LAMINAR", "label": "Laminar Schmidt Number", "help": "Laminar Schmidt number of mass diffusion, for CONSTANT_SCHMIDT."},
+        {"key": "CONSTANT_LEWIS_NUMBER", "components": [{"name": "value", "label": "Lewis number of the species"}], "repeat": "free", "label": "Lewis Numbers", "help": "Lewis number of every species for CONSTANT_LEWIS, as a list with one entry more than SPECIES_INIT."},
+        {"key": "SCHMIDT_NUMBER_TURBULENT", "label": "Turbulent Schmidt Number", "help": "Turbulent Schmidt number of mass diffusion."},
+        {"key": "SPECIES_CLIPPING", "label": "Scalar Clipping", "help": "Clip the transported scalars to bounds; both bound lists must then be set."},
+        {"key": "SPECIES_CLIPPING_MIN", "components": [{"name": "value", "label": "Lower bound of the scalar"}], "repeat": "free", "label": "Clipping Minimum Values", "help": "Lower clipping bound of each transported scalar, as a list (one value per equation)."},
+        {"key": "SPECIES_CLIPPING_MAX", "components": [{"name": "value", "label": "Upper bound of the scalar"}], "repeat": "free", "label": "Clipping Maximum Values", "help": "Upper clipping bound of each transported scalar, as a list (one value per equation)."}
+      ]
+    },
+    {
+      "id": "flamelet",
+      "title": "Flamelet Model",
+      "kind": "tab",
+      "applies_when": {"ref": "has_flamelet"},
+      "items": [
+        {"key": "CONTROLLING_VARIABLE_NAMES", "label": "Controlling Variables", "help": "Names of the transported controlling variables that index the flamelet manifold, as a list; they must match the table."},
+        {"key": "CONTROLLING_VARIABLE_SOURCE_NAMES", "label": "Controlling Variable Sources", "help": "Names of the source terms of the controlling variables in the manifold, as a list; zero or null for none."},
+        {"key": "USER_SCALAR_NAMES", "label": "User Scalars", "help": "Names of the user-defined (auxiliary) transport equations, as a list."},
+        {"key": "USER_SOURCE_NAMES", "label": "User Scalar Sources", "help": "One pair per user scalar: production and consumption source term (S = S_prod + S_cons * Y); the second can be zero or null.", "components": [{"name": "production", "label": "Production source name"}, {"name": "consumption", "label": "Consumption source name (or zero)"}], "repeat": "free"},
+        {"key": "LOOKUP_NAMES", "label": "Lookup Variables", "help": "Names of passive variables looked up from the manifold for visualization, as a list."},
+        {"key": "PREFERENTIAL_DIFFUSION", "label": "Preferential Diffusion", "help": "Use the preferential diffusion model of Efimov et al. (2021); the manifold must hold the Beta_* terms."},
+        {"key": "FLAME_ENTHALPY_BC", "label": "Wall Enthalpy Source", "help": "FLOW_MARKERS: wall enthalpy from isothermal or heat-flux markers; SPECIES_MARKERS: from the species markers."},
+        {"key": "THICKENED_FLAME_CORRECTION", "label": "Thickened Flame Correction", "help": "Suppress source terms and enhance diffusivity in cells larger than the estimated flame thickness."}
+      ]
+    },
+    {
+      "id": "cantera",
+      "title": "Cantera Chemistry",
+      "kind": "tab",
+      "applies_when": {"ref": "cantera"},
+      "items": [
+        {"key": "CANTERA_MECHANISM_FILE", "label": "Mechanism File", "help": "Chemical mechanism file (YAML), searched in the working folder and in CANTERA_DATA; required."},
+        {"key": "CANTERA_PHASE_NAME", "label": "Phase Name", "help": "Name of the phase in the mechanism file; required."},
+        {"key": "CANTERA_SPECIES_NAMES", "label": "Transported Species", "help": "Names of the transported species, as a list; the last is the remainder. If omitted, all species of the mechanism."},
+        {"key": "CANTERA_TRANSPORT_MODEL", "label": "Transport Model", "help": "Cantera transport model, passed to Cantera as written: mixture-averaged (default) or unity-Lewis-number. Not dry-run checked (no Cantera in this build)."},
+        {"key": "CANTERA_COMBUSTION", "label": "Chemical Source Terms", "help": "Add the chemical source terms of the detailed chemistry to the species equations; ignition uses FLAME_INIT_METHOD= SPARK."},
+        {"key": "CANTERA_DC_MIN_TEMP", "label": "Chemistry Cut-Off Temperature", "help": "Temperature (K) below which the chemical source terms are set to zero; 0 disables the cut-off."},
+        {"key": "CANTERA_SOURCE_JACOBIAN", "label": "Source Jacobian", "help": "Add the diagonal chemical sink Jacobian to the implicit species equations."},
+        {"key": "CANTERA_CORRECTION_VELOCITY", "label": "Correction Velocity", "help": "Correct the species diffusion fluxes so that they sum to zero, in the species and energy equations."}
+      ]
+    }
+  ]
+}

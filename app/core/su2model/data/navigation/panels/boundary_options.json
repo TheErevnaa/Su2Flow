@@ -1,0 +1,51 @@
+{
+  "id": "boundary_options",
+  "title": "Boundary Options",
+  "summary": "Inlet and outlet options, the inlet profile file with its spanwise interpolation, and the heat-flux wall convention.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "inlet_outlet",
+      "title": "Inlet and Outlet Options",
+      "kind": "box",
+      "applies_when": {"ref": "is_flow"},
+      "items": [
+        {"key": "INLET_TYPE", "label": "Compressible Inlet Type", "help": "Compressible inlet type: TOTAL_CONDITIONS (total temperature, pressure) or MASS_FLOW (density, velocity). The solver stops with the other three names."},
+        {"key": "INLET_USE_NORMAL", "label": "Flow Direction from Face Normal", "help": "Use the local face normal as the inlet flow direction (incompressible velocity inlets, compressible pressure and mass flow inlets)."},
+        {"key": "INC_INLET_DAMPING", "label": "Pressure Inlet Damping", "help": "Damping factor of the velocity updates at incompressible pressure inlets (0.1 by default)."},
+        {"key": "INC_OUTLET_DAMPING", "label": "Mass Flow Outlet Damping", "help": "Damping factor of the pressure updates at incompressible mass flow outlets (0.1 by default)."}
+      ]
+    },
+    {
+      "id": "inlet_profile",
+      "title": "Inlet Profile File",
+      "kind": "box",
+      "applies_when": {"ref": "is_flow"},
+      "items": [
+        {"key": "SPECIFIED_INLET_PROFILE", "label": "Inlet Profile from File", "help": "Read the inlet values from a profile file instead of MARKER_INLET."},
+        {"key": "INLET_FILENAME", "label": "Inlet Profile File", "help": "Input file of the inlet profile, with extension (inlet.dat by default)."},
+        {"key": "INLET_MATCHING_TOLERANCE", "label": "Profile Matching Tolerance", "help": "Tolerance used to match the coordinates of the inlet profile file to the grid points (1e-6 by default)."}
+      ]
+    },
+    {
+      "id": "inlet_interpolation",
+      "title": "Spanwise Inlet Interpolation",
+      "kind": "box",
+      "applies_when": {"ref": "is_flow"},
+      "items": [
+        {"key": "INLET_INTERPOLATION_FUNCTION", "label": "Spanwise Interpolation", "help": "Spanwise interpolation of the inlet profile: NONE, LINEAR_1D, AKIMA_1D or CUBIC_1D."},
+        {"key": "INLET_INTERPOLATION_DATA_TYPE", "label": "Spanwise Interpolation Data", "help": "Radial data type of the spanwise inlet interpolation: VR_VTHETA or ALPHA_PHI."},
+        {"key": "PRINT_INLET_INTERPOLATED_DATA", "label": "Write Interpolated Inlet Data", "help": "Write the interpolated inlet vertex data to Interpolated_Data_<MARKERNAME>.dat."}
+      ]
+    },
+    {
+      "id": "wall_options",
+      "title": "Wall Options",
+      "kind": "box",
+      "applies_when": {"any": [{"ref": "is_viscous"}, {"ref": "is_heat"}]},
+      "items": [
+        {"key": "INTEGRATED_HEATFLUX", "label": "Integrated Heat Flux", "help": "Read the MARKER_HEATFLUX values of heat-flux walls in W (integrated over the marker) instead of W/m^2."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "id": "convergence",
+  "title": "Convergence Criteria",
+  "summary": "Monitored fields with the residual and Cauchy criteria, and the windowed time-average criterion of unsteady runs.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "monitor",
+      "title": "Convergence Monitor",
+      "kind": "box",
+      "items": [
+        {"key": "CONV_FIELD", "label": "Monitored Fields", "help": "Output fields that decide convergence: a residual field uses the residual criterion, a coefficient uses the Cauchy criterion."},
+        {"key": "CONV_STARTITER", "label": "Monitoring Start Iteration", "help": "Iteration at which convergence monitoring begins."}
+      ]
+    },
+    {
+      "id": "residual",
+      "title": "Residual Criterion",
+      "kind": "box",
+      "items": [
+        {"key": "CONV_RESIDUAL_MINVAL", "label": "Minimum Residual", "help": "Converged when the monitored residual (log10) falls below this value."}
+      ]
+    },
+    {
+      "id": "cauchy",
+      "title": "Cauchy Criterion",
+      "kind": "box",
+      "items": [
+        {"key": "CONV_CAUCHY_ELEMS", "label": "Cauchy Elements", "help": "Number of recent iterations over which the change of a monitored coefficient is measured."},
+        {"key": "CONV_CAUCHY_EPS", "label": "Cauchy Tolerance", "help": "Converged when the change of the monitored coefficient over the Cauchy elements is below this value."}
+      ]
+    },
+    {
+      "id": "window",
+      "title": "Windowed Time-Average Criterion",
+      "kind": "box",
+      "applies_when": {"ref": "is_unsteady"},
+      "items": [
+        {"key": "WINDOW_CAUCHY_CRIT", "label": "Windowed Cauchy Criterion", "help": "Apply a Cauchy criterion to windowed time-averaged outputs to stop the time iterations."},
+        {"key": "CONV_WINDOW_FIELD", "label": "Monitored Windowed Fields", "help": "Output fields whose windowed time average is checked by the Cauchy criterion of the time iterations."},
+        {"key": "CONV_WINDOW_STARTITER", "label": "Windowed Monitoring Start Iteration", "help": "Time iteration after WINDOW_START_ITER at which windowed convergence monitoring begins."},
+        {"key": "CONV_WINDOW_CAUCHY_ELEMS", "label": "Windowed Cauchy Elements", "help": "Number of recent time iterations over which the change of the windowed average is measured."},
+        {"key": "CONV_WINDOW_CAUCHY_EPS", "label": "Windowed Cauchy Tolerance", "help": "Converged when the change of the windowed average over the Cauchy elements is below this value."}
+      ]
+    }
+  ]
+}

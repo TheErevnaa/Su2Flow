@@ -1,0 +1,39 @@
+{
+  "id": "radiation",
+  "title": "Radiation",
+  "summary": "Radiation model, its medium properties and its solver.",
+  "kind": "dialog",
+  "applies_when": {"ref": "is_incompressible"},
+  "groups": [
+    {
+      "id": "model",
+      "title": "Radiation Model",
+      "kind": "box",
+      "see_also": [{"panel": "boundary", "note": "Wall emissivity of the P1 model"}, {"panel": "initialization", "note": "P1 initialization"}, {"panel": "heat_source", "note": "Volumetric heat source of the P1 model"}],
+      "items": [
+        {"key": "RADIATION_MODEL", "label": "Radiation Model", "help": "Radiative heat transfer model, NONE or P1. Only the incompressible solvers read it; SU2 v8.6 stops with P1 in a compressible, NEMO, FEM, heat or structural run."}
+      ]
+    },
+    {
+      "id": "properties",
+      "title": "P1 Medium Properties",
+      "kind": "box",
+      "applies_when": {"eq": ["RADIATION_MODEL", "P1"]},
+      "items": [
+        {"key": "ABSORPTION_COEFF", "label": "Absorption Coefficient", "help": "Absorption coefficient of the participating medium."},
+        {"key": "SCATTERING_COEFF", "label": "Scattering Coefficient", "help": "Scattering coefficient of the participating medium."}
+      ]
+    },
+    {
+      "id": "solver",
+      "title": "Radiation Solver",
+      "kind": "box",
+      "applies_when": {"eq": ["RADIATION_MODEL", "P1"]},
+      "see_also": [{"panel": "controls", "note": "Runge-Kutta coefficients of the explicit radiation time integration"}, {"panel": "linear_solver", "note": "Linear solver of the implicit radiation time integration"}],
+      "items": [
+        {"key": "CFL_NUMBER_RAD", "label": "Radiation CFL Number", "help": "CFL number of the finest grid in the radiation solver."},
+        {"key": "TIME_DISCRE_RADIATION", "label": "Radiation Time Discretization", "help": "Time discretization of the radiation equation (EULER_IMPLICIT in the template)."}
+      ]
+    }
+  ]
+}

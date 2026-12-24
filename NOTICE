@@ -1,0 +1,47 @@
+FoamFlow
+Copyright (c) 2025-2026 Erevnaa
+
+Portions of this software are derived from BARAM,
+originally developed by NEXTFOAM Inc., licensed under GPL-3.0.
+See https://github.com/nextfoam/baram
+
+OpenFOAM® is a registered trademark of OpenCFD Ltd.
+
+FFmpeg
+------
+MP4 export uses FFmpeg (https://ffmpeg.org), installed from conda-forge as a separate
+program (the "ffmpeg" package, LGPL build, pinned in pixi.toml with build "lgpl_*").
+FFmpeg is licensed under the GNU Lesser General Public License version 2.1 or later
+(LGPL-2.1-or-later). FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg
+project. FoamFlow does not modify FFmpeg and runs it as an external executable through
+imageio-ffmpeg (BSD-2-Clause). The FFmpeg source for the shipped build is available from
+the conda-forge ffmpeg-feedstock (https://github.com/conda-forge/ffmpeg-feedstock) and
+https://ffmpeg.org/download.html. The LGPL build does not include the GPL encoders
+libx264 and libx265; H.264 support in it comes from Cisco's OpenH264 (BSD-2-Clause).
+
+SU2Flow
+-------
+SU2Flow is a modified version of FoamFlow 1.1.7 (GPL-3.0), changed in 2026 to prepare, run and
+read SU2 8.6.0 cases. The text above is the FoamFlow notice, kept unchanged. It mentions an FFmpeg
+build that this source package does not include. Setup installs imageio-ffmpeg from PyPI, which
+brings its own FFmpeg program with its own licence.
+
+The self-contained Windows package has no setup step and does include FFmpeg: the 7.1 essentials
+build of gyan.dev, a separate program that comes unchanged in the imageio-ffmpeg wheel. That build
+is licensed under GPL-3.0-or-later, not under the LGPL named above. The licence text is in LICENSE,
+the source at https://github.com/FFmpeg/FFmpeg/tree/n7.1 and https://www.gyan.dev/ffmpeg/builds/.
+licences/licences.csv in that package lists every part with its licence.
+
+SU2Flow is free software, licensed under the GNU General Public License, version 3 or (at your
+option) any later version (GPL-3.0-or-later), like FoamFlow and FoamMesh. See LICENSE.
+
+SU2 (https://su2code.github.io) is licensed under LGPL-2.1. SU2Flow does not include the solver.
+app/su2flow/upstream86 holds files taken from SU2 8.6.0, with its AUTHORS, COPYING and LICENSE texts.
+
+The material library has its own sources and licences. Read ATTRIBUTION.md and the licences folder in
+app/classic/resources/material_library.
+
+The Pretendard font by Kil Hyung-jin is under the SIL Open Font License 1.1. The Ionicons images
+are under the MIT License. The DejaVu Sans font is under the Bitstream Vera licence, its own changes
+are in the public domain. All licence texts, with their copyright lines, are in
+app/classic/resources/licences: Pretendard-OFL.txt, Ionicons-MIT.txt and DejaVu-LICENSE.txt.

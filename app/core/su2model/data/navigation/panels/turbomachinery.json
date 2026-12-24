@@ -1,0 +1,57 @@
+{
+  "id": "turbomachinery",
+  "title": "Turbomachinery",
+  "summary": "Turbomachinery architecture, mixing planes, averaging and Giles boundaries.",
+  "kind": "dialog",
+  "applies_when": {"any": [{"ref": "is_comp_fv"}, {"ref": "is_nemo"}]},
+  "groups": [
+    {
+      "id": "architecture",
+      "title": "Architecture",
+      "kind": "tab",
+      "see_also": [{"panel": "grid_movement", "note": "Rotating frame and its velocity ramp"}],
+      "items": [
+        {"key": "TURBOMACHINERY_KIND", "label": "Machine Architecture", "help": "Architecture of each zone, as a list: AXIAL, CENTRIFUGAL, CENTRIPETAL, CENTRIPETAL_AXIAL or AXIAL_CENTRIFUGAL."},
+        {"key": "TURBO_PERF_KIND", "label": "Performance Type", "help": "Machine type of each zone for the performance analysis, as a list: TURBINE, COMPRESSOR or PROPELLOR."},
+        {"key": "NUM_SPANWISE_SECTIONS", "label": "Spanwise Sections", "help": "Number of spanwise sections for the 3D turbomachinery boundary conditions and performance."},
+        {"key": "SPANWISE_KIND", "label": "Spanwise Section Method", "help": "Algorithm that finds the spanwise sections at the turbo boundaries: AUTOMATIC or EQUISPACED."},
+        {"key": "SPECIAL_OUTPUT", "label": "Special Output", "help": "Write the special output; SU2 gives no further description."}
+      ]
+    },
+    {
+      "id": "mixing_plane",
+      "title": "Mixing Plane",
+      "kind": "tab",
+      "applies_when": {"ref": "turbomachinery"},
+      "items": [
+        {"key": "MIXINGPLANE_INTERFACE_KIND", "label": "Mixing-Plane Interpolation", "help": "Interpolation at the mixing-plane interface: MATCHING, NEAREST_SPAN or LINEAR_INTERPOLATION."},
+        {"key": "TURBULENT_MIXINGPLANE", "label": "Turbulent Mixing Plane", "help": "Apply the mixing plane to the turbulence quantities too."},
+        {"key": "RELATIVE_FRAME_SLIDINGPLANE", "label": "Sliding Plane in Relative Frame", "help": "Activate the sliding plane for the relative frame."}
+      ]
+    },
+    {
+      "id": "averaging",
+      "title": "Averaging",
+      "kind": "tab",
+      "applies_when": {"ref": "turbomachinery"},
+      "items": [
+        {"key": "AVERAGE_PROCESS_KIND", "label": "Boundary Averaging", "help": "Averaging at the turbo inflow, outflow and mixing-plane boundaries: ALGEBRAIC, AREA, MIXEDOUT or MASSFLUX."},
+        {"key": "PERFORMANCE_AVERAGE_PROCESS_KIND", "label": "Performance Averaging", "help": "Averaging used to compute the turbomachinery performance: ALGEBRAIC, AREA, MIXEDOUT or MASSFLUX."},
+        {"key": "MIXEDOUT_COEFF", "components": [{"name": "relaxation", "label": "Under-relaxation factor", "unit": null}, {"name": "tolerance", "label": "Tolerance", "unit": null}, {"name": "max_iterations", "label": "Maximum iterations", "unit": null}], "label": "Mixed-Out Newton Settings", "help": "Newton method of the MIXEDOUT average: under-relaxation factor, tolerance, maximum iterations."},
+        {"key": "AVERAGE_MACH_LIMIT", "label": "Mixed-Out Mach Limit", "help": "Mach number below which the MIXEDOUT average is replaced by an AREA average."}
+      ]
+    },
+    {
+      "id": "giles",
+      "title": "Giles Boundary",
+      "kind": "tab",
+      "applies_when": {"ref": "turbomachinery"},
+      "items": [
+        {"key": "SPATIAL_FOURIER", "label": "Non-Reflecting Giles Condition", "help": "YES: non-reflecting Giles condition by a spatial Fourier transform; NO: 1D characteristic condition."},
+        {"key": "GILES_EXTRA_RELAXFACTOR", "components": [{"name": "relaxation_factor", "label": "Under-relaxation factor", "unit": null}, {"name": "span_fraction", "label": "Span fraction", "unit": null}], "label": "Hub and Shroud Relaxation", "help": "Extra under-relaxation of the Giles condition at hub and shroud: the factor, and the span fraction it applies to."},
+        {"key": "RAMP_OUTLET", "label": "Outlet Ramp", "help": "Ramp the Giles outlet value (static pressure or mass flow) up or down."},
+        {"key": "RAMP_OUTLET_COEFF", "components": [{"name": "start_value", "label": "Initial outlet value", "unit": null, "unit_when": [{"when": {"any": [{"object_exists": {"Boundary": {"kind": "giles", "giles_type": "STATIC_PRESSURE"}}}, {"object_exists": {"Boundary": {"kind": "giles", "giles_type": "STATIC_PRESSURE_1D"}}}, {"object_exists": {"Boundary": {"kind": "giles", "giles_type": "RADIAL_EQUILIBRIUM"}}}]}, "unit": {"dimension": "pressure", "si": "Pa", "us": "psf"}}, {"when": {"object_exists": {"Boundary": {"kind": "giles", "giles_type": "MASS_FLOW_OUTLET"}}}, "unit": {"dimension": "mass_flow", "si": "kg/s", "us": "slug/s"}}]}, {"name": "update_frequency", "label": "Iterations between updates", "unit": null, "integer": true}, {"name": "ramp_iterations", "label": "Final iteration of the ramp", "unit": null, "integer": true}], "label": "Outlet Ramp Coefficients", "help": "Initial outlet value (Giles static pressure, or mass flow for MASS_FLOW_OUTLET), iterations between updates, and the iteration that ends the ramp."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "energy",
+  "title": "Energy",
+  "summary": "The energy equation of the incompressible solver.",
+  "kind": "dialog",
+  "applies_when": {"ref": "is_incompressible"},
+  "groups": [
+    {
+      "id": "incompressible_energy",
+      "title": "Incompressible Energy Equation",
+      "kind": "box",
+      "items": [
+        {"key": "INC_ENERGY_EQUATION", "label": "Energy Equation", "help": "Solve the energy equation in the incompressible flow solver."},
+        {"key": "WEAKLY_COUPLED_HEAT_EQUATION", "label": "Weakly Coupled Heat Equation", "help": "Enable the weakly coupled heat equation for incompressible flows; not allowed with the flamelet model."}
+      ]
+    }
+  ]
+}

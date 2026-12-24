@@ -1,0 +1,52 @@
+{
+  "id": "grid_movement",
+  "title": "Grid and Surface Movement",
+  "summary": "Rigid and prescribed motion of the grid and of surfaces, and the frame velocity ramp.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "grid_motion",
+      "title": "Mesh Motion",
+      "kind": "box",
+      "see_also": [{"panel": "wind_gust", "note": "Gust of GRID_MOVEMENT= GUST"}],
+      "items": [
+        {"key": "GRID_MOVEMENT", "label": "Mesh Motion Type", "help": "Prescribed motion of the whole mesh: none, rigid motion, rotating frame, steady translation or gust."},
+        {"key": "MACH_MOTION", "label": "Motion Mach Number", "help": "Mach number of the mesh motion, used for force coefficients and viscous initialization; 0 takes the freestream Mach number."}
+      ]
+    },
+    {
+      "id": "frame_motion",
+      "title": "Motion Origin and Rates",
+      "kind": "box",
+      "applies_when": {"in": ["GRID_MOVEMENT", ["RIGID_MOTION", "ROTATING_FRAME", "STEADY_TRANSLATION"]]},
+      "items": [
+        {"key": "MOTION_ORIGIN", "components": ["x", "y", "z"], "label": "Motion Origin", "help": "Point about which the mesh rotates and pitches (x, y, z)."},
+        {"key": "ROTATION_RATE", "components": ["x", "y", "z"], "label": "Rotation Rate", "help": "Angular velocity about the x, y and z axes through the motion origin, in rad/s (rigid motion, rotating frame)."},
+        {"key": "TRANSLATION_RATE", "components": ["x", "y", "z"], "label": "Translation Velocity", "help": "Translational velocity of the mesh in x, y and z (rigid motion, rotating frame, steady translation)."}
+      ]
+    },
+    {
+      "id": "frame_ramp",
+      "title": "Frame Velocity Ramp",
+      "kind": "box",
+      "applies_when": {"in": ["GRID_MOVEMENT", ["ROTATING_FRAME", "STEADY_TRANSLATION"]]},
+      "items": [
+        {"key": "RAMP_MOTION_FRAME", "label": "Ramp Frame Velocity", "help": "Ramp the frame velocity up or down for a rotating frame or a steady translation (not with the discrete adjoint)."},
+        {"key": "RAMP_MOTION_FRAME_COEFF", "components": [{"name": "start_value", "label": "Initial frame rate", "unit": null, "unit_when": [{"when": {"eq": ["GRID_MOVEMENT", "ROTATING_FRAME"]}, "unit": {"dimension": "angular_velocity", "si": "rad/s", "us": "rad/s"}}, {"when": {"eq": ["GRID_MOVEMENT", "STEADY_TRANSLATION"]}, "unit": {"dimension": "velocity", "si": "m/s", "us": "ft/s"}}]}, {"name": "update_frequency", "label": "Iterations between updates", "unit": null, "integer": true}, {"name": "ramp_iterations", "label": "Final iteration of the ramp", "unit": null, "integer": true}], "label": "Frame Ramp Coefficients", "help": "Initial frame rate (rad/s for ROTATING_FRAME, a velocity for STEADY_TRANSLATION), iterations between updates, and the iteration that ends the ramp."}
+      ]
+    },
+    {
+      "id": "pitching_plunging",
+      "title": "Pitching and Plunging",
+      "kind": "box",
+      "applies_when": {"eq": ["GRID_MOVEMENT", "RIGID_MOTION"]},
+      "items": [
+        {"key": "PITCHING_OMEGA", "components": ["x", "y", "z"], "label": "Pitching Frequency", "help": "Angular frequency of the pitching about the x, y and z axes, in rad/s."},
+        {"key": "PITCHING_AMPL", "components": ["x", "y", "z"], "label": "Pitching Amplitude", "help": "Pitching amplitude about the x, y and z axes, in degrees."},
+        {"key": "PITCHING_PHASE", "components": ["x", "y", "z"], "label": "Pitching Phase", "help": "Phase offset of the pitching about the x, y and z axes, in degrees."},
+        {"key": "PLUNGING_OMEGA", "components": ["x", "y", "z"], "label": "Plunging Frequency", "help": "Angular frequency of the plunging in the x, y and z directions, in rad/s."},
+        {"key": "PLUNGING_AMPL", "components": ["x", "y", "z"], "label": "Plunging Amplitude", "help": "Plunging amplitude in the x, y and z directions."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "id": "ffd_options",
+  "title": "FFD Options",
+  "summary": "Blending, coordinate system, continuity and frozen planes, point inversion and mesh quality checks of the FFD boxes.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "blending",
+      "title": "Blending",
+      "kind": "box",
+      "items": [
+        {"key": "FFD_BLENDING", "label": "Blending Function", "help": "Blending function: Bezier curves with global support (BEZIER) or uniform B-splines with local support (BSPLINE_UNIFORM)."},
+        {"key": "FFD_BSPLINE_ORDER", "components": [{"name": "i", "label": "Order in i", "unit": null, "integer": true}, {"name": "j", "label": "Order in j", "unit": null, "integer": true}, {"name": "k", "label": "Order in k", "unit": null, "integer": true}], "label": "B-Spline Order", "help": "Order of the uniform B-splines in i, j and k (BSPLINE_UNIFORM blending); whole numbers, which SU2 stores as doubles (CConfig.cpp:3031)."}
+      ]
+    },
+    {
+      "id": "coordinates",
+      "title": "Coordinate System",
+      "kind": "box",
+      "items": [
+        {"key": "FFD_COORD_SYSTEM", "label": "Coordinate System", "help": "Coordinate system of the FFD boxes: Cartesian, cylindrical, spherical or polar."},
+        {"key": "FFD_AXIS", "components": ["x", "y", "z"], "label": "Axis Origin", "help": "Vector from the Cartesian origin to the cylindrical or spherical axis; its location changes the box wall curvature."},
+        {"key": "FFD_SYMMETRY_PLANE", "label": "Symmetry Plane at j = 0", "help": "All FFD boxes have a symmetry plane at j = 0."}
+      ]
+    },
+    {
+      "id": "continuity",
+      "title": "Continuity and Frozen Planes",
+      "kind": "box",
+      "items": [
+        {"key": "FFD_CONTINUITY", "label": "Surface Continuity", "help": "Surface continuity at the FFD box faces; SU2 freezes the control point planes needed to keep it."},
+        {"key": "FFD_FIX_I", "label": "Frozen I Planes", "help": "Indices of the control point planes frozen in i, from 0 to the degree; a value above the degree freezes none."},
+        {"key": "FFD_FIX_J", "label": "Frozen J Planes", "help": "Indices of the control point planes frozen in j, from 0 to the degree; a value above the degree freezes none."},
+        {"key": "FFD_FIX_K", "label": "Frozen K Planes", "help": "Indices of the control point planes frozen in k, from 0 to the degree; a value above the degree freezes none."}
+      ]
+    },
+    {
+      "id": "inversion",
+      "title": "Point Inversion",
+      "kind": "box",
+      "items": [
+        {"key": "FFD_ITERATIONS", "label": "Point Inversion Iterations", "help": "Maximum number of iterations of the FFD point inversion."},
+        {"key": "FFD_TOLERANCE", "label": "Tolerance", "help": "Tolerance of the FFD point inversion."}
+      ]
+    },
+    {
+      "id": "intersection",
+      "title": "Self-Intersection Prevention",
+      "kind": "box",
+      "items": [
+        {"key": "FFD_INTPREV", "label": "Prevent Self-Intersections", "help": "Prevent self-intersections within the FFD box, based on the Jacobian determinant."},
+        {"key": "FFD_INTPREV_ITER", "label": "Intersection Check Iterations", "help": "Number of iterations of the self-intersection prevention."},
+        {"key": "FFD_INTPREV_DEPTH", "label": "Intersection Check Depth", "help": "Recursion depth of the FFD self-intersection prevention."}
+      ]
+    },
+    {
+      "id": "convexity",
+      "title": "Convexity Check",
+      "kind": "box",
+      "items": [
+        {"key": "CONVEXITY_CHECK", "label": "Check Element Convexity", "help": "Prevent nonconvex mesh elements after the deformation by a convexity check on all elements."},
+        {"key": "CONVEXITY_CHECK_ITER", "label": "Convexity Check Iterations", "help": "Number of iterations of the convexity check procedure."},
+        {"key": "CONVEXITY_CHECK_DEPTH", "label": "Convexity Check Depth", "help": "Recursion depth of the convexity check procedure."}
+      ]
+    }
+  ]
+}

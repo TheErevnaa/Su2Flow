@@ -1,0 +1,28 @@
+{
+  "id": "objective",
+  "title": "Objective",
+  "summary": "One objective: the solver's objective function and weight, or a term of the Python optimizer's objective.",
+  "kind": "object_editor",
+  "object": "Objective",
+  "cardinality": "many",
+  "groups": [
+    {
+      "id": "solver",
+      "title": "Solver Objective",
+      "kind": "box",
+      "see_also": [{"panel": "monitored_markers", "note": "MARKER_MONITORING for force objectives, MARKER_ANALYZE for SURFACE_* ones"}, {"panel": "custom_outputs", "note": "Averaging of the SURFACE_* objectives"}, {"panel": "freestream", "note": "Reference area, length and moment origin of force and moment objectives"}, {"panel": "inverse_design", "note": "Targets of the inverse design and equivalent area objectives"}, {"panel": "structural_optimization", "note": "Targets of the structural objectives"}, {"panel": "boundary", "note": "Near-field and turbomachinery markers of their objectives"}],
+      "items": [
+        {"key": "OBJECTIVE_FUNCTION", "label": "Objective Function", "help": "Objective of the adjoint and gradient; several are summed with OBJECTIVE_WEIGHT and MARKER_MONITORING in matching order."},
+        {"key": "OBJECTIVE_WEIGHT", "label": "Objective Weight", "help": "Weight of each objective function in the weighted sum, in the order of OBJECTIVE_FUNCTION."}
+      ]
+    },
+    {
+      "id": "optimizer",
+      "title": "Optimizer Objective",
+      "kind": "box",
+      "items": [
+        {"key": "OPT_OBJECTIVE", "label": "Optimizer Objective", "help": "Objective of SU2's Python optimizer, as name * scale, terms separated by ';'; a ( name > value ) * scale term adds a penalty."}
+      ]
+    }
+  ]
+}

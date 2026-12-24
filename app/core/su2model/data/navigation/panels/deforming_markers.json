@@ -1,0 +1,20 @@
+{
+  "id": "deforming_markers",
+  "title": "Deforming Boundaries",
+  "summary": "The boundaries that drive or constrain the mesh deformation.",
+  "kind": "object_editor",
+  "object": "Boundary",
+  "cardinality": "many",
+  "groups": [
+    {
+      "id": "deforming",
+      "title": "Deforming Boundaries",
+      "kind": "box",
+      "items": [
+        {"key": "MARKER_DEFORM_MESH", "label": "Deforming Boundaries", "help": "Deformable boundaries whose displacement drives the volume mesh deformation."},
+        {"key": "MARKER_DEFORM_MESH_SYM_PLANE", "label": "Deformation Symmetry Planes", "help": "Boundaries treated as symmetry planes by the mesh deformation only."},
+        {"key": "MARKER_DEFORM_MESH_INTERNAL", "label": "Internal Deformation Boundaries", "help": "Internal boundaries handled by the mesh deformation only."}
+      ]
+    }
+  ]
+}

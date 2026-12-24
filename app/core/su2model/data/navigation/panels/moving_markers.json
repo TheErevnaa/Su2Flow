@@ -1,0 +1,44 @@
+{
+  "id": "moving_markers",
+  "title": "Moving Boundaries",
+  "summary": "The boundaries that move with the grid or surface motion.",
+  "kind": "object_editor",
+  "object": "Boundary",
+  "cardinality": "many",
+  "groups": [
+    {
+      "id": "moving",
+      "title": "Moving Boundaries",
+      "kind": "box",
+      "items": [
+        {"key": "MARKER_MOVING", "label": "Moving Boundaries", "help": "Boundaries with a surface motion (moving wall, deforming and so on), one per entry of SURFACE_MOVEMENT."},
+        {"key": "SURFACE_MOVEMENT", "label": "Surface Motion Type", "help": "Motion type of this moving boundary: deforming, moving wall, aeroelastic or external."}
+      ]
+    },
+    {
+      "id": "surface_rates",
+      "title": "Moving Surface Origin and Rates",
+      "kind": "box",
+      "applies_when": {"any": [{"contains": ["SURFACE_MOVEMENT", "MOVING_WALL"]}, {"contains": ["SURFACE_MOVEMENT", "DEFORMING"]}]},
+      "items": [
+        {"key": "SURFACE_MOTION_ORIGIN", "components": ["x", "y", "z"], "repeat": {"per": "MARKER_MOVING"}, "label": "Surface Motion Origin", "help": "Motion origin of this moving boundary (x, y, z). With the US system SU2 reads it in inches (CConfig.cpp:5350-5390)."},
+        {"key": "SURFACE_TRANSLATION_RATE", "components": ["x", "y", "z"], "repeat": {"per": "MARKER_MOVING"}, "label": "Surface Translation Velocity", "help": "Translational velocity of this moving boundary in x, y and z."},
+        {"key": "SURFACE_ROTATION_RATE", "components": ["x", "y", "z"], "repeat": {"per": "MARKER_MOVING"}, "label": "Surface Rotation Rate", "help": "Angular velocity of this moving boundary about its motion origin, about the x, y and z axes, in rad/s."},
+        {"key": "MOVE_MOTION_ORIGIN", "label": "Move Motion Origin", "help": "1 moves the motion origin of this boundary with the surface, 0 keeps it fixed (0 by default)."}
+      ]
+    },
+    {
+      "id": "surface_pitching",
+      "title": "Surface Pitching and Plunging",
+      "kind": "box",
+      "applies_when": {"contains": ["SURFACE_MOVEMENT", "DEFORMING"]},
+      "items": [
+        {"key": "SURFACE_PITCHING_OMEGA", "components": ["x", "y", "z"], "repeat": {"per": "MARKER_MOVING"}, "label": "Surface Pitching Frequency", "help": "Pitching angular frequency of this deforming boundary about the x, y and z axes, in rad/s."},
+        {"key": "SURFACE_PITCHING_AMPL", "components": ["x", "y", "z"], "repeat": {"per": "MARKER_MOVING"}, "label": "Surface Pitching Amplitude", "help": "Pitching amplitude of this deforming boundary about the x, y and z axes, in degrees."},
+        {"key": "SURFACE_PITCHING_PHASE", "components": ["x", "y", "z"], "repeat": {"per": "MARKER_MOVING"}, "label": "Surface Pitching Phase", "help": "Pitching phase offset of this deforming boundary about the x, y and z axes, in degrees."},
+        {"key": "SURFACE_PLUNGING_OMEGA", "components": ["x", "y", "z"], "repeat": {"per": "MARKER_MOVING"}, "label": "Surface Plunging Frequency", "help": "Plunging angular frequency of this deforming boundary in x, y and z, in rad/s."},
+        {"key": "SURFACE_PLUNGING_AMPL", "components": ["x", "y", "z"], "repeat": {"per": "MARKER_MOVING"}, "label": "Surface Plunging Amplitude", "help": "Plunging amplitude of this deforming boundary in x, y and z (m or ft)."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "id": "dg_discretization",
+  "title": "FEM DG Discretization",
+  "summary": "Discontinuous Galerkin scheme, quadrature, time integration with ADER-DG, and Jacobian settings.",
+  "kind": "box",
+  "applies_when": {"ref": "is_fem_dg"},
+  "groups": [
+    {
+      "id": "scheme",
+      "title": "DG Scheme",
+      "kind": "box",
+      "items": [
+        {"key": "NUM_METHOD_FEM_FLOW", "label": "FEM Method", "help": "Finite element method of the flow solver; DG (discontinuous Galerkin) is the only one."},
+        {"key": "RIEMANN_SOLVER_FEM", "label": "Riemann Solver", "help": "Riemann solver for the inviscid fluxes across DG element faces, such as ROE, LAX-FRIEDRICH, AUSM or HLLC."},
+        {"key": "TIME_DISCRE_FEM_FLOW", "label": "DG Time Discretization", "help": "Time integration of the DG solver: explicit Runge-Kutta, classical RK4, implicit Euler or ADER-DG."},
+        {"key": "THETA_INTERIOR_PENALTY_DG_FEM", "label": "Interior Penalty Symmetrizing Factor", "help": "Factor for the symmetrizing terms of the viscous DG discretization (1.0 by default)."},
+        {"key": "KIND_FEM_DG_SHOCK", "label": "Shock Capturing", "help": "Shock-capturing method of the DG solver: NONE or PERSSON (sub-cell artificial viscosity)."},
+        {"key": "USE_LUMPED_MASSMATRIX_DGFEM", "label": "Lumped Mass Matrix", "help": "Use the lumped mass matrix for steady DG computations."},
+        {"key": "COMPUTE_ENTROPY_FLUID_MODEL", "label": "Compute Entropy", "help": "Compute the entropy in the fluid model."}
+      ]
+    },
+    {
+      "id": "quadrature",
+      "title": "Quadrature",
+      "kind": "box",
+      "items": [
+        {"key": "QUADRATURE_FACTOR_STRAIGHT_FEM", "label": "Straight Element Quadrature Factor", "help": "Constant factor applied to the quadrature order of straight elements (2.0 by default)."},
+        {"key": "QUADRATURE_FACTOR_CURVED_FEM", "label": "Curved Element Quadrature Factor", "help": "Constant factor applied to the quadrature order of curved elements (3.0 by default)."}
+      ]
+    },
+    {
+      "id": "ader",
+      "title": "ADER-DG",
+      "kind": "box",
+      "applies_when": {"eq": ["TIME_DISCRE_FEM_FLOW", "ADER_DG"]},
+      "items": [
+        {"key": "ADER_PREDICTOR", "label": "ADER Predictor", "help": "Predictor step of ADER-DG: aliased or non-aliased."},
+        {"key": "TIME_DOFS_ADER_DG", "label": "Time DOFs in Predictor", "help": "Number of time degrees of freedom used in the ADER-DG predictor step."},
+        {"key": "QUADRATURE_FACTOR_TIME_ADER_DG", "label": "Time Quadrature Factor", "help": "Factor applied to the quadrature order in time for ADER-DG (2.0 by default)."},
+        {"key": "LEVELS_TIME_ACCURATE_LTS", "label": "Local Time Stepping Levels", "help": "Number of time levels of time-accurate local time stepping; only used with ADER-DG, and it needs UNST_CFL_NUMBER."}
+      ]
+    },
+    {
+      "id": "jacobian",
+      "title": "Jacobian and Performance",
+      "kind": "box",
+      "items": [
+        {"key": "JACOBIAN_SPATIAL_DISCRETIZATION_ONLY", "label": "Spatial Jacobian Only", "help": "Only compute the exact Jacobian of the spatial discretization."},
+        {"key": "KIND_MATRIX_COLORING", "label": "Matrix Coloring Method", "help": "Graph coloring method for the Jacobian computation: greedy or natural."},
+        {"key": "ALIGNED_BYTES_MATMUL", "label": "Matrix Multiply Byte Alignment", "help": "Number of aligned bytes for the matrix multiplications; a multiple of 64 (128 by default)."}
+      ]
+    }
+  ]
+}

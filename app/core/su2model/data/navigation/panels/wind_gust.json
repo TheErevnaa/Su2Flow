@@ -1,0 +1,33 @@
+{
+  "id": "wind_gust",
+  "title": "Wind Gust",
+  "summary": "A gust convected through the domain, its shape and its timing.",
+  "kind": "box",
+  "applies_when": {"ref": "is_flow"},
+  "groups": [
+    {
+      "id": "gust",
+      "title": "Wind Gust",
+      "kind": "box",
+      "see_also": [{"panel": "grid_movement", "note": "GRID_MOVEMENT= GUST"}],
+      "items": [
+        {"key": "WIND_GUST", "label": "Apply Wind Gust", "help": "Apply a wind gust that is convected through the domain."}
+      ]
+    },
+    {
+      "id": "gust_parameters",
+      "title": "Gust Shape and Timing",
+      "kind": "box",
+      "applies_when": {"any": [{"eq": ["WIND_GUST", "YES"]}, {"eq": ["GRID_MOVEMENT", "GUST"]}]},
+      "items": [
+        {"key": "GUST_TYPE", "label": "Gust Type", "help": "Shape of the gust: NONE, TOP_HAT, SINE, ONE_M_COSINE, VORTEX or EOG."},
+        {"key": "GUST_DIR", "label": "Gust Direction", "help": "Direction of the gust velocity: X_DIR, Y_DIR or Z_DIR."},
+        {"key": "GUST_WAVELENGTH", "label": "Gust Wavelength", "help": "Gust wavelength; for 1-cos gusts the full gust length, not the gust gradient H."},
+        {"key": "GUST_PERIODS", "label": "Gust Periods", "help": "Number of gust periods (1.0 by default)."},
+        {"key": "GUST_AMPL", "label": "Gust Amplitude", "help": "Amplitude of the gust velocity."},
+        {"key": "GUST_BEGIN_TIME", "label": "Gust Start Time", "help": "Time at which the gust begins."},
+        {"key": "GUST_BEGIN_LOC", "label": "Gust Start Location", "help": "Location at which the gust begins."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "reduced_order_models",
+  "title": "Reduced Order Models",
+  "summary": "Solution snapshots saved with libROM for reduced order models.",
+  "kind": "advanced",
+  "groups": [
+    {
+      "id": "librom",
+      "title": "libROM Snapshots",
+      "kind": "box",
+      "items": [
+        {"key": "SAVE_LIBROM", "label": "Save libROM Snapshots", "help": "Save solution snapshots with libROM (github.com/LLNL/libROM) to build a reduced order model."}
+      ]
+    },
+    {
+      "id": "basis",
+      "title": "Basis and Snapshot Settings",
+      "kind": "box",
+      "applies_when": {"eq": ["SAVE_LIBROM", "YES"]},
+      "items": [
+        {"key": "LIBROM_BASE_FILENAME", "label": "libROM File Prefix", "help": "Prefix of the files saved by libROM."},
+        {"key": "BASIS_GENERATION", "label": "POD Basis Generation", "help": "Algorithm that builds the POD basis: STATIC_POD (recommended for steady problems) or INCREMENTAL_POD."},
+        {"key": "MAX_BASIS_DIM", "label": "Maximum Basis Vectors", "help": "Maximum number of POD basis vectors kept."},
+        {"key": "ROM_SAVE_FREQ", "label": "Snapshot Interval", "help": "Save a snapshot every N time steps of an unsteady problem (2 means every other step)."}
+      ]
+    }
+  ]
+}

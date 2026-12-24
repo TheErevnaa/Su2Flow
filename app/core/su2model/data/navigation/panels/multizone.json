@@ -1,0 +1,77 @@
+{
+  "id": "multizone",
+  "title": "Zones and Coupling",
+  "summary": "The zones of the case, the interface interpolation with its radial basis function, and fluid-structure coupling.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "zones",
+      "title": "Multizone Setup",
+      "kind": "box",
+      "see_also": [{"panel": "output_files", "note": "Restart and solution files that MULTIZONE_ADAPT_FILENAME renames"}],
+      "items": [
+        {"key": "MULTIZONE", "label": "Multizone Problem", "help": "Runs the case in multizone mode: several zones solved and coupled through their interfaces."},
+        {"key": "CONFIG_LIST", "label": "Zone Config Files", "help": "Config files of the zones, in the order of the zones in the mesh file; required for SOLVER= MULTIPHYSICS."},
+        {"key": "MULTIZONE_SOLVER", "label": "Zone Coupling Scheme", "help": "How the zones are iterated in each outer iteration: block Gauss-Seidel (in turn) or block Jacobi (together)."},
+        {"key": "MULTIZONE_MESH", "label": "Single Multizone Mesh File", "help": "The mesh file holds all zones and SU2 reads the number of zones from it (YES by default)."},
+        {"key": "MULTIZONE_ADAPT_FILENAME", "label": "Append Zone Number to Files", "help": "Appends the zone number to the restart and solution file names of a multizone run (YES by default)."},
+        {"key": "MULTIZONE_RESIDUAL", "label": "Store Multizone Residual", "help": "Allocates memory to store the multizone residual (NO by default)."}
+      ]
+    },
+    {
+      "id": "interpolation",
+      "title": "Interface Interpolation",
+      "kind": "box",
+      "applies_when": {"ref": "is_multizone"},
+      "items": [
+        {"key": "KIND_INTERPOLATION", "label": "Interpolation Method", "help": "Transfer between non-matching zone interfaces: nearest neighbor, isoparametric, weighted average or radial basis function."},
+        {"key": "CONSERVATIVE_INTERPOLATION", "label": "Conservative Interpolation", "help": "Uses a conservative approach when interpolating between the interface meshes (YES by default)."},
+        {"key": "NUM_NEAREST_NEIGHBORS", "label": "Number of Nearest Neighbors", "help": "Number of neighbors used by nearest-neighbor interpolation (1 by default)."}
+      ]
+    },
+    {
+      "id": "radial_basis_function",
+      "title": "Radial Basis Function",
+      "kind": "box",
+      "applies_when": {"any": [{"all": [{"ref": "is_multizone"}, {"eq": ["KIND_INTERPOLATION", "RADIAL_BASIS_FUNCTION"]}]}, {"eq": ["DEFORM_KIND", "RBF"]}]},
+      "see_also": [{"panel": "mesh_deformation", "note": "RBF mesh deformation (DEFORM_KIND) and its data reduction"}],
+      "items": [
+        {"key": "KIND_RADIAL_BASIS_FUNCTION", "label": "Basis Function", "help": "Kernel of the RBF interface interpolation and of RBF mesh deformation: Wendland C2, inverse multiquadric, Gaussian, thin plate spline or multiquadric."},
+        {"key": "RADIAL_BASIS_FUNCTION_PARAMETER", "label": "Support Radius", "help": "Radius of the radial basis function, for interface interpolation and RBF mesh deformation (1.0 by default)."}
+      ]
+    },
+    {
+      "id": "rbf_interpolation",
+      "title": "RBF Interpolation Matrix",
+      "kind": "box",
+      "applies_when": {"all": [{"ref": "is_multizone"}, {"eq": ["KIND_INTERPOLATION", "RADIAL_BASIS_FUNCTION"]}]},
+      "items": [
+        {"key": "RADIAL_BASIS_FUNCTION_POLYNOMIAL_TERM", "label": "Polynomial Term", "help": "Adds a polynomial term to the radial basis function interpolation (YES by default)."},
+        {"key": "RADIAL_BASIS_FUNCTION_PRUNE_TOLERANCE", "label": "Pruning Tolerance", "help": "Tolerance below which small coefficients are pruned from the RBF interpolation matrix (1E-6 by default)."}
+      ]
+    },
+    {
+      "id": "fsi_coupling",
+      "title": "Fluid-Structure Load Transfer",
+      "kind": "box",
+      "applies_when": {"ref": "is_multizone"},
+      "items": [
+        {"key": "DYNAMIC_LOAD_TRANSFER", "label": "Load Transfer Ramp", "help": "Transfer method of the load in multiphysics runs: instantaneous, linear ramp, cubic, quintic or sigmoid."},
+        {"key": "RAMP_FSI_ITER", "label": "Load Ramp Iterations", "help": "Number of FSI iterations during which the ramp is applied (2 by default)."}
+      ]
+    },
+    {
+      "id": "relaxation",
+      "title": "Interface Relaxation",
+      "kind": "box",
+      "applies_when": {"ref": "is_multizone"},
+      "items": [
+        {"key": "RELAXATION", "label": "Relax Coupled Solution", "help": "Turns on relaxation of the coupled solution between outer iterations (NO by default)."},
+        {"key": "BGS_RELAXATION", "label": "Relaxation Method", "help": "Relaxation of the block Gauss-Seidel coupling: none, a fixed parameter or Aitken's dynamic method."},
+        {"key": "STAT_RELAX_PARAMETER", "label": "Static Relaxation Factor", "help": "Aitken's static (fixed) relaxation factor (0.4 by default)."},
+        {"key": "AITKEN_DYN_MAX_INITIAL", "label": "Initial Maximum Aitken Factor", "help": "Aitken's dynamic maximum relaxation factor for the first iteration (0.5 by default)."},
+        {"key": "AITKEN_DYN_MIN_INITIAL", "label": "Initial Minimum Aitken Factor", "help": "Aitken's dynamic minimum relaxation factor for the first iteration (0.5 by default)."}
+      ]
+    }
+  ]
+}

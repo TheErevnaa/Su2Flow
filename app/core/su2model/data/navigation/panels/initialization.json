@@ -1,0 +1,104 @@
+{
+  "id": "initialization",
+  "title": "Initialization",
+  "summary": "Restart, initial states per solver family, species and flame start, verification solutions and start-up aids.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "restart",
+      "title": "Restart",
+      "kind": "box",
+      "items": [
+        {"key": "RESTART_SOL", "label": "Restart from Solution", "help": "Starts from the native solution file instead of the freestream or initial values (NO by default)."},
+        {"key": "READ_BINARY_RESTART", "label": "Binary Restart Files", "help": "Reads and writes SU2 native restart files in binary rather than ASCII (YES by default)."},
+        {"key": "RESTART_ITER", "label": "Restart Time Iteration", "help": "Time iteration from which an unsteady run restarts; TIME_ITER must be larger."},
+        {"key": "RESTART_STEADY_STATE", "label": "Restart from Steady State", "help": "Restarts from a steady solution, setting the grid velocities to zero when loading the restart."},
+        {"key": "EXT_ITER_OFFSET", "label": "Iteration Offset", "help": "External iteration offset due to a restart (0 by default)."},
+        {"key": "DISCARD_INFILES", "label": "Discard Stored AoA and Increments", "help": "Discards the angle of attack stored in the solution file and the increment in the geometry files (NO by default)."}
+      ]
+    },
+    {
+      "id": "incompressible",
+      "title": "Incompressible Initial State",
+      "kind": "box",
+      "applies_when": {"ref": "is_incompressible"},
+      "see_also": [{"panel": "material", "note": "Density of INIT_OPTION_INC= DENSITY_INIT"}, {"panel": "material_options", "note": "Operating pressure of INIT_OPTION_INC= OPERATING_PRESSURE"}],
+      "items": [
+        {"key": "INIT_OPTION_INC", "label": "Initialization Basis", "help": "Initializes the incompressible solution from the initial density (DENSITY_INIT) or the operating pressure (OPERATING_PRESSURE)."},
+        {"key": "INC_VELOCITY_INIT", "components": ["x", "y", "z"], "label": "Initial Velocity", "help": "Initial velocity vector (x, y, z) of incompressible flows, (1, 0, 0) m/s by default."},
+        {"key": "INC_TEMPERATURE_INIT", "label": "Initial Temperature", "help": "Initial temperature with the energy equation; ignored when INC_ENERGY_EQUATION= NO (288.15 K by default)."}
+      ]
+    },
+    {
+      "id": "species",
+      "title": "Initial Species",
+      "kind": "box",
+      "applies_when": {"ref": "has_scalar"},
+      "items": [
+        {"key": "SPECIES_INIT", "components": [{"name": "value", "label": "Initial value of the scalar"}], "repeat": "free", "label": "Initial Scalar Values", "help": "Initial values of the transported scalars, as a list with one value per transported species or scalar."}
+      ]
+    },
+    {
+      "id": "flame",
+      "title": "Flame Ignition",
+      "kind": "box",
+      "applies_when": {"any": [{"ref": "has_flamelet"}, {"ref": "cantera"}]},
+      "items": [
+        {"key": "FLAME_INIT_METHOD", "label": "Ignition Method", "help": "Artificial ignition of the solution: none (cold flow, default), a flame front plane or a spark."},
+        {"key": "FLAME_INIT_IGNITION", "label": "Ignition Temperature", "help": "Burnt-side temperature of a flame front, or the maximum temperature in the spark region (5000 K by default)."}
+      ]
+    },
+    {
+      "id": "flame_front",
+      "title": "Flame Front",
+      "kind": "box",
+      "applies_when": {"eq": ["FLAME_INIT_METHOD", "FLAME_FRONT"]},
+      "items": [
+        {"key": "FLAME_INIT", "components": [{"name": "x", "label": "Point on the plane X", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "y", "label": "Point on the plane Y", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "z", "label": "Point on the plane Z", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "normal_x", "label": "Plane normal X", "unit": null}, {"name": "normal_y", "label": "Plane normal Y", "unit": null}, {"name": "normal_z", "label": "Plane normal Z", "unit": null}, {"name": "reaction_thickness", "label": "Reaction-zone thickness", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "burnt_thickness", "label": "Burnt-zone thickness", "unit": {"dimension": "length", "si": "m", "us": "ft"}}], "label": "Flame Front Plane", "help": "Point on the plane (x, y, z), normal towards the burnt side, reaction-zone thickness and burnt-zone thickness."}
+      ]
+    },
+    {
+      "id": "spark",
+      "title": "Spark Ignition",
+      "kind": "box",
+      "applies_when": {"eq": ["FLAME_INIT_METHOD", "SPARK"]},
+      "items": [
+        {"key": "SPARK_INIT", "components": [{"name": "x", "label": "Spark centre X", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "y", "label": "Spark centre Y", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "z", "label": "Spark centre Z", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "radius", "label": "Spark radius", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "start_iteration", "label": "Start iteration", "unit": null}, {"name": "iterations", "label": "Number of iterations", "unit": null}], "label": "Spark Region and Timing", "help": "Spark center (x, y, z), radius, start iteration and number of iterations during which the spark is applied."},
+        {"key": "SPARK_REACTION_RATES", "label": "Spark Source Terms", "help": "Source terms applied to the species equations in the spark region, one value per transported scalar."},
+        {"key": "CANTERA_SPARK_TEMPERATURE", "label": "Cantera Spark Temperature", "help": "Temperature inside the spark region while the spark is active, for Cantera chemistry (1000 K by default)."}
+      ]
+    },
+    {
+      "id": "radiation",
+      "title": "Radiation Initialization",
+      "kind": "box",
+      "applies_when": {"eq": ["RADIATION_MODEL", "P1"]},
+      "items": [
+        {"key": "P1_INITIALIZATION", "label": "P1 Initialization", "help": "Initial state of the P1 radiation model: zero, or from the temperature (TEMPERATURE_INIT, default)."}
+      ]
+    },
+    {
+      "id": "verification",
+      "title": "Verification Solution",
+      "kind": "box",
+      "items": [
+        {"key": "KIND_VERIFICATION_SOLUTION", "label": "Verification Solution", "help": "Exact or manufactured solution (vortex, Ringleb, Taylor-Green, MMS or user-defined) used to verify the solver."}
+      ]
+    },
+    {
+      "id": "startup",
+      "title": "Start-Up Aids",
+      "kind": "box",
+      "items": [
+        {"key": "RAMP_MUSCL", "label": "MUSCL Ramp", "help": "Ramps the MUSCL reconstruction gradually from first to second order (NO by default)."},
+        {"key": "KIND_MUSCL_RAMP", "label": "MUSCL Ramp Function", "help": "Ramp function: ITERATION (linear in iterations) or SMOOTH_FUNCTION (cosine), raised to RAMP_MUSCL_POWER."},
+        {"key": "RAMP_MUSCL_COEFF", "components": [{"name": "start_iteration", "label": "Start iteration", "unit": null}, {"name": "update_frequency", "label": "Iterations between updates", "unit": null}, {"name": "total_iterations", "label": "Total iterations of the ramp", "unit": null}], "label": "MUSCL Ramp Schedule", "help": "Ramp start iteration, ramp update frequency and total number of iterations of the ramp."},
+        {"key": "RAMP_MUSCL_POWER", "label": "MUSCL Ramp Exponent", "help": "Exponent of the ramp, greater than 0: below 1 ramps up early, above 1 ramps up late (1 by default)."},
+        {"key": "MG_STARTUP_ITER", "label": "FMG Iterations per Level", "help": "Maximum iterations on each mesh level during the full multigrid (FMG) start-up (100 by default)."},
+        {"key": "MG_STARTUP_CONVERGENCE", "label": "FMG Level Residual Drop", "help": "FMG start-up leaves a level once CONV_FIELD has dropped by this many orders of magnitude (-2 by default)."},
+        {"key": "MG_STARTUP_STAGNATION", "label": "FMG Stagnation Ratio", "help": "FMG promotes to the next finer level when the residual ratio stays above this value; 0 disables it (0.99 by default)."},
+        {"key": "MG_STARTUP_STAGNATION_ITER", "label": "FMG Stagnation Iterations", "help": "Consecutive stalled iterations before FMG promotes on stagnation; 0 disables it (5 by default)."}
+      ]
+    }
+  ]
+}

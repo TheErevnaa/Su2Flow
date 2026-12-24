@@ -1,0 +1,461 @@
+"""Models > Turbulence for the RANS closures and the FEM LES subgrid models of SU2 8.6.0."""
+from types import SimpleNamespace
+from PySide6.QtCore import QSize
+from PySide6.QtWidgets import (QButtonGroup,QCheckBox,QComboBox,QDialog,QFormLayout,QFrame,QGroupBox,
+                               QHBoxLayout,QLabel,QLineEdit,QPushButton,QRadioButton,QScrollArea,QSizePolicy,
+                               QVBoxLayout,QWidget)
+from core.su2model.codecs import codec_for
+from su2flow_ui.base.model.model import Models
+from su2flow_ui.view.widgets.collapsible_group import CollapsibleGroup
+from su2flow_ui.view.widgets.layout_sizing import VScrollArea
+from su2flow_ui.view.widgets.resizable_dialog import ResizableDialog
+from .boundary_names import shown
+from .box_captions import BoxGrid
+from .desktop_energy import document
+from .desktop_walls import WallFunctions
+from .desktop_config import MODELS,apply_widgets,decode
+from .plain_names import of
+from .setting_combo import SettingCombo
+from .turbulence import INPUTS,INTENSITY,check_options,correlations,number
+
+LABELS={'inviscid':'Inviscid','laminar':'Laminar','SpalartAllmaras':'Spalart–Allmaras (SA)',
+        'kOmegaSST':'k-ω SST'}
+HYBRID={'NONE':'Off · RANS','SA_DES':'DES','SA_DDES':'Delayed DES','SA_ZDES':'Delayed DES, vorticity based scale',
+        'SA_EDDES':'Delayed DES, shear layer adapted scale'}
+DES='DES_CONST'
+ROUGH='KIND_ROUGHSST_MODEL'
+FAMILY=('QGroupBox { border: none; margin-top: 16px; font-weight: bold; } '
+        'QGroupBox::title { subcontrol-origin: margin; left: 0px; padding: 0px; }')
+
+
+def bind(page):
+    item=page.su2_turbulence=page._items[Models.TURBULENCE]
+    item.dialogClass=Turbulence
+    def status():
+        doc=document()
+        state=decode(doc.session.case) if doc else None
+        if not state:
+            if doc and doc.session.case.get('SOLVER').value=='FEM_LES':
+                return 'FEM LES · '+str(doc.session.case.get('KIND_SGS_MODEL').value)
+            if doc and doc.session.case.get('SOLVER').value in ('HEAT_EQUATION','ELASTICITY'):
+                return 'Off'                    # neither solver has a flow
+            return 'Solver settings'
+        lm=doc.session.case.get('KIND_TRANS_MODEL').value=='LM'
+        return LABELS[state[2]]+(' + LM' if lm else '')
+    item._load=status
+    item.load()
+
+
+class Turbulence(ResizableDialog):
+    LAYOUT_VERSION=3
+
+    def preferredSize(self):
+        return QSize(1040,720)
+
+    def contentSafeMinimumSize(self):
+        return QSize(860,600)
+
+    def __init__(self,parent):
+        doc=document()
+        try:
+            doc.current()
+            message=''
+        except ValueError as exc:
+            message=str(exc)
+        super().__init__(parent)
+        self.setObjectName('TurbulenceModelDialog')
+        self.setWindowTitle('Turbulence')
+        self.original=doc.session.case
+        self.state=decode(self.original)
+        self.build()
+        self.fem=self.original.get('SOLVER').value=='FEM_LES'
+        if self.fem and not message:
+            self.setup_fem(doc)
+            return
+        self.family('Basic',[(k,LABELS[k]) for k in ('inviscid','laminar')])
+        self.family('RANS',[(k,LABELS[k]) for k in ('SpalartAllmaras','kOmegaSST')])
+        if message or not self.state:
+            if not message and self.original.get('SOLVER').value in (None,'NONE'):
+                message='Choose a solver in General → SU2 settings first.'
+            elif not message and self.original.get('SOLVER').value in ('RANS','INC_RANS'):
+                message='Select SA or SST in Models → SU2 settings first.'
+            self.error.setText(message or 'Use SU2 settings for this solver or multizone configuration.')
+            self._ui.ok.setEnabled(False)
+            self._resetButton.setEnabled(False)
+            self.selector.setEnabled(False)
+            self._ui.ok.setToolTip(self.error.text())
+            self._resetButton.setToolTip(self.error.text())
+            return
+        self.inputs={}
+        self.checks={}
+        self.panels={}
+        for model,fields in INPUTS.items():
+            panel=self.panels[model]=QGroupBox('Free stream and corrections')
+            form=QFormLayout(panel)
+            form.setRowWrapPolicy(QFormLayout.WrapLongRows)
+            if model=='SST':
+                pair=BoxGrid()
+                form.addRow('Free stream',pair)
+            for field,(label,_) in fields.items():
+                value=self.original.get(field).value
+                box=self.inputs[field]=QLineEdit(str(float(value)) if value is not None else '')
+                box.setObjectName(field)
+                box.setAccessibleName(label)
+                box.setToolTip(label+' · positive and finite\n'+field)
+                if model!='SST':
+                    form.addRow(label,box)
+                box.textChanged.connect(self.update_preview)
+            if model=='SST':
+                boxes=[self.inputs[field] for field in fields]
+                pair.place(boxes,['Intensity (fraction) >\xa00' if field==INTENSITY else 'Viscosity ratio >\xa00' for field in fields])
+                for box,caption in zip(boxes,pair.captions):
+                    caption.setToolTip(box.toolTip())
+            key=model+'_OPTIONS'
+            current=self.original.get(key).value or ()
+            choices=self.checks[model]={}
+            for value in doc.session.options(key):
+                if value=='NONE':
+                    continue
+                check=choices[value]=QCheckBox(value)
+                check.setChecked(value in current)
+                check.toggled.connect(self.update_preview)
+                form.addRow(check)
+        self.extra(doc)
+        self.transition=QGroupBox('Transition')
+        layout=QFormLayout(self.transition)
+        layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        self.lm=QCheckBox('Langtry–Menter')
+        self.lm.setChecked(self.original.get('KIND_TRANS_MODEL').value=='LM')
+        layout.addRow(self.lm)
+        self.correlation=SettingCombo('',of('LM_OPTIONS'))
+        flags=self.original.get('LM_OPTIONS').value or ()
+        selected=correlations(flags)
+        self.correlation.addItem('Default','DEFAULT')
+        for name in doc.session.options('LM_OPTIONS'):
+            if name not in ('NONE','DEFAULT','LM2015'):
+                self.correlation.addItem(name,name)
+        if len(selected)>1:
+            self.correlation.addItem('Resolve multiple correlations',None)
+            self.correlation.setCurrentIndex(self.correlation.count()-1)
+        elif selected:
+            self.correlation.setCurrentIndex(self.correlation.findData(next(iter(selected))))
+        layout.addRow('Correlation',self.correlation)
+        self.lm2015=QCheckBox('LM2015 (3D only)')
+        self.lm2015.setChecked('LM2015' in flags)
+        layout.addRow(self.lm2015)
+        self.sa_intensity=QLineEdit(self.inputs[INTENSITY].text())
+        self.sa_intensity.setToolTip(self.inputs[INTENSITY].toolTip())
+        layout.addRow('Turbulence intensity (fraction)',self.sa_intensity)
+        self.sa_intensity.textChanged.connect(self.inputs[INTENSITY].setText)
+        self.inputs[INTENSITY].textChanged.connect(self.sa_intensity.setText)
+        self.lm.toggled.connect(self.show_settings)
+        self.lm2015.toggled.connect(self.show_settings)
+        self.correlation.currentIndexChanged.connect(self.update_preview)
+        # The order on screen: transition, the inputs of the closure, walls and the summary.
+        self.add(self.transition)
+        for panel in reversed(tuple(self.panels.values())):
+            self.add(panel)
+        self.walls=WallFunctions(self.original,self)
+        self.add(self.walls)
+        for _,combo,_ in self.walls.rows:
+            combo.currentIndexChanged.connect(self.update_preview)
+        for box in self.walls.boxes.values():
+            box.textChanged.connect(self.update_preview)
+        self.written()
+        self.group.buttonClicked.connect(self.show_settings)
+        self.buttons[self.state[2]].setChecked(True)
+        self.show_settings()
+
+    def build(self):
+        """Models on the left, the settings of the selected model on the right."""
+        outer=QVBoxLayout(self)
+        content=QHBoxLayout()
+        content.setSpacing(12)
+        outer.addLayout(content,1)
+        left=QVBoxLayout()
+        content.addLayout(left,3)
+        self.caption=QLabel('SU2 8.6.0 · Finite-volume flow')
+        left.addWidget(self.caption)
+        self.selector=QGroupBox('Model')
+        box=QVBoxLayout(self.selector)
+        inside=QWidget()
+        self.families=QVBoxLayout(inside)
+        self.families.setContentsMargins(0,0,0,0)
+        self.families.addStretch()
+        area=QScrollArea()
+        area.setFrameShape(QFrame.NoFrame)
+        area.setWidgetResizable(True)
+        area.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Expanding)
+        area.setWidget(inside)
+        area.viewport().setAutoFillBackground(False)
+        inside.setAutoFillBackground(False)
+        box.addWidget(area)
+        left.addWidget(self.selector,1)
+        self.group=QButtonGroup(self)
+        self.buttons={}
+        settings=QWidget()
+        self.right=QVBoxLayout(settings)
+        self.right.setContentsMargins(0,0,0,0)
+        self.heading=QLabel('Turbulence')
+        font=self.heading.font()
+        font.setBold(True)
+        font.setPointSizeF(font.pointSizeF()*1.15)
+        self.heading.setFont(font)
+        self.right.addWidget(self.heading)
+        self.error=QLabel()
+        self.error.setWordWrap(True)
+        self.right.addWidget(self.error)
+        self.right.addStretch()
+        self.scroll=VScrollArea(self)
+        self.scroll.setWidget(settings)
+        self.scroll.setMinimumWidth(300)
+        content.addWidget(self.scroll,2)
+        row=QHBoxLayout()
+        row.addStretch()
+        self._resetButton=QPushButton('Reset to Defaults')
+        self._resetButton.setObjectName('reset')
+        self._resetButton.setToolTip('Restore the visible SU2 closure inputs and corrections.')
+        ok,cancel=QPushButton('OK'),QPushButton('Cancel')
+        ok.setObjectName('ok')
+        cancel.setObjectName('cancel')
+        ok.setDefault(True)
+        for button in (self._resetButton,ok,cancel):
+            row.addWidget(button)
+        outer.addLayout(row)
+        self._ui=SimpleNamespace(ok=ok,cancel=cancel)
+        self._resetButton.clicked.connect(self._resetToDefaults)
+        ok.clicked.connect(self._accept)
+        cancel.clicked.connect(self.reject)
+
+    def add(self,widget):
+        self.right.insertWidget(self.right.count()-1,widget)
+
+    def family(self,title,entries):
+        box=QGroupBox(title)
+        box.setStyleSheet(FAMILY)
+        layout=QVBoxLayout(box)
+        for key,label in entries:
+            button=self.buttons[key]=QRadioButton(label)
+            button.setObjectName(key)
+            button.setToolTip('SU2 8.6.0 · '+label)
+            layout.addWidget(button)
+            self.group.addButton(button)
+        self.families.insertWidget(self.families.count()-1,box)
+
+    def written(self):
+        group=CollapsibleGroup('What will be written','turbulenceWhatWillBeWritten',self)
+        self.summary=QLabel()
+        self.summary.setWordWrap(True)
+        group.setBodyWidget(self.summary)
+        self.add(group)
+
+    def setup_fem(self,doc):
+        self.caption.setText('SU2 8.6.0 · Finite-element LES')
+        self.heading.setText('LES wall treatment')
+        self.family('Subgrid model',[(k,k.replace('_',' ')) for k in doc.session.options('KIND_SGS_MODEL')])
+        current=self.original.get('KIND_SGS_MODEL').value
+        if current in self.buttons:
+            self.buttons[current].setChecked(True)
+        self.walls=WallFunctions(self.original,self)
+        self.add(self.walls)
+        self.written()
+        self.group.buttonClicked.connect(self.update_preview)
+        for combo,boxes in self.walls.details.items():
+            combo.currentIndexChanged.connect(self.update_preview)
+            for box in boxes:
+                box.textChanged.connect(self.update_preview)
+        self._resetButton.setToolTip('Restore the imported LES selection and wall treatment.')
+        self.update_preview()
+
+    def extra(self,doc):
+        """The detached eddy forms of SA and the rough wall forms of SST."""
+        form=self.panels['SA'].layout()
+        self.hybrid=QComboBox()
+        self.hybrid.setObjectName('HYBRID_RANSLES')
+        self.hybrid.setToolTip('Detached eddy simulation with Spalart–Allmaras\nHYBRID_RANSLES')
+        for key in doc.session.options('HYBRID_RANSLES'):
+            self.hybrid.addItem(HYBRID.get(key,key),key)
+        self.hybrid.setCurrentIndex(self.hybrid.findData(self.original.get('HYBRID_RANSLES').value))
+        form.addRow('RANS–LES',self.hybrid)
+        value=self.original.get(DES).value
+        self.des=QLineEdit('' if value is None else str(float(value)))
+        self.des.setObjectName(DES)
+        self.des.setAccessibleName('DES constant')
+        self.des.setToolTip('DES constant · positive and finite\n'+DES)
+        form.addRow('DES constant',self.des)
+        self.hybrid.currentIndexChanged.connect(self.show_settings)
+        self.des.textChanged.connect(self.update_preview)
+        self.rough=QComboBox()
+        self.rough.setObjectName(ROUGH)
+        self.rough.setToolTip('Wall condition of SST on walls that have a roughness height\n'+ROUGH)
+        for key in doc.session.options(ROUGH):
+            self.rough.addItem(key.replace('LIMITER_','Limiter ').replace('WILCOX','Wilcox ').replace('KNOPP','Knopp')
+                               .replace('AUPOIX','Aupoix'),key)
+        self.rough.setCurrentIndex(self.rough.findData(self.original.get(ROUGH).value))
+        self.rough.currentIndexChanged.connect(self.update_preview)
+        self.panels['SST'].layout().addRow('Rough walls',self.rough)
+
+    def selection(self):
+        return next(k for k,b in self.buttons.items() if b.isChecked())
+
+    def show_settings(self,*args):
+        key=self.selection()
+        model=MODELS[key][1]
+        self.heading.setText('Settings for '+LABELS[key])
+        for name,panel in self.panels.items():
+            panel.setVisible(name==model)
+        self.walls.setVisible(model in INPUTS or bool(self.original.get("MARKER_WALL_FUNCTIONS").value) or self.walls.standard())
+        self.transition.setVisible(model in INPUTS)
+        self.panels['SA'].layout().setRowVisible(self.des,self.hybrid.currentData()!='NONE')
+        form=self.transition.layout()
+        for box in (self.correlation,self.lm2015):
+            form.setRowVisible(box,self.lm.isChecked())
+        form.setRowVisible(self.sa_intensity,self.lm.isChecked() and model=='SA')
+        default='MALAN' if model=='SA' else 'MENTER_LANGTRY'
+        self.correlation.setItemText(0,'Default · '+default)
+        self.lm2015.setEnabled(not self.is_2d() or self.lm2015.isChecked())
+        self._resetButton.setEnabled(model in INPUTS)
+        self.update_preview()
+
+    def is_2d(self):
+        geometry=getattr(document().window,'su2_geometry',None)
+        return bool(geometry and len(geometry[1].zones)==1 and geometry[1].zones[0].ndime==2)
+
+    def _resetToDefaults(self):
+        if self.fem:
+            key=self.original.get('KIND_SGS_MODEL').value
+            if key in self.buttons:
+                self.buttons[key].setChecked(True)
+            self.walls.reset()
+            self.update_preview()
+            return
+        self.walls.reset()
+        if self.lm.isChecked():
+            self.inputs[INTENSITY].setText('0.05')
+        self.lm.setChecked(False)
+        self.correlation.setCurrentIndex(0)
+        self.lm2015.setChecked(False)
+        model=MODELS[self.selection()][1]
+        for field,(_,value) in INPUTS.get(model,{}).items():
+            self.inputs[field].setText(str(value))
+        for check in self.checks.get(model,{}).values():
+            check.setChecked(False)
+        if model=='SA':
+            self.hybrid.setCurrentIndex(self.hybrid.findData('NONE'))
+            self.des.setText('0.65')
+        elif model=='SST':
+            self.rough.setCurrentIndex(self.rough.findData('WILCOX1998'))
+
+    def input_number(self,label,box):
+        try:
+            return number(label,box.text())
+        except ValueError:
+            self.invalid_input=box
+            raise
+
+    def values(self):
+        self.invalid_input=None
+        if self.fem:
+            if not any(b.isChecked() for b in self.buttons.values()):
+                raise ValueError('Select an LES subgrid model.')
+            return dict(KIND_SGS_MODEL=self.selection(),**self.walls.values(False))
+        solver,model=MODELS[self.selection()]
+        values={'SOLVER':('' if self.state[0] else 'INC_')+solver,'KIND_TURB_MODEL':model}
+        active=model in INPUTS and self.lm.isChecked()
+        values['KIND_TRANS_MODEL']='LM' if active else 'NONE'
+        if active:
+            corr=self.correlation.currentData()
+            if not corr:
+                raise ValueError('Select one transition correlation.')
+            if self.lm2015.isChecked() and self.is_2d():
+                raise ValueError('Clear LM2015 for a two-dimensional mesh.')
+            flags=['LM2015'] if self.lm2015.isChecked() else []
+            if corr!='DEFAULT':
+                flags.append(corr)
+            elif 'DEFAULT' in (self.original.get('LM_OPTIONS').value or ()):
+                flags.append('DEFAULT')
+            values['LM_OPTIONS']=flags
+            if model=='SA':
+                values[INTENSITY]=self.input_number('Transition intensity',self.sa_intensity)
+        if model in INPUTS:
+            for field,(label,_) in INPUTS[model].items():
+                values[field]=self.input_number(label,self.inputs[field])
+            options=[name for name,box in self.checks[model].items() if box.isChecked()]
+            decoded=self.original.get(model+'_OPTIONS')
+            if decoded.read_only or (decoded.is_set and decoded.value is None):
+                raise ValueError('Review '+model+'_OPTIONS in SU2 settings before applying.')
+            check_options(model,options)
+            values[model+'_OPTIONS']=options
+            if model=='SA':
+                values['HYBRID_RANSLES']=self.hybrid.currentData()
+                if self.hybrid.currentData()!='NONE':
+                    values[DES]=self.input_number('DES constant',self.des)
+            else:
+                values[ROUGH]=self.rough.currentData()
+        if model!='SA' and self.original.get('HYBRID_RANSLES').value!='NONE':
+            values['HYBRID_RANSLES']='NONE'  # Only the SA solver computes the DES length (CTurbSASolver.cpp 1023).
+        values.update(self.walls.values(model in INPUTS))
+        return values
+
+    def update_preview(self,*args):
+        if not hasattr(self,'summary'):
+            return
+        try:
+            values=self.values()
+        except ValueError as exc:
+            self.error.setText(shown(exc))
+            self.summary.clear()
+            return
+        self.error.clear()
+        lines=[]
+        for key,value in values.items():
+            spec=self.original.table.get(key)
+            raw=codec_for(spec).encode(tuple(value) if isinstance(value,list) else value,spec)
+            lines.append(key+' = '+raw)
+        self.summary.setText(shown('\n'.join(lines)))
+
+    def _accept(self):
+        doc=document()
+        if doc.pending or doc.session.case is not self.original:
+            self.error.setText('Settings changed. Cancel and reopen Turbulence.')
+            return
+        try:
+            changes=[]
+            for key,value in self.values().items():
+                before=self.original.get(key).value
+                if isinstance(value,list):
+                    if set(value)==set(before or ())-{'NONE'}:
+                        continue
+                elif value==before:
+                    continue
+                changes.append(dict(key=key,value=value))
+            if changes:
+                doc.session.apply_fields(changes)
+                state=decode(doc.session.case)
+                try:
+                    apply_widgets(doc.window,state)
+                except Exception:
+                    doc.session.history()
+                    apply_widgets(doc.window,self.state)
+                    raise
+                doc.bound=state
+                doc.loaded=True
+                doc.refresh()
+        except ValueError as exc:
+            self.error.setText(shown(exc))
+            if self.invalid_input is not None:
+                self.invalid_input.setFocus()
+                self.invalid_input.selectAll()
+                self.scroll.ensureWidgetVisible(self.invalid_input)
+            elif not self.walls.problem.isHidden():
+                self.walls.setCollapsed(False)
+                box=self.walls.invalid
+                if box is not None:
+                    box.setFocus()
+                    box.selectAll()
+                self.scroll.ensureWidgetVisible(box if box is not None else self.walls.problem)
+            else:
+                self.scroll.ensureWidgetVisible(self.error)
+            return
+        QDialog.accept(self)
+

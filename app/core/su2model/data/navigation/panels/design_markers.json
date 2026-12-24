@@ -1,0 +1,18 @@
+{
+  "id": "design_markers",
+  "title": "Design Surfaces",
+  "summary": "The boundaries where the objective of a design problem is evaluated.",
+  "kind": "object_editor",
+  "object": "Boundary",
+  "cardinality": "many",
+  "groups": [
+    {
+      "id": "designing",
+      "title": "Design Surfaces",
+      "kind": "box",
+      "items": [
+        {"key": "MARKER_DESIGNING", "label": "Design Surface", "help": "Markers of the surface where the objective function of a design problem is evaluated."}
+      ]
+    }
+  ]
+}

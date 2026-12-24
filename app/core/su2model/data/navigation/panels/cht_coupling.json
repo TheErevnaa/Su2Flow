@@ -1,0 +1,19 @@
+{
+  "id": "cht_coupling",
+  "title": "Conjugate Heat Transfer",
+  "summary": "Coupling of fluid and solid zones at CHT interfaces.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "cht",
+      "title": "CHT Interface Coupling",
+      "kind": "box",
+      "applies_when": {"ref": "is_multizone"},
+      "items": [
+        {"key": "CHT_COUPLING_METHOD", "label": "CHT Coupling Method", "help": "Exchange at CHT interfaces: direct or averaged temperature, with a Neumann or Robin heat-flux condition."},
+        {"key": "RELAXATION_FACTOR_CHT", "label": "CHT Relaxation Factor", "help": "Relaxation factor of the CHT interface coupling (1.0 by default)."},
+        {"key": "CHT_INTERFACE_CONTACT_RESISTANCE", "label": "Contact Resistance per Interface", "help": "Thermal contact resistance: one value for all CHT interfaces or one per interface pair. Applies to a solid donor zone with a Robin coupling method."}
+      ]
+    }
+  ]
+}

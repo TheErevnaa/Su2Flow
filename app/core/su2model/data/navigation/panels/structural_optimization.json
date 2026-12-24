@@ -1,0 +1,66 @@
+{
+  "id": "structural_optimization",
+  "title": "Structural Optimization",
+  "summary": "Topology optimization, reference geometry and node targets, structural design variables.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "topology",
+      "title": "Topology Optimization",
+      "kind": "box",
+      "items": [
+        {"key": "TOPOLOGY_OPTIMIZATION", "label": "Topology Optimization", "help": "Density-based topology optimization: each element has a density variable that penalizes its stiffness."},
+        {"key": "TOPOL_OPTIM_SIMP_EXPONENT", "label": "SIMP Penalty Exponent", "help": "Penalization exponent of the Simplified Isotropic Material with Penalization (SIMP)."},
+        {"key": "TOPOL_OPTIM_SIMP_MINSTIFF", "label": "Void Stiffness", "help": "Stiffness of void elements, normalized by ELASTICITY_MODULUS."},
+        {"key": "TOPOL_OPTIM_OUTFILE", "widget": "file", "label": "Density Derivatives File", "help": "Output file of the derivatives of OBJECTIVE_FUNCTION with respect to the design densities."}
+      ]
+    },
+    {
+      "id": "filter",
+      "title": "Filter and Projection",
+      "kind": "box",
+      "applies_when": {"eq": ["TOPOLOGY_OPTIMIZATION", "YES"]},
+      "items": [
+        {"key": "TOPOL_OPTIM_FILTER_KERNEL", "label": "Filter Kernels", "help": "Sequential filter stages against numerical issues: CONSTANT, CONICAL (default), GAUSSIAN, DILATE, ERODE."},
+        {"key": "TOPOL_OPTIM_FILTER_RADIUS", "label": "Filter Radii", "help": "Radius of each filter kernel, or one value for all."},
+        {"key": "TOPOL_OPTIM_KERNEL_PARAM", "label": "Kernel Parameters", "help": "Constant parameter of the GAUSSIAN, DILATE and ERODE filters; one per kernel or one for all."},
+        {"key": "TOPOL_OPTIM_SEARCH_LIMIT", "label": "Filter Search Limit", "help": "Limits the logical filter radius (1 = immediate neighbours) to cut the cost on refined meshes; 0 means no limit."},
+        {"key": "TOPOL_OPTIM_PROJECTION_TYPE", "label": "Projection Function", "help": "Projection after filtering to raise the solid-void contrast: NO_PROJECTION, HEAVISIDE_UP or HEAVISIDE_DOWN."},
+        {"key": "TOPOL_OPTIM_PROJECTION_PARAM", "label": "Projection Parameter", "help": "Parameter of the Heaviside step approximation; a larger value gives a more discrete solution."}
+      ]
+    },
+    {
+      "id": "reference_geometry",
+      "title": "Reference Geometry Target",
+      "kind": "box",
+      "items": [
+        {"key": "REFERENCE_GEOMETRY", "label": "Reference Geometry", "help": "Consider a reference geometry for the structure (REFERENCE_GEOMETRY objective)."},
+        {"key": "REFERENCE_GEOMETRY_FILENAME", "label": "Reference Geometry File", "help": "File of the reference geometry (default reference_geometry)."},
+        {"key": "REFERENCE_GEOMETRY_FORMAT", "label": "File Format", "help": "Format of the reference geometry file: SU2 or CUSTOM."},
+        {"key": "REFERENCE_GEOMETRY_SURFACE", "label": "Loaded Surfaces Only", "help": "Consider only the surfaces where loads are applied."},
+        {"key": "REFERENCE_GEOMETRY_PENALTY", "label": "Reference Geometry Penalty", "help": "Penalty weight of the reference geometry in the objective function."}
+      ]
+    },
+    {
+      "id": "reference_node",
+      "title": "Reference Node Target",
+      "kind": "box",
+      "items": [
+        {"key": "REFERENCE_NODE", "label": "Reference Node ID", "help": "Index of the reference node of the structure (REFERENCE_NODE objective)."},
+        {"key": "REFERENCE_NODE_DISPLACEMENT", "components": [{"name": "x", "label": "Displacement X"}, {"name": "y", "label": "Displacement Y"}, {"name": "z", "label": "Displacement Z (3D)"}], "label": "Target Displacement", "help": "Target displacement of the reference node, as ( dx, dy ) or ( dx, dy, dz )."},
+        {"key": "REFERENCE_NODE_PENALTY", "label": "Reference Node Penalty", "help": "Penalty weight of the reference node in the objective function."}
+      ]
+    },
+    {
+      "id": "structural_dv",
+      "title": "Structural Design Variables",
+      "kind": "box",
+      "items": [
+        {"key": "DESIGN_VARIABLE_FEA", "label": "Structural Design Variable", "help": "Material property used as FEA design variable: Young's modulus, Poisson ratio, density, dead weight or electric field."},
+        {"key": "FEA_ID_DIRECTDIFF", "label": "Direct Differentiation Region", "help": "ID of the region whose sensitivities are computed by direct differentiation."},
+        {"key": "TOTAL_DV_PENALTY", "label": "Total DV Penalty", "help": "Penalty weight that keeps the total sum of the design variables constant."},
+        {"key": "STRESS_PENALTY_PARAM", "components": [{"name": "max_stress", "label": "Allowed stress", "unit": {"dimension": "pressure", "si": "Pa", "us": "psf"}}, {"name": "ks_exponent", "label": "KS exponent", "unit": null}], "label": "Stress Penalty Parameters", "help": "Allowed stress and KS exponent of the STRESS_PENALTY objective, as ( max_stress, ks_exponent )."}
+      ]
+    }
+  ]
+}

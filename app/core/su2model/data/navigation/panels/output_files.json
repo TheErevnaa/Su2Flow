@@ -1,0 +1,77 @@
+{
+  "id": "output_files",
+  "title": "Output Files",
+  "summary": "The files SU2 writes, how often, their names and formats, and the files read at start-up.",
+  "kind": "object_editor",
+  "object": "Output",
+  "cardinality": "one",
+  "groups": [
+    {
+      "id": "files",
+      "title": "Files and Write Intervals",
+      "kind": "box",
+      "see_also": [{"panel": "monitored_markers", "note": "Boundaries written to the SURFACE_* and STL files"}, {"panel": "mesh", "note": "File name of the MESH and MESH_BINARY outputs"}],
+      "items": [
+        {"key": "OUTPUT_FILES", "label": "Output Files", "help": "Files to write: RESTART(_ASCII); volume PARAVIEW, TECPLOT, CGNS, CSV and variants; SURFACE_* files; STL_ASCII; MESH. Default RESTART, PARAVIEW, SURFACE_PARAVIEW"},
+        {"key": "OUTPUT_WRT_FREQ", "label": "Write Interval per File", "help": "Iterations between writes, one per output file in the same order; the last repeats. Unset: 250 steady, 1 unsteady."}
+      ]
+    },
+    {
+      "id": "restart",
+      "title": "Restart Files",
+      "kind": "box",
+      "items": [
+        {"key": "RESTART_FILENAME", "label": "Restart File", "help": "Name of the restart file written by the RESTART and RESTART_ASCII outputs."},
+        {"key": "SOLUTION_FILENAME", "label": "Start-Up Solution File", "help": "Flow solution file read at start-up, when restarting or when an adjoint run reads the flow solution."},
+        {"key": "WRT_RESTART_OVERWRITE", "label": "Overwrite Restart File", "help": "Overwrite the restart file at each write; NO appends the iteration number to the name."},
+        {"key": "WRT_RESTART_COMPACT", "label": "Compact Restart Files", "help": "Write only the variables needed to restart; NO writes all fields to all output files."}
+      ]
+    },
+    {
+      "id": "volume",
+      "title": "Volume Files",
+      "kind": "box",
+      "items": [
+        {"key": "VOLUME_FILENAME", "label": "Volume File Base Name", "help": "Base name, without extension, of the volume solution files (Paraview, Tecplot, CGNS, CSV)."},
+        {"key": "VOLUME_OUTPUT", "label": "Volume Output Fields", "help": "Fields or groups written to the volume files, such as COORDINATES, SOLUTION, PRIMITIVE; COMPACT leaves out restart-only fields."},
+        {"key": "VOLUME_OUTPUT_PRECISION", "label": "Field Precision", "help": "SINGLE or DOUBLE precision of the fields in CGNS and Paraview XML volume and surface files."},
+        {"key": "WRT_VOLUME_OVERWRITE", "label": "Overwrite Volume Files", "help": "Overwrite the volume files at each write; NO appends the iteration number to the name."}
+      ]
+    },
+    {
+      "id": "surface",
+      "title": "Surface Files",
+      "kind": "box",
+      "items": [
+        {"key": "SURFACE_FILENAME", "label": "Surface File Base Name", "help": "Base name, without extension, of the surface solution files (SURFACE_* outputs) of the plotted boundaries."},
+        {"key": "WRT_SURFACE_OVERWRITE", "label": "Overwrite Surface Files", "help": "Overwrite the surface files at each write; NO appends the iteration number to the name."}
+      ]
+    },
+    {
+      "id": "history",
+      "title": "History and Reports",
+      "kind": "box",
+      "items": [
+        {"key": "CONV_FILENAME", "label": "History File Base Name", "help": "Base name, without extension, of the convergence history file."},
+        {"key": "TABULAR_FORMAT", "label": "History File Format", "help": "Format of the history file and other tabular output: CSV or TECPLOT."},
+        {"key": "OUTPUT_PRECISION", "label": "Text Output Digits", "help": "Number of digits of the screen, history and SU2_DOT text output; the volume and surface files are not affected."},
+        {"key": "WRT_FORCES_BREAKDOWN", "label": "Write Forces Breakdown", "help": "Write the forces breakdown file."},
+        {"key": "BREAKDOWN_FILENAME", "label": "Forces Breakdown File", "help": "Name of the forces breakdown file, with its extension."},
+        {"key": "WRT_PERFORMANCE", "label": "Print Performance Summary", "help": "Print a performance summary to the console at the end of SU2_CFD."}
+      ]
+    },
+    {
+      "id": "adjoint",
+      "title": "Adjoint and Sensitivity Files",
+      "kind": "box",
+      "items": [
+        {"key": "SOLUTION_ADJ_FILENAME", "label": "Start-Up Adjoint Solution File", "help": "Adjoint solution file read at start-up; the objective function abbreviation is expected in the name."},
+        {"key": "RESTART_ADJ_FILENAME", "label": "Adjoint Restart File", "help": "Name of the adjoint restart file written; the objective function abbreviation is appended."},
+        {"key": "VOLUME_ADJ_FILENAME", "label": "Adjoint Volume File Base Name", "help": "Base name, without extension, of the adjoint volume solution files."},
+        {"key": "SURFACE_ADJ_FILENAME", "label": "Adjoint Surface File Base Name", "help": "Base name, without extension, of the adjoint surface coefficient file."},
+        {"key": "VOLUME_SENS_FILENAME", "label": "Volume Sensitivity File", "help": "Name of the volume sensitivity file of the discrete adjoint."},
+        {"key": "SURFACE_SENS_FILENAME", "label": "Surface Sensitivity File Base Name", "help": "Base name, without extension, of the surface sensitivity file of the discrete adjoint."}
+      ]
+    }
+  ]
+}

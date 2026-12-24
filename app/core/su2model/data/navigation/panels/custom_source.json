@@ -1,0 +1,17 @@
+{
+  "id": "custom_source",
+  "title": "Custom Source",
+  "summary": "A source term set from SU2's Python wrapper.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "custom_source",
+      "title": "Python Custom Source",
+      "kind": "box",
+      "applies_when": {"ref": "is_flow"},
+      "items": [
+        {"key": "PYTHON_CUSTOM_SOURCE", "label": "Python Custom Source", "help": "Add a source term whose values are set from SU2's Python wrapper."}
+      ]
+    }
+  ]
+}

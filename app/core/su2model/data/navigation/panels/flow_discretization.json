@@ -1,0 +1,95 @@
+{
+  "id": "flow_discretization",
+  "title": "Flow Discretization",
+  "summary": "Convective scheme and its options, MUSCL reconstruction, limiters, gradients and time integration of the flow solver.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "scheme",
+      "title": "Convective Scheme",
+      "kind": "box",
+      "items": [
+        {"key": "CONV_NUM_METHOD_FLOW", "label": "Flow Convective Scheme", "help": "Convective flux scheme of the flow equations, central or upwind; which schemes SU2 accepts depends on the solver. The finite-volume flow solvers need it set."},
+        {"key": "TIME_DISCRE_FLOW", "label": "Flow Time Discretization", "help": "Pseudo-time integration of the flow equations: implicit Euler, explicit Euler or explicit Runge-Kutta."},
+        {"key": "ENTROPY_FIX_COEFF", "label": "Entropy Fix Coefficient", "help": "Entropy fix of the Roe-type flux: 0 means no entropy fix, 1 means scalar artificial dissipation."},
+        {"key": "JST_SENSOR_COEFF", "components": [{"name": "second_order", "label": "2nd-order dissipation coefficient (k2)", "unit": null}, {"name": "fourth_order", "label": "4th-order dissipation coefficient (k4)", "unit": null}], "label": "JST Dissipation Coefficients", "help": "2nd- and 4th-order artificial dissipation coefficients of the JST schemes (JST, JST_KE, JST_MAT), as ( k2, k4 )."},
+        {"key": "USE_VECTORIZATION", "label": "Vectorized Numerics", "help": "Use the vectorized (SIMD) version of the scheme, available for the JST family and Roe; less robust against transients."}
+      ]
+    },
+    {
+      "id": "central",
+      "title": "Central Scheme Dissipation",
+      "kind": "box",
+      "applies_when": {"in": ["CONV_NUM_METHOD_FLOW", ["JST", "JST_KE", "JST_MAT", "LAX-FRIEDRICH", "LD2", "CDS"]]},
+      "items": [
+        {"key": "LAX_SENSOR_COEFF", "label": "Lax-Friedrichs Dissipation Coefficient", "help": "1st-order artificial dissipation coefficient of the Lax-Friedrichs scheme."},
+        {"key": "CENTRAL_JACOBIAN_FIX_FACTOR", "label": "Central Jacobian Fix Factor", "help": "Values above 1 (3 to 4) make the Jacobian of compressible central schemes more diagonally dominant so that a higher CFL can be used."},
+        {"key": "CENTRAL_INC_JACOBIAN_FIX_FACTOR", "label": "Incompressible Central Jacobian Factor", "help": "Multiplication factor that controls the numerical properties of the Jacobian of incompressible central schemes."}
+      ]
+    },
+    {
+      "id": "roe",
+      "title": "Roe Scheme Options",
+      "kind": "box",
+      "applies_when": {"in": ["CONV_NUM_METHOD_FLOW", ["ROE", "L2ROE", "LMROE", "TURKEL_PREC"]]},
+      "items": [
+        {"key": "ROE_KAPPA", "label": "Roe Dissipation Coefficient", "help": "Scaling coefficient of the dissipation term of the Roe-type fluxes."},
+        {"key": "MIN_ROE_TURKEL_PREC", "label": "Minimum Turkel Beta", "help": "Minimum value of the beta parameter of the Roe-Turkel preconditioner (TURKEL_PREC)."},
+        {"key": "MAX_ROE_TURKEL_PREC", "label": "Maximum Turkel Beta", "help": "Maximum value of the beta parameter of the Roe-Turkel preconditioner (TURKEL_PREC)."}
+      ]
+    },
+    {
+      "id": "ausm_slau_msw",
+      "title": "AUSM, SLAU and MSW Options",
+      "kind": "box",
+      "applies_when": {"in": ["CONV_NUM_METHOD_FLOW", ["AUSMPLUSUP", "AUSMPLUSUP2", "SLAU", "SLAU2", "MSW"]]},
+      "items": [
+        {"key": "USE_ACCURATE_FLUX_JACOBIANS", "label": "Accurate Flux Jacobians", "help": "Use numerically computed Jacobians for AUSM+up, AUSM+up2, SLAU and SLAU2: slower per iteration, but more stable at higher CFL."},
+        {"key": "MSW_ALPHA", "label": "MSW Blending Coefficient", "help": "Coefficient that blends the states of the modified Steger-Warming scheme by pressure jump; 0 averages left and right states."}
+      ]
+    },
+    {
+      "id": "low_dissipation",
+      "title": "Low-Dissipation Function",
+      "kind": "box",
+      "applies_when": {"all": [{"ref": "is_comp_fv"}, {"in": ["CONV_NUM_METHOD_FLOW", ["ROE", "SLAU", "SLAU2"]]}]},
+      "see_also": [{"panel": "turbulence", "note": "Hybrid RANS/LES model the function is meant for"}],
+      "items": [
+        {"key": "ROE_LOW_DISSIPATION", "label": "Low-Dissipation Function", "help": "Low-dissipation function blended into the ROE, SLAU and SLAU2 fluxes of the compressible solver, meant for hybrid RANS/LES (DES) runs."}
+      ]
+    },
+    {
+      "id": "low_mach",
+      "title": "Low-Mach Treatment",
+      "kind": "box",
+      "applies_when": {"ref": "is_comp_fv"},
+      "items": [
+        {"key": "LOW_MACH_PREC", "label": "Low-Mach Preconditioning", "help": "Use Roe-Turkel low-Mach preconditioning in the compressible flow solver."},
+        {"key": "LOW_MACH_CORR", "label": "Low-Mach Correction", "help": "Apply a post-reconstruction correction for low-Mach flows in the compressible flow solver."}
+      ]
+    },
+    {
+      "id": "muscl",
+      "title": "MUSCL Reconstruction",
+      "kind": "box",
+      "applies_when": {"in": ["CONV_NUM_METHOD_FLOW", ["ROE", "TURKEL_PREC", "AUSM", "AUSMPLUSUP", "AUSMPLUSUP2", "AUSMPLUSM", "SLAU", "HLLC", "SW", "MSW", "SCALAR_UPWIND", "BOUNDED_SCALAR", "CONVECTIVE_TEMPLATE", "L2ROE", "LMROE", "SLAU2", "FDS", "UDS"]]},
+      "see_also": [{"panel": "adjoint", "note": "Sharp-edge coefficients of the SHARP_EDGES and WALL_DISTANCE limiters"}],
+      "items": [
+        {"key": "MUSCL_FLOW", "label": "Flow MUSCL Reconstruction", "help": "Use MUSCL reconstruction in the flow equations; needed for second-order upwind schemes, and an error with a central scheme."},
+        {"key": "MUSCL_KAPPA_FLOW", "label": "Flow MUSCL Kappa", "help": "Blending coefficient of the U-MUSCL scheme, from -1 (fully one-sided) to 1 (central difference)."},
+        {"key": "SLOPE_LIMITER_FLOW", "label": "Flow Slope Limiter", "help": "Slope limiter of the flow reconstruction, such as Venkatakrishnan, Barth-Jespersen, Van Albada or Nishikawa."}
+      ]
+    },
+    {
+      "id": "gradients",
+      "title": "Gradients and Limiters",
+      "kind": "box",
+      "items": [
+        {"key": "NUM_METHOD_GRAD", "label": "Spatial Gradient Method", "help": "Method for the spatial gradients: Green-Gauss, least squares or weighted least squares."},
+        {"key": "NUM_METHOD_GRAD_RECON", "label": "Reconstruction Gradient Method", "help": "Gradient method used only for MUSCL reconstruction; when not set, the method of NUM_METHOD_GRAD is used."},
+        {"key": "VENKAT_LIMITER_COEFF", "label": "Venkatakrishnan Limiter Coefficient", "help": "Coefficient of the Venkatakrishnan limiters; larger values limit less and may lose monotonicity (0.05 by default)."},
+        {"key": "LIMITER_ITER", "label": "Freeze Limiter After Iterations", "help": "Iteration after which the value of the slope limiter is frozen."}
+      ]
+    }
+  ]
+}

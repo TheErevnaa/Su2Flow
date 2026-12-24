@@ -1,0 +1,70 @@
+{
+  "id": "engines",
+  "title": "Engines and Actuator Disks",
+  "summary": "Engine inflow and exhaust, subsonic engine region, actuator disk, blade element method and thrust driver.",
+  "kind": "dialog",
+  "applies_when": {"ref": "is_flow"},
+  "groups": [
+    {
+      "id": "engine",
+      "title": "Engine",
+      "kind": "tab",
+      "items": [
+        {"key": "ENGINE", "label": "Engine Simulation", "help": "Evaluate a problem with engines."},
+        {"key": "ENGINE_INFLOW_TYPE", "label": "Engine Inflow Type", "help": "Target of the engine inflow (fan face) boundary: FAN_FACE_MACH, FAN_FACE_MDOT or FAN_FACE_PRESSURE."},
+        {"key": "ENGINE_EXHAUST_TO_INLET", "label": "Couple Exhaust to Inlet Mass Flow", "help": "Use the exhaust mass flow as the engine inlet mass flow (coupling of all exhaust surfaces and the engine inlet)."},
+        {"key": "ENGINE_HALF_MODEL", "label": "Half Engine Model", "help": "Only half of the engine is in the computational grid."},
+        {"key": "DAMP_ENGINE_INFLOW", "label": "Engine Inflow Damping", "help": "Damping factor of the engine inflow condition (0.95 by default)."},
+        {"key": "DAMP_ENGINE_EXHAUST", "label": "Engine Exhaust Damping", "help": "Damping factor of the engine exhaust condition (0.95 by default)."},
+        {"key": "HIGHLITE_AREA", "label": "Highlite Area", "help": "Highlite area of the nacelle, used to compute the mass flow ratio (1.0 by default)."},
+        {"key": "FAN_POLY_EFF", "label": "Fan Polytropic Efficiency", "help": "Polytropic efficiency of the fan (1.0 by default)."},
+        {"key": "DISTORTION_RACK", "components": [{"name": "radial_probes", "label": "Number of radial probes", "unit": null, "integer": true}, {"name": "circumferential_spacing", "label": "Circumferential spacing", "unit": {"dimension": "angle", "si": "deg", "us": "deg"}}], "label": "Distortion Rack", "help": "Distortion rack: number of radial probes (a whole number) and circumferential spacing in degrees."},
+        {"key": "ENGINE_NU_FACTOR", "label": "Engine SA Viscosity Factor", "help": "Factor of the Spalart-Allmaras turbulence variable at engine boundaries (3.0 by default)."}
+      ]
+    },
+    {
+      "id": "subsonic_engine",
+      "title": "Subsonic Engine Region",
+      "kind": "tab",
+      "items": [
+        {"key": "SUBSONIC_ENGINE", "label": "Subsonic Engine Initialisation", "help": "Initialise the flow with a subsonic region around the engine."},
+        {"key": "SUBSONIC_ENGINE_CYL", "components": [{"name": "a_x", "label": "Axis start point X", "unit": {"dimension": "length", "si": "m", "us": "in"}}, {"name": "a_y", "label": "Axis start point Y", "unit": {"dimension": "length", "si": "m", "us": "in"}}, {"name": "a_z", "label": "Axis start point Z", "unit": {"dimension": "length", "si": "m", "us": "in"}}, {"name": "b_x", "label": "Axis end point X", "unit": {"dimension": "length", "si": "m", "us": "in"}}, {"name": "b_y", "label": "Axis end point Y", "unit": {"dimension": "length", "si": "m", "us": "in"}}, {"name": "b_z", "label": "Axis end point Z", "unit": {"dimension": "length", "si": "m", "us": "in"}}, {"name": "radius", "label": "Radius", "unit": {"dimension": "length", "si": "m", "us": "in"}}], "label": "Subsonic Region Cylinder", "help": "Cylinder of the subsonic region: axis start point A, axis end point B and radius."},
+        {"key": "SUBSONIC_ENGINE_VALUES", "components": [{"name": "mach", "label": "Mach number", "unit": null}, {"name": "alpha", "label": "Angle of attack", "unit": {"dimension": "angle", "si": "deg", "us": "deg"}}, {"name": "beta", "label": "Sideslip angle", "unit": {"dimension": "angle", "si": "deg", "us": "deg"}}, {"name": "pressure", "label": "Pressure", "unit": {"dimension": "pressure", "si": "Pa", "us": "psf"}}, {"name": "temperature", "label": "Temperature", "unit": {"dimension": "temperature", "si": "K", "us": "R"}}], "label": "Subsonic Region Flow State", "help": "Flow state inside the subsonic region: Mach number, angle of attack, sideslip angle, pressure and temperature."}
+      ]
+    },
+    {
+      "id": "actuator_disk",
+      "title": "Actuator Disk",
+      "kind": "tab",
+      "items": [
+        {"key": "ACTDISK_TYPE", "label": "Actuator Disk Type", "help": "Meaning of the MARKER_ACTDISK values: VARIABLES_JUMP, BC_THRUST, DRAG_MINUS_THRUST, BLADE_ELEMENT, VARIABLE_LOAD and others."},
+        {"key": "ACTDISK_JUMP", "label": "Jump Definition", "help": "Whether the actuator disk jump is a DIFFERENCE or a RATIO of the values."},
+        {"key": "ACTDISK_DOUBLE_SURFACE", "label": "Double-Surface Disk", "help": "Propeller blade element actuator disk with two surfaces (inlet and outlet face)."},
+        {"key": "ACTDISK_FILENAME", "label": "Actuator Disk Input File", "help": "Input file of the actuator disk data, with extension (actdiskinput.dat by default)."},
+        {"key": "ACTDISK_SECONDARY_FLOW", "label": "Secondary Flow", "help": "Share of the mass flow entering the disk inlet face that does not leave through its outlet face, in percent (0.0 by default)."},
+        {"key": "ACTDISK_SU2_DEF", "label": "Actuator Disk in SU2_DEF", "help": "Actuator disk option of SU2_DEF; SU2 does not describe it further."}
+      ]
+    },
+    {
+      "id": "bem",
+      "title": "Blade Element Method",
+      "kind": "tab",
+      "items": [
+        {"key": "BEM_PROP_FILENAME", "label": "Propeller Data File", "help": "File with the propeller blade section geometry and aerodynamic data for the blade element method."},
+        {"key": "BEM_PROP_BLADE_ANGLE", "label": "Propeller Blade Angle", "help": "Propeller blade angle at 75 percent of the radius, for the blade element method (23.9 by default)."},
+        {"key": "BEM_FREQ", "label": "BEM Update Interval", "help": "Iterations between updates of the actuator disk by the blade element method (40 by default)."}
+      ]
+    },
+    {
+      "id": "thrust_driver",
+      "title": "Thrust Driver",
+      "kind": "tab",
+      "items": [
+        {"key": "BC_EVAL_FREQ", "label": "Boundary Evaluation Interval", "help": "Iterations between evaluations of the engine and actuator disk boundaries (40 by default)."},
+        {"key": "INITIAL_BCTHRUST", "label": "Initial BC Thrust", "help": "Initial BC thrust guess for the POWER or drag-minus-thrust driver (4000 lbf by default)."},
+        {"key": "UPDATE_BCTHRUST", "label": "BC Thrust Updates", "help": "Number of times the BC thrust is updated in a fixed net thrust problem (5 by default)."},
+        {"key": "DNETTHRUST_DBCTHRUST", "label": "dNetThrust/dBCThrust", "help": "Derivative of the net thrust with respect to the BC thrust, used by the thrust driver (1.0 by default)."}
+      ]
+    }
+  ]
+}

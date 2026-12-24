@@ -1,0 +1,42 @@
+{
+  "id": "screen_history",
+  "title": "Screen and History Output",
+  "summary": "The fields printed on the screen and written to the history file, and how often.",
+  "kind": "object_editor",
+  "object": "Output",
+  "cardinality": "one",
+  "groups": [
+    {
+      "id": "screen",
+      "title": "Screen Output",
+      "kind": "box",
+      "items": [
+        {"key": "SCREEN_OUTPUT", "label": "Screen Output Fields", "help": "Fields or field groups printed on the screen, in this order; SU2_CFD -d lists the available fields."},
+        {"key": "SCREEN_WRT_FREQ_INNER", "label": "Screen Interval (Inner Iterations)", "help": "Print a screen line every N inner iterations."},
+        {"key": "SCREEN_WRT_FREQ_OUTER", "label": "Screen Interval (Outer Iterations)", "help": "Print a screen line every N outer iterations of a multizone run; SU2 sets it to 0 for a single zone."},
+        {"key": "SCREEN_WRT_FREQ_TIME", "label": "Screen Interval (Time Steps)", "help": "Print a screen line every N physical time steps of a time-domain run."}
+      ]
+    },
+    {
+      "id": "history",
+      "title": "History File",
+      "kind": "box",
+      "items": [
+        {"key": "HISTORY_OUTPUT", "label": "History Output Fields", "help": "Fields or field groups written to the convergence history file; SU2_CFD -d lists the available fields."},
+        {"key": "HISTORY_WRT_FREQ_INNER", "label": "History Interval (Inner Iterations)", "help": "Write a history line every N inner iterations; unset in a time-domain run it is 0, so only time steps are written."},
+        {"key": "HISTORY_WRT_FREQ_OUTER", "label": "History Interval (Outer Iterations)", "help": "Write a history line every N outer iterations of a multizone run; unset in a time-domain run it is 0."},
+        {"key": "HISTORY_WRT_FREQ_TIME", "label": "History Interval (Time Steps)", "help": "Write a history line every N physical time steps of a time-domain run."}
+      ]
+    },
+    {
+      "id": "zones",
+      "title": "Per-Zone Convergence",
+      "kind": "box",
+      "applies_when": {"ref": "is_multizone"},
+      "items": [
+        {"key": "WRT_ZONE_CONV", "label": "Per-Zone Screen Convergence", "help": "Print the convergence history of each zone of a multizone run to the screen."},
+        {"key": "WRT_ZONE_HIST", "label": "Per-Zone History Files", "help": "Write the convergence history of each zone of a multizone run to file."}
+      ]
+    }
+  ]
+}

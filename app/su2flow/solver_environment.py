@@ -1,0 +1,86 @@
+"""Settings › Solver environment. Shows which SU2 the runs use, and checks it on request."""
+import qasync
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QPlainTextEdit,
+                               QPushButton, QVBoxLayout)
+
+from . import original_commands
+
+
+class SolverEnvironmentDialog(QDialog):
+    def __init__(self, window):
+        super().__init__(window)
+        self.setWindowTitle('Solver environment')
+        self.resize(560, 360)
+        found = original_commands._environment()
+        wsl = found['backend'] == 'wsl'
+        form = QFormLayout()
+        form.addRow('Solver', QLabel('SU2 ' + found['required_version']))
+        form.addRow('Runs on', QLabel('Windows Subsystem for Linux (WSL)' if wsl else 'This Linux computer'))
+        self.distribution = QLineEdit(found['distribution'] or '')
+        if wsl:
+            form.addRow('WSL distribution', self.distribution)
+        self.folder = QLineEdit(found['bin_dir'] or '')
+        self.folder.setPlaceholderText('PATH, then ~/su2_v8.6.0/install/bin')
+        form.addRow('SU2 program folder', self.folder)
+        note = QLabel('The check uses the values above. Runs read them from the environment variables '
+                      + ' and '.join(found['variables']) + ' when SU2Flow starts.')
+        note.setWordWrap(True)
+        note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.check = QPushButton('Check SU2')
+        self.check.setToolTip('Start SU2_CFD --help' + (' in the WSL distribution.' if wsl else '.'))
+        self.check.clicked.connect(self._check)
+        self.result = QPlainTextEdit()
+        self.result.setReadOnly(True)
+        self.result.setPlaceholderText('Not checked')
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        for widget in (note, self.check, self.result, buttons):
+            layout.addWidget(widget)
+        if not wsl:
+            self.distribution.hide()
+        self.wsl = wsl
+
+    def values(self):
+        out = {}
+        if self.wsl and self.distribution.text().strip():
+            out['distribution'] = self.distribution.text().strip()
+        if self.folder.text().strip():
+            out['bin_dir'] = self.folder.text().strip()
+        return out
+
+    @qasync.asyncSlot()
+    async def _check(self):
+        self.check.setEnabled(False)
+        self.result.setPlainText('Checking…')
+        try:
+            text = report(await original_commands._validate_environment(self.values(), True))
+        except Exception as exc:
+            text = str(exc)
+        try:
+            self.result.setPlainText(text)
+            self.check.setEnabled(True)
+        except RuntimeError:
+            pass                    # closed while the check ran
+
+
+def report(found):
+    lines = ['SU2 is ready.' if found['ok'] else 'SU2 is not ready.']
+    if found.get('version'):
+        lines.append(f"Version {found['version']}")
+    if found.get('bin_dir'):
+        lines.append(f"SU2 program folder  {found['bin_dir']}")
+    tools = found.get('tools') or {}
+    rows = tools.items() if isinstance(tools, dict) else ((t, '') for t in tools)
+    lines += [f'{name}  {path or "not found"}' if isinstance(tools, dict) else str(name) for name, path in rows]
+    if 'mpirun' in found:
+        lines.append('mpirun was found.' if found['mpirun'] else
+                     'mpirun was not found. Runs with more than one rank need mpirun or mpiexec.')
+    return '\n'.join(lines + [str(p) for p in [*found['problems'], *found.get('limits', ())]])
+
+
+def show(window):
+    window._dialog = SolverEnvironmentDialog(window)
+    window._dialog.open()

@@ -1,0 +1,48 @@
+{
+  "id": "material_options",
+  "title": "Material Options",
+  "summary": "Settings shared by the materials of a case: CoolProp fluid, operating pressure, data-driven fluid and Knowles constants.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "operating_pressure",
+      "title": "Incompressible Operating Pressure",
+      "kind": "box",
+      "applies_when": {"ref": "is_incompressible"},
+      "items": [
+        {"key": "THERMODYNAMIC_PRESSURE", "label": "Operating Pressure", "help": "Thermodynamic (operating) pressure of incompressible flow and FLUID_MIXTURE (101325 Pa by default)."}
+      ]
+    },
+    {
+      "id": "coolprop",
+      "title": "CoolProp Fluid",
+      "kind": "box",
+      "applies_when": {"all": [{"ref": "is_flow"}, {"eq": ["FLUID_MODEL", "COOLPROP"]}]},
+      "items": [
+        {"key": "FLUID_NAME", "label": "CoolProp Fluid Name", "help": "Name of the fluid in the CoolProp library, for the COOLPROP fluid model (nitrogen by default)."}
+      ]
+    },
+    {
+      "id": "data_driven",
+      "title": "Data-Driven and Look-Up Table Fluid",
+      "kind": "box",
+      "applies_when": {"ref": "lookup_table_fluid"},
+      "items": [
+        {"key": "INTERPOLATION_METHOD", "label": "Interpolation Method", "help": "How the thermodynamic state is found for the data-driven or flamelet fluid: LUT (look-up table) or MLP (neural network)."},
+        {"key": "FILENAMES_INTERPOLATOR", "label": "Interpolator Files", "help": "Input files of the interpolation method: a list of .mlp files for MLP, or one .drg table file for LUT."},
+        {"key": "USE_PINN", "label": "Physics-Informed Network", "help": "Use a physics-informed neural network for the caloric properties of the entropy-based data-driven fluid model."},
+        {"key": "DATADRIVEN_NEWTON_RELAXATION", "label": "Newton Relaxation Factor", "help": "Relaxation factor of the Newton solvers in the data-driven fluid model (1.0 by default)."}
+      ]
+    },
+    {
+      "id": "knowles",
+      "title": "Knowles Material Constants",
+      "kind": "box",
+      "applies_when": {"all": [{"ref": "is_fea"}, {"eq": ["MATERIAL_MODEL", "KNOWLES"]}]},
+      "items": [
+        {"key": "KNOWLES_B", "label": "Knowles B Constant", "help": "Constant B of the Knowles stored-energy potential, for MATERIAL_MODEL= KNOWLES (1.0 by default)."},
+        {"key": "KNOWLES_N", "label": "Knowles N Constant", "help": "Constant N of the Knowles stored-energy potential, for MATERIAL_MODEL= KNOWLES (1.0 by default)."}
+      ]
+    }
+  ]
+}

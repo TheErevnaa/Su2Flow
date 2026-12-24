@@ -1,0 +1,22 @@
+{
+  "id": "heat_source",
+  "title": "Volumetric Heat Source",
+  "summary": "A volumetric heat source in an ellipsoid.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "heat_source",
+      "title": "Volumetric Heat Source",
+      "kind": "box",
+      "applies_when": {"all": [{"ref": "is_incompressible"}, {"eq": ["RADIATION_MODEL", "P1"]}]},
+      "see_also": [{"panel": "radiation", "note": "The P1 radiation model this source needs"}],
+      "items": [
+        {"key": "HEAT_SOURCE", "label": "Volumetric Heat Source", "help": "Add a volumetric heat source in the form of an ellipsoid. SU2 reads it only in an incompressible run with the P1 radiation model."},
+        {"key": "HEAT_SOURCE_VAL", "label": "Heat Source Strength", "help": "Value of the volumetric heat source."},
+        {"key": "HEAT_SOURCE_CENTER", "components": ["x", "y", "z"], "label": "Ellipsoid Centre", "help": "Position of the centre of the heat source ellipsoid (x, y, z)."},
+        {"key": "HEAT_SOURCE_AXES", "components": [{"name": "radius_a", "label": "Radius along axis a", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "radius_b", "label": "Radius along axis b", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "radius_c", "label": "Radius along axis c", "unit": {"dimension": "length", "si": "m", "us": "ft"}}], "label": "Ellipsoid Radii", "help": "Radii of the heat source ellipsoid along its axes a, b and c."},
+        {"key": "HEAT_SOURCE_ROTATION_Z", "label": "Ellipsoid Rotation about Z", "help": "Rotation of the heat source ellipsoid about the z axis, in degrees."}
+      ]
+    }
+  ]
+}

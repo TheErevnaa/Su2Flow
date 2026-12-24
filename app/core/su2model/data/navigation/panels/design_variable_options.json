@@ -1,0 +1,35 @@
+{
+  "id": "design_variable_options",
+  "title": "Design Variable Options",
+  "summary": "External surface file, sensitivity files and formats, and the region where the grid may deform.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "surface_file",
+      "title": "Surface File",
+      "kind": "box",
+      "items": [
+        {"key": "DV_FILENAME", "label": "Surface Positions File", "help": "SURFACE_FILE kind: ASCII file of new surface vertex positions (GlobalID, x, y, z) from an external parameterization."},
+        {"key": "DV_SENS_FILENAME", "label": "Surface Sensitivity File", "help": "File written by SU2_DOT in SURFACE_FILE mode, with rows x, y, z, dJ/dx, dJ/dy, dJ/dz per surface vertex."}
+      ]
+    },
+    {
+      "id": "volume_sensitivity",
+      "title": "Volume Sensitivity",
+      "kind": "box",
+      "items": [
+        {"key": "DV_SENSITIVITY_FORMAT", "label": "Volume Sensitivity Format", "help": "Format of the volume sensitivity file read by SU2_DOT: the SU2 restart file or an unordered ASCII file."},
+        {"key": "DV_UNORDERED_SENS_FILENAME", "label": "Unordered Sensitivity File", "help": "UNORDERED_ASCII format: file with rows x, y, z, dJ/dx, dJ/dy, dJ/dz for each volume grid point."}
+      ]
+    },
+    {
+      "id": "hold_grid",
+      "title": "Fixed Grid Region",
+      "kind": "box",
+      "items": [
+        {"key": "HOLD_GRID_FIXED", "label": "Hold Grid Fixed", "help": "Hold the grid fixed in a region: only the box of HOLD_GRID_FIXED_COORD is deformed."},
+        {"key": "HOLD_GRID_FIXED_COORD", "components": [{"name": "x_min", "label": "Minimum X", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "y_min", "label": "Minimum Y", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "z_min", "label": "Minimum Z", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "x_max", "label": "Maximum X", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "y_max", "label": "Maximum Y", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "z_max", "label": "Maximum Z", "unit": {"dimension": "length", "si": "m", "us": "ft"}}], "label": "Deformation Box Bounds", "help": "Bounds of the box where the grid is deformed, as ( x_min, y_min, z_min, x_max, y_max, z_max )."}
+      ]
+    }
+  ]
+}

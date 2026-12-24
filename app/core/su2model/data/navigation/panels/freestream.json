@@ -1,0 +1,103 @@
+{
+  "id": "freestream",
+  "title": "Freestream and Reference",
+  "summary": "Freestream and reference state, non-dimensionalization and reference geometry of the case.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "compressible",
+      "title": "Compressible Flow Conditions",
+      "kind": "box",
+      "applies_when": {"ref": "is_compressible"},
+      "items": [
+        {"key": "MACH_NUMBER", "label": "Mach Number", "help": "Freestream Mach number (0.0 by default)."},
+        {"key": "AOA", "label": "Angle of Attack", "help": "Freestream angle of attack, in degrees."},
+        {"key": "SIDESLIP_ANGLE", "label": "Sideslip Angle", "help": "Freestream sideslip angle, in degrees."},
+        {"key": "INIT_OPTION", "label": "Freestream Definition", "help": "Defines the freestream from the Reynolds number (REYNOLDS, default) or from thermodynamic quantities (TD_CONDITIONS)."},
+        {"key": "REYNOLDS_NUMBER", "label": "Reynolds Number", "help": "Freestream Reynolds number; needed by the viscous compressible solvers."},
+        {"key": "REYNOLDS_LENGTH", "label": "Reynolds Length", "help": "Length on which the Reynolds number is based (1 m by default)."}
+      ]
+    },
+    {
+      "id": "state",
+      "title": "Freestream Thermodynamic State",
+      "kind": "box",
+      "applies_when": {"ref": "is_compressible"},
+      "items": [
+        {"key": "FREESTREAM_OPTION", "label": "Freestream Input", "help": "Gives the freestream state with the pressure and either the temperature (TEMPERATURE_FS, default) or the density (DENSITY_FS)."},
+        {"key": "FREESTREAM_PRESSURE", "label": "Freestream Pressure", "help": "Freestream static pressure (101325 Pa by default)."},
+        {"key": "FREESTREAM_DENSITY", "label": "Freestream Density", "help": "Freestream density; the default -1 means it is calculated from the other quantities."}
+      ]
+    },
+    {
+      "id": "velocity_viscosity",
+      "title": "Freestream Temperature, Velocity and Viscosity",
+      "kind": "box",
+      "items": [
+        {"key": "FREESTREAM_TEMPERATURE", "label": "Freestream Temperature", "help": "Freestream static temperature (288.15 K by default); the compressible and heat solvers read it."},
+        {"key": "FREESTREAM_VELOCITY", "components": ["x", "y", "z"], "label": "Freestream Velocity", "help": "Freestream velocity vector (x, y, z), (1, 0, 0) by default."},
+        {"key": "FREESTREAM_VISCOSITY", "label": "Freestream Viscosity", "help": "Freestream dynamic viscosity, for example 1.853E-5 for air or 0.798E-3 for water (-1 by default)."}
+      ]
+    },
+    {
+      "id": "incompressible",
+      "title": "Incompressible Reference State",
+      "kind": "box",
+      "applies_when": {"ref": "is_incompressible"},
+      "items": [
+        {"key": "INC_DENSITY_REF", "label": "Reference Density", "help": "Reference density; used only with INC_NONDIM= REFERENCE_VALUES (1.0 by default)."},
+        {"key": "INC_VELOCITY_REF", "label": "Reference Velocity", "help": "Reference velocity; used only with INC_NONDIM= REFERENCE_VALUES (1.0 by default)."},
+        {"key": "INC_TEMPERATURE_REF", "label": "Reference Temperature", "help": "Reference temperature with the energy equation; used only with INC_NONDIM= REFERENCE_VALUES (1.0 by default)."}
+      ]
+    },
+    {
+      "id": "inc_limits",
+      "title": "Incompressible Limits and Preconditioning",
+      "kind": "box",
+      "applies_when": {"ref": "is_incompressible"},
+      "items": [
+        {"key": "TEMPERATURE_LIMITS", "components": [{"name": "min", "label": "Minimum temperature", "unit": {"dimension": "temperature", "si": "K", "us": "R"}}, {"name": "max", "label": "Maximum temperature", "unit": {"dimension": "temperature", "si": "K", "us": "R"}}], "label": "Temperature Limits", "help": "Lower and upper temperature limits of incompressible flows (0 and 5000 K by default)."},
+        {"key": "BULK_MODULUS", "label": "Bulk Modulus", "help": "Bulk modulus of the fluid (1.42E5 by default)."},
+        {"key": "BETA_FACTOR", "label": "Preconditioner Beta Factor", "help": "Epsilon^2 multiplier in the beta of the incompressible preconditioner (4.1 by default)."}
+      ]
+    },
+    {
+      "id": "nondimensionalization",
+      "title": "Non-Dimensionalization",
+      "kind": "box",
+      "applies_when": {"any": [{"ref": "is_flow"}, {"ref": "is_heat"}]},
+      "items": [
+        {"key": "REF_DIMENSIONALIZATION", "label": "Compressible Non-Dimensionalization", "help": "Compressible scaling: dimensional, or freestream pressure, velocity equal to Mach, or velocity set to one."},
+        {"key": "INC_NONDIM", "label": "Incompressible Non-Dimensionalization", "help": "Incompressible and heat scaling: initial values (default), reference values (INC_*_REF) or dimensional."},
+        {"key": "REF_VELOCITY", "label": "Reference Velocity Scale", "help": "Reference velocity for the non-dimensionalization, incompressible only (-1 by default)."},
+        {"key": "REF_VISCOSITY", "label": "Reference Viscosity Scale", "help": "Reference viscosity for the non-dimensionalization, incompressible only (1.0 by default)."}
+      ]
+    },
+    {
+      "id": "reference",
+      "title": "Reference Geometry",
+      "kind": "box",
+      "applies_when": {"ref": "is_flow"},
+      "items": [
+        {"key": "REF_AREA", "label": "Reference Area", "help": "Reference area of the force coefficients; 0 computes it from the y (2D) or z (3D) projection (1.0 by default)."},
+        {"key": "REF_LENGTH", "label": "Reference Length", "help": "Reference length of the pitching, rolling and yawing moment coefficients (1.0 by default)."},
+        {"key": "SEMI_SPAN", "label": "Semi-Span", "help": "Wing semi-span; 0 (default) computes it from the maximum y value in 3D."},
+        {"key": "REF_ORIGIN_MOMENT_X", "label": "Moment Origin X", "help": "x coordinate of the moment reference origin, as a list with one value per monitored boundary."},
+        {"key": "REF_ORIGIN_MOMENT_Y", "label": "Moment Origin Y", "help": "y coordinate of the moment reference origin, as a list with one value per monitored boundary."},
+        {"key": "REF_ORIGIN_MOMENT_Z", "label": "Moment Origin Z", "help": "z coordinate of the moment reference origin, as a list with one value per monitored boundary."}
+      ]
+    },
+    {
+      "id": "turbulence",
+      "title": "Freestream Turbulence",
+      "kind": "box",
+      "applies_when": {"ref": "is_rans"},
+      "items": [
+        {"key": "FREESTREAM_TURBULENCEINTENSITY", "label": "Turbulence Intensity", "help": "Freestream turbulence intensity (0.05 by default)."},
+        {"key": "FREESTREAM_TURB2LAMVISCRATIO", "label": "Turbulent Viscosity Ratio", "help": "Freestream ratio of turbulent to laminar viscosity (10 by default)."},
+        {"key": "FREESTREAM_NU_FACTOR", "label": "SA Freestream Viscosity Ratio", "help": "Freestream ratio of turbulent to laminar viscosity for the SA model (3 by default)."},
+        {"key": "FREESTREAM_INTERMITTENCY", "label": "Freestream Intermittency", "help": "Freestream intermittency of the LM transition model (1.0 by default)."}
+      ]
+    }
+  ]
+}

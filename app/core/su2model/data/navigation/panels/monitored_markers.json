@@ -1,0 +1,28 @@
+{
+  "id": "monitored_markers",
+  "title": "Monitored Boundaries",
+  "summary": "The boundaries whose forces are reported, that go into the surface files, or that are analyzed.",
+  "kind": "object_editor",
+  "object": "Boundary",
+  "cardinality": "many",
+  "groups": [
+    {
+      "id": "monitored",
+      "title": "Forces and Surface Files",
+      "kind": "box",
+      "items": [
+        {"key": "MARKER_MONITORING", "label": "Monitor Forces", "help": "Boundaries on which the non-dimensional force and moment coefficients are computed and reported."},
+        {"key": "MARKER_PLOTTING", "label": "Write to Surface Files", "help": "Boundaries written to the surface solution files (the SURFACE_* output files)."}
+      ]
+    },
+    {
+      "id": "analyzed",
+      "title": "Surface Analysis",
+      "kind": "box",
+      "applies_when": {"ref": "thermal"},
+      "items": [
+        {"key": "MARKER_ANALYZE", "label": "Analyze Surface", "help": "Boundaries analyzed in detail: mass flow, averaged pressure, temperature, uniformity, distortion and similar values."}
+      ]
+    }
+  ]
+}

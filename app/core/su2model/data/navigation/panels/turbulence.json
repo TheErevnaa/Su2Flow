@@ -1,0 +1,103 @@
+{
+  "id": "turbulence",
+  "title": "Turbulence",
+  "summary": "Turbulence and transition models, wall functions, hybrid RANS-LES and LES, stochastic backscatter, model-form uncertainty.",
+  "kind": "dialog",
+  "applies_when": {"ref": "is_flow"},
+  "groups": [
+    {
+      "id": "turbulence",
+      "title": "Turbulence Model",
+      "kind": "tab",
+      "see_also": [{"panel": "scalar_discretization", "note": "Convective scheme and time integration of the turbulence model"}, {"panel": "freestream", "note": "Freestream turbulence quantities"}, {"panel": "material", "note": "Turbulent Prandtl number and turbulent conductivity"}, {"panel": "controls", "note": "Maximum SA and SST updates"}, {"panel": "boundary", "note": "Wall-function markers"}, {"panel": "engines", "note": "Turbulence factor of the engine boundaries"}],
+      "items": [
+        {"key": "KIND_TURB_MODEL", "label": "Turbulence Model", "help": "RANS turbulence model: NONE, SA (Spalart-Allmaras) or SST (Menter k-omega SST)."},
+        {"key": "SA_OPTIONS", "label": "SA Model Options", "help": "SA variants and corrections, as a list: NEGATIVE, EDWARDS, WITHFT2, QCR2000, COMPRESSIBILITY, ROTATION, BCM (transition), EXPERIMENTAL."},
+        {"key": "SST_OPTIONS", "label": "SST Model Options", "help": "SST versions and corrections, as a list: V1994m, V2003m, SUSTAINING, VORTICITY, KATO-LAUNDER, UQ, COMPRESSIBILITY-*, DIMENSIONLESS_LIMIT."},
+        {"key": "LOWER_LIMIT_K_FACTOR", "label": "k Lower Limit Factor", "help": "Coefficient C_k of the lower limit of k relative to its freestream value (SST with DIMENSIONLESS_LIMIT)."},
+        {"key": "LOWER_LIMIT_OMEGA_FACTOR", "label": "Omega Lower Limit Factor", "help": "Coefficient C_w of the lower limit of omega relative to its freestream value (SST with DIMENSIONLESS_LIMIT)."},
+        {"key": "KIND_ROUGHSST_MODEL", "label": "SST Rough Wall Model", "help": "Rough-wall boundary condition of the SST model: WILCOX1998, WILCOX2006, LIMITER_KNOPP or LIMITER_AUPOIX."},
+        {"key": "TURB_FIXED_VALUES", "label": "Fix Upstream Turbulence", "help": "Fix the turbulence quantities to their freestream values inside an upstream half-space."},
+        {"key": "TURB_FIXED_VALUES_DOMAIN", "label": "Fixed Region Offset", "help": "Points whose coordinate along the freestream velocity direction is below this value are fixed (length units)."}
+      ]
+    },
+    {
+      "id": "transition",
+      "title": "Transition",
+      "kind": "tab",
+      "applies_when": {"ref": "is_rans"},
+      "see_also": [{"panel": "freestream", "note": "Freestream intermittency of the LM model"}],
+      "items": [
+        {"key": "KIND_TRANS_MODEL", "label": "Transition Model", "help": "Laminar-turbulent transition model: NONE or LM (Langtry-Menter); needs a turbulence model."},
+        {"key": "LM_OPTIONS", "label": "LM Model Options", "help": "LM version and correlation, as a list: LM2015 (cross-flow), MALAN, SULUKSNA, KRAUSE, KRAUSE_HYPER, MEDIDA_BAEDER, MENTER_LANGTRY, DEFAULT."},
+        {"key": "HROUGHNESS", "label": "RMS Surface Roughness", "help": "RMS roughness height used by the transition model."}
+      ]
+    },
+    {
+      "id": "wall_model",
+      "title": "Wall Functions",
+      "kind": "tab",
+      "applies_when": {"ref": "is_rans"},
+      "items": [
+        {"key": "WALLMODEL_KAPPA", "label": "Von Karman Constant", "help": "Von Karman constant of the standard wall function."},
+        {"key": "WALLMODEL_B", "label": "Log-Law Constant B", "help": "Constant B of the log law in the standard wall function."},
+        {"key": "WALLMODEL_MINYPLUS", "label": "Minimum Y+", "help": "y+ below which the wall function is switched off and the wall is resolved."},
+        {"key": "WALLMODEL_MAXITER", "label": "Maximum Newton Iterations", "help": "Maximum Newton iterations of the standard wall function."},
+        {"key": "WALLMODEL_RELFAC", "label": "Newton Relaxation Factor", "help": "Relaxation factor of the Newton iterations of the standard wall function."}
+      ]
+    },
+    {
+      "id": "hybrid_les",
+      "title": "Hybrid RANS-LES",
+      "kind": "tab",
+      "applies_when": {"ref": "is_rans"},
+      "see_also": [{"panel": "flow_discretization", "note": "Low-dissipation function of the ROE and SLAU fluxes for DES"}],
+      "items": [
+        {"key": "HYBRID_RANSLES", "label": "Hybrid RANS-LES Model", "help": "Hybrid RANS-LES model based on SA: NONE, SA_DES, SA_DDES, SA_ZDES or SA_EDDES."},
+        {"key": "DES_CONST", "label": "DES Constant", "help": "Constant of the DES model (0.65 by default)."},
+        {"key": "LES_FILTER_WIDTH", "label": "LES Filter Width", "help": "User LES filter width; a negative value computes it from the local cell size."},
+        {"key": "ENFORCE_LES", "label": "Enforce LES", "help": "Enforce LES mode in the whole domain; needs a hybrid RANS-LES model."}
+      ]
+    },
+    {
+      "id": "backscatter",
+      "title": "Stochastic Backscatter",
+      "kind": "tab",
+      "applies_when": {"ref": "is_rans"},
+      "items": [
+        {"key": "STOCHASTIC_BACKSCATTER", "label": "Stochastic Backscatter", "help": "Activate the stochastic backscatter model; needs a hybrid RANS-LES model and a 3D mesh."},
+        {"key": "SBS_INTENSITY_COEFF", "label": "Intensity Coefficient", "help": "Backscatter intensity coefficient; must not be negative."},
+        {"key": "SBS_LENGTHSCALE_COEFF", "label": "Length Scale Coefficient", "help": "Backscatter length scale coefficient, used by the implicit smoothing of the stochastic source."},
+        {"key": "SBS_TIMESCALE_COEFF", "label": "Time Scale Coefficient", "help": "Backscatter time scale coefficient; 0 or less leaves the Langevin equations unintegrated (uncorrelated in time)."},
+        {"key": "SBS_MAX_ITER_SMOOTH", "label": "Maximum Smoothing Iterations", "help": "Maximum implicit smoothing iterations of the stochastic source; 0 applies no smoothing."},
+        {"key": "SBS_RELAXATION_FACTOR", "label": "Source Relaxation Factor", "help": "Relaxation factor of the stochastic source term in the main balance equations; 0 applies none."},
+        {"key": "SBS_FD_LOWER_THRESHOLD", "label": "Shielding Function Threshold", "help": "Stochastic source terms are suppressed where the shielding function is below this value (not with SA_DES)."},
+        {"key": "SBS_SOURCE_NU_EQUATION", "label": "Source in Turbulence Equation", "help": "Include the stochastic source term in the turbulence model equation."},
+        {"key": "SBS_SOURCE_DIAGNOSTICS", "label": "Source Diagnostics", "help": "Enable diagnostics of the stochastic source term in the Langevin equations."},
+        {"key": "SBS_IN_BOX", "label": "Limit to Box", "help": "Apply the stochastic backscatter model only inside a bounded box."},
+        {"key": "SBS_BOX_BOUNDS", "components": [{"name": "x_min", "label": "Minimum X", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "x_max", "label": "Maximum X", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "y_min", "label": "Minimum Y", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "y_max", "label": "Maximum Y", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "z_min", "label": "Minimum Z", "unit": {"dimension": "length", "si": "m", "us": "ft"}}, {"name": "z_max", "label": "Maximum Z", "unit": {"dimension": "length", "si": "m", "us": "ft"}}], "label": "Box Bounds", "help": "Bounds of the box where the model is active: x_min, x_max, y_min, y_max, z_min, z_max."}
+      ]
+    },
+    {
+      "id": "les",
+      "title": "LES",
+      "kind": "tab",
+      "applies_when": {"eq": ["SOLVER", "FEM_LES"]},
+      "items": [
+        {"key": "KIND_SGS_MODEL", "label": "Subgrid-Scale Model", "help": "Subgrid-scale model of the FEM LES solver: IMPLICIT_LES, SMAGORINSKY, WALE or VREMAN."}
+      ]
+    },
+    {
+      "id": "uq",
+      "title": "Uncertainty Quantification",
+      "kind": "tab",
+      "applies_when": {"ref": "uq_active"},
+      "items": [
+        {"key": "UQ_COMPONENT", "label": "Eigenvalue Perturbation", "help": "Limiting state of the Reynolds stress eigenvalue perturbation: 1, 2 or 3 component turbulence (SST_OPTIONS with UQ)."},
+        {"key": "UQ_DELTA_B", "label": "Perturbation Magnitude", "help": "Magnitude of the eigenvalue perturbation, between 0 and 1 (default 1.0)."},
+        {"key": "UQ_URLX", "label": "Under-Relaxation Factor", "help": "Under-relaxation factor of the perturbation, between 0 and 1 (default 0.1)."},
+        {"key": "UQ_PERMUTE", "label": "Permute Eigenvectors", "help": "Permute the eigenvectors of the Reynolds stress for the uncertainty analysis."}
+      ]
+    }
+  ]
+}

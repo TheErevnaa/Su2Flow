@@ -1,0 +1,28 @@
+{
+  "id": "automatic_differentiation",
+  "title": "Automatic Differentiation",
+  "summary": "Reverse and forward AD mode, preaccumulation, tape statistics and tape debug checks.",
+  "kind": "advanced",
+  "groups": [
+    {
+      "id": "mode",
+      "title": "Differentiation Mode",
+      "kind": "box",
+      "items": [
+        {"key": "AUTO_DIFF", "label": "Reverse-Mode AD", "help": "Reverse-mode automatic differentiation; set by the SU2_*_AD builds, and an error in a build without AD support."},
+        {"key": "DIRECT_DIFF", "label": "Forward-Mode AD Variable", "help": "Variable to differentiate in forward mode (direct differentiation); NONE turns it off."},
+        {"key": "PREACC", "label": "Preaccumulation", "help": "Use preaccumulation in the AD mode."},
+        {"key": "WRT_AD_STATISTICS", "label": "Print Tape Statistics", "help": "Print the AD tape statistics to the console (discrete adjoint)."}
+      ]
+    },
+    {
+      "id": "tape_check",
+      "title": "Tape Debug",
+      "kind": "box",
+      "items": [
+        {"key": "CHECK_TAPE_TYPE", "label": "Checked Tape", "help": "Tape checked in a tape debug run: the objective function tape or the full solver tape."},
+        {"key": "CHECK_TAPE_VARIABLES", "label": "Checked Variables", "help": "Variables checked in a tape debug run: the solver variables or the mesh coordinates."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,220 @@
+{
+  "_about": [
+    "Value-level feature model for SU2 v8.6.0 enum keys, read by tools/build_schema.py into schema v1 (values_when, values_hidden).",
+    "values_when: KEY -> {evidence, values: {VALUE: predicate}}. The predicate uses the grammar and the definitions of predicates_v8_6.json (data, no eval; checked when the schema is built and when it loads). The GUI offers VALUE when the predicate is not false. A value with no entry is always offered.",
+    "values_hidden: KEY -> [{value, reason}]. Values SU2 v8.6 accepts that the GUI does not offer. They stay in allowed_values: a file that has one still opens and is written back unchanged.",
+    "Evidence: SU2_CFD.exe -d of v8.6.0 on stub meshes (probe tables in docs/config_generator_audit/evidence/p8_schema_checks_v8_6.md, section 7), the v8.6.0 Common sources, and where named the v8.4.0 solver sources (the v8.6.0 package has no SU2_CFD sources).",
+    "A value is only made conditional or hidden with evidence; when in doubt it is left offered.",
+    "aliases: shared hidden-value lists {values, reason}; a values_hidden entry '@NAME' stands for one {value, reason} per listed value."
+  ],
+  "format": "su2gui-values/1",
+  "su2_version": "8.6.0",
+
+  "values_when": {
+    "CONV_NUM_METHOD_FLOW": {
+      "evidence": "Dry runs, 2D, 3D and unsteady: compressible FV accepts 17 values (not LD2, AUSMPLUSM, FDS, UDS); density-based incompressible accepts JST, LAX-FRIEDRICH, LD2, FDS; pressure-based accepts CDS, UDS; NEMO accepts LAX-FRIEDRICH, ROE, AUSM, AUSMPLUSUP2, AUSMPLUSM, MSW. Messages: 'LD2 scheme not yet implemented for the compressible flow solver', 'Invalid upwind scheme or not implemented', 'Currently, only JST and LAX-FRIEDRICH ... FDS ... density based', 'only CDS ... UDS ... pressure based'.",
+      "values": {
+        "NONE": {"ref": "is_comp_fv"},
+        "JST": {"any": [{"ref": "is_comp_fv"}, {"ref": "density_based"}]},
+        "JST_KE": {"ref": "is_comp_fv"},
+        "JST_MAT": {"ref": "is_comp_fv"},
+        "LAX-FRIEDRICH": {"any": [{"ref": "is_comp_fv"}, {"ref": "density_based"}, {"ref": "is_nemo"}]},
+        "LD2": {"ref": "density_based"},
+        "CDS": {"any": [{"ref": "is_comp_fv"}, {"ref": "pressure_based"}]},
+        "ROE": {"any": [{"ref": "is_comp_fv"}, {"ref": "is_nemo"}]},
+        "TURKEL_PREC": {"ref": "is_comp_fv"},
+        "AUSM": {"any": [{"ref": "is_comp_fv"}, {"ref": "is_nemo"}]},
+        "AUSMPLUSUP": {"ref": "is_comp_fv"},
+        "AUSMPLUSUP2": {"any": [{"ref": "is_comp_fv"}, {"ref": "is_nemo"}]},
+        "AUSMPLUSM": {"ref": "is_nemo"},
+        "SLAU": {"ref": "is_comp_fv"},
+        "HLLC": {"ref": "is_comp_fv"},
+        "MSW": {"any": [{"ref": "is_comp_fv"}, {"ref": "is_nemo"}]},
+        "L2ROE": {"ref": "is_comp_fv"},
+        "LMROE": {"ref": "is_comp_fv"},
+        "SLAU2": {"ref": "is_comp_fv"},
+        "FDS": {"ref": "density_based"},
+        "UDS": {"ref": "pressure_based"}
+      }
+    },
+    "FLUID_MODEL": {
+      "evidence": "Dry runs: CONSTANT_DENSITY / INC_IDEAL_GAS / INC_IDEAL_GAS_POLY rejected for compressible, FEM and NEMO ('for incompressible only'); SU2_NONEQ, MUTATIONPP, FLUID_MIXTURE and FLUID_FLAMELET rejected for compressible FV ('Unknown fluid model'); FEM rejects all but STANDARD_AIR and IDEAL_GAS; NEMO fails (crash) with every non-NEMO model; VW_GAS / PR_GAS / COOLPROP / DATADRIVEN_FLUID rejected for incompressible with variable density ('limited to ideal gases'); FLUID_CANTERA: 'only available for the incompressible viscous solvers' (v8.6 CConfig.cpp:4462). With constant or Boussinesq density SU2 replaces any FLUID_MODEL of an incompressible case by CONSTANT_DENSITY (v8.6 CConfig.cpp:5489-5492), so a compressible model is never used there. COOLPROP is not compiled in the v8.6 package and DATADRIVEN_FLUID needs its files: both not checkable for compressible FV, where they are kept.",
+      "values": {
+        "STANDARD_AIR": {"any": [{"ref": "is_comp_fv"}, {"ref": "is_fem_dg"}]},
+        "IDEAL_GAS": {"any": [{"ref": "is_comp_fv"}, {"ref": "is_fem_dg"}]},
+        "VW_GAS": {"ref": "is_comp_fv"},
+        "PR_GAS": {"ref": "is_comp_fv"},
+        "CONSTANT_DENSITY": {"ref": "is_incompressible"},
+        "INC_IDEAL_GAS": {"ref": "is_incompressible"},
+        "INC_IDEAL_GAS_POLY": {"ref": "is_incompressible"},
+        "MUTATIONPP": {"ref": "is_nemo"},
+        "SU2_NONEQ": {"ref": "is_nemo"},
+        "FLUID_MIXTURE": {"ref": "is_incompressible"},
+        "COOLPROP": {"ref": "is_comp_fv"},
+        "DATADRIVEN_FLUID": {"ref": "is_comp_fv"},
+        "FLUID_FLAMELET": {"ref": "is_incompressible"},
+        "FLUID_CANTERA": {"all": [{"ref": "is_incompressible"}, {"ref": "is_viscous"}]}
+      }
+    },
+    "VISCOSITY_MODEL": {
+      "evidence": "Dry runs: POLYNOMIAL_VISCOSITY rejected for compressible FV, FEM and NEMO ('POLYNOMIAL_VISCOSITY and POLYNOMIAL_CONDUCTIVITY are for incompressible only currently'); SUTHERLAND rejected for incompressible with constant density ('Sutherland's law only valid ...'), accepted with INC_DENSITY_MODEL= VARIABLE and for every compressible family. FLAMELET, COOLPROP and CANTERA are not checkable on a stub and stay offered.",
+      "values": {
+        "SUTHERLAND": {"any": [{"ref": "is_compressible"}, {"eq": ["INC_DENSITY_MODEL", "VARIABLE"]}]},
+        "POLYNOMIAL_VISCOSITY": {"ref": "is_incompressible"}
+      }
+    },
+    "CONDUCTIVITY_MODEL": {
+      "evidence": "Dry runs: POLYNOMIAL_CONDUCTIVITY rejected for compressible FV, FEM and NEMO ('for incompressible only currently'); accepted for every incompressible family with KT_POLYCOEFFS.",
+      "values": {
+        "POLYNOMIAL_CONDUCTIVITY": {"ref": "is_incompressible"}
+      }
+    },
+    "TIME_MARCHING": {
+      "evidence": "Dry runs: HARMONIC_BALANCE rejected for incompressible ('Harmonic Balance not yet implemented for the incompressible solver'), FEM, NEMO, heat and elasticity; accepted for EULER, NAVIER_STOKES, RANS with HB_PERIOD and TIME_INSTANCES. TIME_STEPPING rejected for KIND_INCOMP_SYSTEM= PRESSURE_BASED ('does not support TIME_MARCHING= TIME_STEPPING').",
+      "values": {
+        "HARMONIC_BALANCE": {"ref": "is_comp_fv"},
+        "TIME_STEPPING": {"not": {"ref": "pressure_based"}}
+      }
+    },
+    "MARKER_WALL_FUNCTIONS": {
+      "evidence": "STANDARD_WALL_FUNCTION: 'Wall model STANDARD_FUNCTION only available for RANS or INC_RANS' (v8.6 CConfig.cpp:3892; dry runs). EQUILIBRIUM_WALL_MODEL and LOGARITHMIC_WALL_MODEL (with their three parameters) are accepted by every dry run, but only the FEM-DG solver builds a wall model from them (v8.4 source Common/src/fem/fem_geometry_structure.cpp:5801-5812; no finite-volume solver reads them).",
+      "values": {
+        "STANDARD_WALL_FUNCTION": {"in": ["SOLVER", ["RANS", "INC_RANS"]]},
+        "EQUILIBRIUM_WALL_MODEL": {"ref": "is_fem_dg"},
+        "LOGARITHMIC_WALL_MODEL": {"ref": "is_fem_dg"}
+      }
+    },
+    "KIND_TURB_MODEL": {
+      "evidence": "Dry runs: NONE rejected for RANS and INC_RANS ('A turbulence model must be specified'); SA and SST rejected for NAVIER_STOKES, INC_NAVIER_STOKES ('KIND_TURB_MODEL must be NONE') and NEMO ('not yet available for the NEMO solver').",
+      "values": {
+        "NONE": {"not": {"in": ["SOLVER", ["RANS", "INC_RANS"]]}},
+        "SA": {"not": {"any": [{"in": ["SOLVER", ["NAVIER_STOKES", "INC_NAVIER_STOKES"]]}, {"ref": "is_nemo"}]}},
+        "SST": {"not": {"any": [{"in": ["SOLVER", ["NAVIER_STOKES", "INC_NAVIER_STOKES"]]}, {"ref": "is_nemo"}]}}
+      }
+    },
+    "SST_OPTIONS": {
+      "evidence": "'COMPRESSIBILITY-WILCOX only supported for SOLVER= RANS' (v8.6 CConfig.cpp:3865); dry runs: both compressibility corrections rejected for INC_RANS.",
+      "values": {
+        "COMPRESSIBILITY-WILCOX": {"eq": ["SOLVER", "RANS"]},
+        "COMPRESSIBILITY-SARKAR": {"eq": ["SOLVER", "RANS"]}
+      }
+    },
+    "KIND_SCALAR_MODEL": {
+      "evidence": "'Species transport currently only available for compressible and incompressible flow' for every solver except NAVIER_STOKES, RANS, INC_NAVIER_STOKES, INC_RANS (their adjoints) and MULTIPHYSICS (v8.6 CConfig.cpp, the SPECIES_TRANSPORT / FLAMELET block); dry runs: rejected for EULER, INC_EULER, FEM and NEMO.",
+      "values": {
+        "SPECIES_TRANSPORT": {"in": ["SOLVER", ["NAVIER_STOKES", "RANS", "INC_NAVIER_STOKES", "INC_RANS", "MULTIPHYSICS"]]},
+        "FLAMELET": {"in": ["SOLVER", ["NAVIER_STOKES", "RANS", "INC_NAVIER_STOKES", "INC_RANS", "MULTIPHYSICS"]]}
+      }
+    },
+    "KIND_SGS_MODEL": {
+      "evidence": "Dry runs: NONE rejected for FEM_LES ('Subgrid Scale model not specified', v8.6 CConfig.cpp:6934).",
+      "values": {
+        "NONE": {"ne": ["SOLVER", "FEM_LES"]}
+      }
+    },
+    "INIT_OPTION": {
+      "evidence": "Dry runs: REYNOLDS rejected for NEMO_NAVIER_STOKES ('Only thermodynamics quantities based initialization ... TD_CONDITIONS').",
+      "values": {
+        "REYNOLDS": {"ne": ["SOLVER", "NEMO_NAVIER_STOKES"]}
+      }
+    },
+    "INIT_OPTION_INC": {
+      "evidence": "Dry runs: OPERATING_PRESSURE rejected with constant density ('CONSTANT_DENSITY fluid model can only be used with INIT_OPTION_INC= DENSITY_INIT'), accepted with INC_DENSITY_MODEL= VARIABLE and INC_IDEAL_GAS.",
+      "values": {
+        "OPERATING_PRESSURE": {"ne": ["INC_DENSITY_MODEL", "CONSTANT"]}
+      }
+    },
+    "INC_DENSITY_MODEL": {
+      "evidence": "Dry runs: BOUSSINESQ and VARIABLE rejected for INC_EULER ('Inviscid incompressible problems must be constant density (no energy eqn.)').",
+      "values": {
+        "BOUSSINESQ": {"ne": ["SOLVER", "INC_EULER"]},
+        "VARIABLE": {"ne": ["SOLVER", "INC_EULER"]}
+      }
+    },
+    "KIND_STREAMWISE_PERIODIC": {
+      "evidence": "Dry runs: PRESSURE_DROP and MASSFLOW rejected for the pressure-based solver ('KIND_INCOMP_SYSTEM= PRESSURE_BASED does not support streamwise periodicity').",
+      "values": {
+        "PRESSURE_DROP": {"not": {"ref": "pressure_based"}},
+        "MASSFLOW": {"not": {"ref": "pressure_based"}}
+      }
+    },
+    "MATH_PROBLEM": {
+      "evidence": "Dry runs: both adjoints rejected for the pressure-based solver ('KIND_INCOMP_SYSTEM= PRESSURE_BASED has no adjoint formulation'). Elsewhere the adjoints need a restart file or SU2_CFD_AD: not checkable, kept.",
+      "values": {
+        "CONTINUOUS_ADJOINT": {"not": {"ref": "pressure_based"}},
+        "DISCRETE_ADJOINT": {"not": {"ref": "pressure_based"}}
+      }
+    },
+    "TRANSPORT_COEFF_MODEL": {
+      "evidence": "Dry runs (NEMO_NAVIER_STOKES): CHAPMANN-ENSKOG rejected with SU2_NONEQ ('Transport model not available for NEMO solver using SU2TCLIB'); SUTHERLAND rejected with MUTATIONPP ('Transport model not available for NEMO solver using MUTATIONPP'). Mutation++ is not compiled in the v8.6 package, so CHAPMANN-ENSKOG itself is not checkable.",
+      "values": {
+        "CHAPMANN-ENSKOG": {"eq": ["FLUID_MODEL", "MUTATIONPP"]},
+        "SUTHERLAND": {"ne": ["FLUID_MODEL", "MUTATIONPP"]}
+      }
+    },
+    "MATERIAL_MODEL": {
+      "evidence": "Dry runs (ELASTICITY, every GEOMETRIC_CONDITIONS x MATERIAL_MODEL x MATERIAL_COMPRESSIBILITY): SU2 stops with 'Material model does not correspond to geometric conditions.' for LINEAR_ELASTIC with LARGE_DEFORMATIONS and for NEO_HOOKEAN, KNOWLES, IDEAL_DE with SMALL_DEFORMATIONS (v8.4 source CDriver.cpp:2266-2281). GEOMETRIC_CONDITIONS is chosen first.",
+      "values": {
+        "LINEAR_ELASTIC": {"ne": ["GEOMETRIC_CONDITIONS", "LARGE_DEFORMATIONS"]},
+        "NEO_HOOKEAN": {"eq": ["GEOMETRIC_CONDITIONS", "LARGE_DEFORMATIONS"]},
+        "KNOWLES": {"eq": ["GEOMETRIC_CONDITIONS", "LARGE_DEFORMATIONS"]},
+        "IDEAL_DE": {"eq": ["GEOMETRIC_CONDITIONS", "LARGE_DEFORMATIONS"]}
+      }
+    },
+    "MATERIAL_COMPRESSIBILITY": {
+      "evidence": "Dry runs (ELASTICITY, LARGE_DEFORMATIONS): SU2 stops with 'Material model not implemented.' for NEO_HOOKEAN with NEARLY_INCOMPRESSIBLE and for KNOWLES and IDEAL_DE with COMPRESSIBLE (v8.4 source CDriver.cpp:2282-2300). LINEAR_ELASTIC (small deformations) accepts both.",
+      "values": {
+        "COMPRESSIBLE": {"not": {"in": ["MATERIAL_MODEL", ["KNOWLES", "IDEAL_DE"]]}},
+        "NEARLY_INCOMPRESSIBLE": {"ne": ["MATERIAL_MODEL", "NEO_HOOKEAN"]}
+      }
+    }
+  },
+
+  "values_hidden": {
+    "SOLVER": [
+      {"value": "NONE", "reason": "No solver: SU2 v8.6 stops with 'PHYSICAL_PROBLEM must be set' (dry run). It is SU2's 'not set' state, not a choice."}
+    ],
+    "INC_NONDIM": [
+      {"value": "FREESTREAM_PRESS_EQ_ONE", "reason": "SU2 v8.6 rejects it for every incompressible solver ('Incompressible non-dim. scheme invalid', v8.6 CConfig.cpp:5612-5614; dry runs), and INC_NONDIM is offered only for them. Accepted (unused) by the heat solver."},
+      {"value": "FREESTREAM_VEL_EQ_MACH", "reason": "SU2 v8.6 rejects it for every incompressible solver ('Incompressible non-dim. scheme invalid', v8.6 CConfig.cpp:5612-5614; dry runs), and INC_NONDIM is offered only for them. Accepted (unused) by the heat solver."},
+      {"value": "FREESTREAM_VEL_EQ_ONE", "reason": "SU2 v8.6 rejects it for every incompressible solver ('Incompressible non-dim. scheme invalid', v8.6 CConfig.cpp:5612-5614; dry runs), and INC_NONDIM is offered only for them. Accepted (unused) by the heat solver."}
+    ],
+    "TIME_DISCRE_FLOW": [
+      {"value": "ADER_DG", "reason": "Accepted by SU2 v8.6 for finite-volume flow, but the finite-volume time integration has no ADER_DG branch, so no update is made (v8.4 source SU2_CFD/src/integration/CIntegration.cpp:207-220). ADER-DG is a FEM-DG scheme: TIME_DISCRE_FEM_FLOW."}
+    ],
+    "TIME_DISCRE_FEM_FLOW": [
+      {"value": "EULER_EXPLICIT", "reason": "Accepted by the SU2 v8.6 dry run (FEM_EULER, FEM_NAVIER_STOKES), but the FEM-DG time integration implements only the Runge-Kutta schemes and ADER-DG; any other scheme stops with 'Time integration scheme not implemented.' (v8.4 source CFEM_DG_Integration.cpp:176-187)."},
+      {"value": "EULER_IMPLICIT", "reason": "Accepted by the SU2 v8.6 dry run (FEM_EULER, FEM_NAVIER_STOKES), but the FEM-DG time integration implements only the Runge-Kutta schemes and ADER-DG; any other scheme stops with 'Time integration scheme not implemented.' (v8.4 source CFEM_DG_Integration.cpp:176-187)."}
+    ],
+    "TIME_DISCRE_HEAT": [
+      {"value": "RUNGE-KUTTA_EXPLICIT", "reason": "Accepted by SU2 v8.6, but the heat solver (a CScalarSolver) implements only EULER_EXPLICIT and EULER_IMPLICIT; the Runge-Kutta iteration is the empty CSolver default, so nothing is integrated (v8.4 source CHeatSolver.hpp:39, CScalarSolver.hpp:580-588, CSolver.hpp:1370)."},
+      {"value": "CLASSICAL_RK4_EXPLICIT", "reason": "Accepted by SU2 v8.6, but the heat solver (a CScalarSolver) implements only EULER_EXPLICIT and EULER_IMPLICIT; the RK4 iteration is the empty CSolver default (v8.4 source CHeatSolver.hpp:39, CScalarSolver.hpp:580-588, CSolver.hpp:1382)."},
+      {"value": "ADER_DG", "reason": "Accepted by SU2 v8.6, but CIntegration::Time_Integration has no ADER_DG branch, so the heat solution is not updated (v8.4 source CIntegration.cpp:207-220)."}
+    ],
+    "TIME_DISCRE_RADIATION": [
+      {"value": "RUNGE-KUTTA_EXPLICIT", "reason": "Accepted by SU2 v8.6, but the P1 radiation solver implements only EULER_IMPLICIT; the other iterations are the empty CSolver defaults (v8.4 source CRadP1Solver.hpp:98, CRadSolver.hpp, CSolver.hpp:1370-1382)."},
+      {"value": "EULER_EXPLICIT", "reason": "Accepted by SU2 v8.6, but the P1 radiation solver implements only EULER_IMPLICIT; ExplicitEuler_Iteration is the empty CSolver default (v8.4 source CRadP1Solver.hpp:98, CRadSolver.hpp)."},
+      {"value": "CLASSICAL_RK4_EXPLICIT", "reason": "Accepted by SU2 v8.6, but the P1 radiation solver implements only EULER_IMPLICIT; the RK4 iteration is the empty CSolver default (v8.4 source CRadP1Solver.hpp:98, CSolver.hpp:1382)."},
+      {"value": "ADER_DG", "reason": "Accepted by SU2 v8.6, but CIntegration::Time_Integration has no ADER_DG branch (v8.4 source CIntegration.cpp:207-220)."}
+    ],
+    "CONV_NUM_METHOD_TURB": "@SCALAR_UPWIND_ALIASES",
+    "CONV_NUM_METHOD_SPECIES": "@SCALAR_UPWIND_ALIASES",
+    "CONV_NUM_METHOD_HEAT": "@SCALAR_UPWIND_ALIASES_HEAT",
+    "CONV_NUM_METHOD_ADJTURB": "@ADJTURB_NOT_UPWIND"
+  },
+
+  "aliases": {
+    "SCALAR_UPWIND_ALIASES": {
+      "values": ["ROE", "TURKEL_PREC", "AUSM", "AUSMPLUSUP", "AUSMPLUSUP2", "AUSMPLUSM", "SLAU", "HLLC", "SW", "MSW", "CONVECTIVE_TEMPLATE", "L2ROE", "LMROE", "SLAU2", "FDS", "UDS"],
+      "reason": "Accepted by SU2 v8.6, but for a scalar equation every upwind name builds the same scalar upwind scheme (CUpwSca); only BOUNDED_SCALAR changes it. Offered: SCALAR_UPWIND, BOUNDED_SCALAR. Rests on the v8.4 source (SU2_CFD/src/drivers/CDriver.cpp:1236-1250 turbulence, 1390-1400 species; Common CConfig.hpp GetBounded_Turb / GetBounded_Species)."
+    },
+    "SCALAR_UPWIND_ALIASES_HEAT": {
+      "values": ["ROE", "TURKEL_PREC", "AUSM", "AUSMPLUSUP", "AUSMPLUSUP2", "AUSMPLUSM", "SLAU", "HLLC", "SW", "MSW", "BOUNDED_SCALAR", "CONVECTIVE_TEMPLATE", "L2ROE", "LMROE", "SLAU2", "FDS", "UDS"],
+      "reason": "Accepted by SU2 v8.6, but for the heat equation every upwind name builds the same scalar upwind scheme (CUpwSca_Heat), and there is no bounded variant for heat (CConfig.hpp has GetBounded_Turb and GetBounded_Species only, v8.6). Offered: SCALAR_UPWIND. Rests on the v8.4 source (SU2_CFD/src/drivers/CDriver.cpp:2083-2091)."
+    },
+    "ADJTURB_NOT_UPWIND": {
+      "values": ["NONE", "JST", "JST_KE", "JST_MAT", "LAX-FRIEDRICH", "LD2", "CDS", "ROE", "TURKEL_PREC", "AUSM", "AUSMPLUSUP", "AUSMPLUSUP2", "AUSMPLUSM", "SLAU", "HLLC", "SW", "MSW", "BOUNDED_SCALAR", "CONVECTIVE_TEMPLATE", "L2ROE", "LMROE", "SLAU2", "FDS", "UDS"],
+      "reason": "The continuous adjoint turbulence equation has one scheme: any upwind name builds CUpwSca_AdjTurb, NONE stops ('missing the CONV_NUM_METHOD_ADJTURB option') and a centered name stops ('Convective scheme not implemented (adjoint turbulence)'). Offered: SCALAR_UPWIND. Not checkable by dry run (restart file needed); rests on the v8.4 source (SU2_CFD/src/drivers/CDriver.cpp:2233-2245); v8.6 CConfig.cpp has no check for this key."
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "design_variable",
+  "title": "Design Variable",
+  "summary": "One design variable: a deformation of SU2_DEF and SU2_DOT, or a variable of the Python optimizer.",
+  "kind": "object_editor",
+  "object": "DesignVariable",
+  "cardinality": "many",
+  "groups": [
+    {
+      "id": "solver",
+      "title": "Solver Design Variable",
+      "kind": "box",
+      "see_also": [{"panel": "ffd_box", "note": "FFD boxes moved by the FFD_* design variables"}],
+      "items": [
+        {"key": "DV_KIND", "label": "Design Variable Kind", "help": "Kind of deformation of each design variable (FFD, Hicks-Henne, CST, NACA, translation, rotation, surface file, ...)."},
+        {"key": "DV_MARKER", "label": "Deforming Surfaces", "help": "Markers of the surfaces the design variables deform; one list shared by all variables."},
+        {"key": "DV_PARAM", "label": "Design Variable Parameters", "help": "Parameters of each variable, one ( ) group per variable joined by ';'; meaning per kind, e.g. HICKS_HENNE ( side, x_loc )."},
+        {"key": "DV_VALUE", "label": "Deformation Value", "help": "One value per variable, in DV_KIND order; FFD_CONTROL_POINT with direction (0, 0, 0) takes three (x, y, z), FFD_CONTROL_POINT_2D with (0, 0) two."}
+      ]
+    },
+    {
+      "id": "optimizer",
+      "title": "Optimizer Design Variable",
+      "kind": "box",
+      "items": [
+        {"key": "DEFINITION_DV", "label": "Optimizer Design Variables", "help": "Variables of SU2's Python optimizer: ( kind id, scale | markers | parameters ), separated by ';'."}
+      ]
+    }
+  ]
+}

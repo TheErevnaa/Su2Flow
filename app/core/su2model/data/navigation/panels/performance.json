@@ -1,0 +1,56 @@
+{
+  "id": "performance",
+  "title": "Performance and Parallel",
+  "summary": "GPU acceleration, OpenMP edge coloring, ParMETIS partitioning, MPI communication and the process and zone counts of SU2's Python scripts.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "gpu",
+      "title": "GPU Acceleration",
+      "kind": "box",
+      "items": [
+        {"key": "ENABLE_CUDA", "label": "CUDA GPU Acceleration", "help": "Run the FGMRES linear solver on a CUDA GPU; needs SU2_CFD built with CUDA and a single MPI rank."},
+        {"key": "LINEAR_SOLVER_ILU_GPU_SWEEPS", "label": "GPU ILU Sweeps", "help": "Colored Gauss-Seidel sweeps that build the GPU ILU factorization; at least 1, up to 5 for runs with few outer iterations."},
+        {"key": "RCM_NUM_SEEDS", "label": "RCM Reordering Seeds", "help": "Concurrent BFS fronts of the RCM point reordering; more seeds mean fewer GPU ILU levels but a wider matrix bandwidth."}
+      ]
+    },
+    {
+      "id": "threads",
+      "title": "Shared-Memory Parallelism (OpenMP)",
+      "kind": "box",
+      "see_also": [{"panel": "linear_solver", "note": "Preconditioner threads and ILU level scheduling"}],
+      "items": [
+        {"key": "EDGE_COLORING_GROUP_SIZE", "label": "Edge Coloring Group Size", "help": "Size of the edge groups colored for thread-parallel edge loops; 0 uses a reduction strategy instead of coloring."},
+        {"key": "EDGE_COLORING_RELAX_DISC_ADJ", "label": "Relaxed Coloring for Discrete Adjoint", "help": "Let the discrete adjoint fall back to smaller edge color groups where needed and use up to 255 colors."}
+      ]
+    },
+    {
+      "id": "partitioning",
+      "title": "Domain Partitioning (ParMETIS)",
+      "kind": "box",
+      "items": [
+        {"key": "PARMETIS_TOLERANCE", "label": "Load Balancing Tolerance", "help": "ParMETIS load balancing tolerance; lower values balance the work better at the cost of more edge cuts."},
+        {"key": "PARMETIS_POINT_WEIGHT", "label": "Point Weight", "help": "Integer ParMETIS weight of points in the work estimate; raise it to balance memory or explicit time stepping."},
+        {"key": "PARMETIS_EDGE_WEIGHT", "label": "Edge Weight", "help": "Integer ParMETIS weight of edges (neighbours) in the work estimate."}
+      ]
+    },
+    {
+      "id": "communication",
+      "title": "MPI Communication",
+      "kind": "box",
+      "items": [
+        {"key": "COMM_LEVEL", "label": "MPI Communication Level", "help": "Level of MPI communication during the run: FULL, or MINIMAL (output delayed to the end); NONE is not implemented."}
+      ]
+    },
+    {
+      "id": "python_runs",
+      "title": "Python Script Runs",
+      "kind": "box",
+      "see_also": [{"panel": "optimizer", "note": "Other settings read only by the Python scripts"}],
+      "items": [
+        {"key": "NUMBER_PART", "widget": "integer", "label": "Number of Processes", "help": "Number of MPI processes with which SU2's Python scripts launch the SU2 executables; the scripts set it from --partitions."},
+        {"key": "NZONES", "widget": "integer", "label": "Number of Zones", "help": "Number of zones of the problem for SU2's design scripts; they set it from --nzones."}
+      ]
+    }
+  ]
+}

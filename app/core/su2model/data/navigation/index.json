@@ -1,0 +1,207 @@
+{
+  "format": "su2gui-navigation",
+  "version": "2",
+  "su2_version": "8.6.0",
+  "sections": [
+    {
+      "id": "setup",
+      "title": "Setup",
+      "summary": "The physics of the case: solver, models, materials, zones, boundaries, mesh motion and reference values.",
+      "pages": [
+        {
+          "id": "general",
+          "title": "General",
+          "summary": "Solver and formulation, steady or time-dependent, body forces and the mesh.",
+          "kind": "form",
+          "panels": ["problem", "time_model", "body_forces", "mesh"]
+        },
+        {
+          "id": "models",
+          "title": "Models",
+          "summary": "The physical models; each row opens its settings.",
+          "kind": "list",
+          "panels": ["energy", "turbulence", "species", "radiation", "nemo", "structural", "turbomachinery"]
+        },
+        {
+          "id": "materials",
+          "title": "Materials",
+          "summary": "The material of the zone: fluid model, viscosity, conductivity and solid properties. There is one Material per zone, so this page is a form.",
+          "kind": "form",
+          "panels": ["material", "material_options"]
+        },
+        {
+          "id": "zone_conditions",
+          "title": "Zone Conditions",
+          "summary": "What acts on the volume of a zone: heat source, streamwise periodicity, vorticity confinement, custom source, wind gust.",
+          "kind": "form",
+          "panels": ["heat_source", "streamwise_periodic", "vorticity_confinement", "custom_source", "wind_gust"]
+        },
+        {
+          "id": "boundary_conditions",
+          "title": "Boundary Conditions",
+          "summary": "The Boundary objects with their type, boundary options, inlet profiles, engines and actuator disks.",
+          "kind": "object_list",
+          "object": "Boundary",
+          "panels": ["boundary", "boundary_options", "engines"],
+          "type_groups": [
+            {
+              "id": "inlet",
+              "title": "Inlet",
+              "kinds": ["inlet", "supersonic_inlet", "farfield", "engine_exhaust"]
+            },
+            {
+              "id": "outlet",
+              "title": "Outlet",
+              "kinds": ["outlet", "supersonic_outlet", "engine_inflow"]
+            },
+            {
+              "id": "wall",
+              "title": "Wall",
+              "kinds": ["heatflux_wall", "isothermal_wall", "heattransfer_wall", "euler_wall", "smoluchowski_maxwell"]
+            },
+            {
+              "id": "misc",
+              "title": "Misc.",
+              "kinds": ["symmetry", "periodic", "riemann", "giles", "nearfield", "actuator_disk", "internal", "custom", "fluid_interface", "cht_interface", "clamped", "displacement", "normal_displacement", "load", "pressure", "damper"]
+            }
+          ]
+        },
+        {
+          "id": "multi_region_coupling",
+          "title": "Multi-Region Coupling",
+          "summary": "Zones and zone files, interpolation, fluid-structure and conjugate heat transfer coupling.",
+          "kind": "form",
+          "panels": ["multizone", "cht_coupling"]
+        },
+        {
+          "id": "dynamic_mesh",
+          "title": "Dynamic Mesh",
+          "summary": "Grid and surface movement, the aeroelastic section model and the mesh deformation solver. FoamFlow's remeshing panel is carried here later; it is not SU2 config.",
+          "kind": "form",
+          "panels": ["grid_movement", "moving_markers", "aeroelastic", "mesh_deformation", "deforming_markers"]
+        },
+        {
+          "id": "reference_values",
+          "title": "Reference Values",
+          "summary": "Freestream state, reference geometry and values, non-dimensionalization, the fixed-CL driver.",
+          "kind": "form",
+          "panels": ["freestream", "fixed_cl"]
+        }
+      ]
+    },
+    {
+      "id": "solution",
+      "title": "Solution",
+      "summary": "How the case is solved: numerics, monitors, initialization, run conditions and the run.",
+      "pages": [
+        {
+          "id": "numerical_conditions",
+          "title": "Numerical Conditions",
+          "summary": "Discretization per equation, solver controls, linear solvers, multigrid and convergence criteria.",
+          "kind": "form",
+          "panels": ["flow_discretization", "scalar_discretization", "dg_discretization", "controls", "linear_solver", "multigrid", "convergence"]
+        },
+        {
+          "id": "monitors",
+          "title": "Monitors",
+          "summary": "Screen and history output, monitored boundaries, custom outputs and windowed averages.",
+          "kind": "form",
+          "panels": ["screen_history", "monitored_markers", "custom_outputs", "averaging"]
+        },
+        {
+          "id": "initialization",
+          "title": "Initialization",
+          "summary": "How the solution starts: uniform initial values or a restart, initial scalar and flame states, start-up aids. SU2 has no potential-flow or hybrid initialization.",
+          "kind": "form",
+          "panels": ["initialization"]
+        },
+        {
+          "id": "run_conditions",
+          "title": "Run Conditions",
+          "summary": "Time stepping and iteration counts, harmonic balance, output files, formats and write interval.",
+          "kind": "form",
+          "panels": ["time_stepping", "harmonic_balance", "output_files", "reduced_order_models"]
+        },
+        {
+          "id": "run",
+          "title": "Run",
+          "summary": "Parallel and performance settings, the process and zone counts of SU2's Python scripts, debug switches.",
+          "kind": "form",
+          "panels": ["performance", "debug"]
+        }
+      ]
+    },
+    {
+      "id": "design",
+      "title": "Design",
+      "summary": "Adjoint, objectives, design variables, shape parameterization and the optimizer.",
+      "pages": [
+        {
+          "id": "adjoint",
+          "title": "Adjoint",
+          "summary": "Adjoint problem and numerics, automatic differentiation.",
+          "kind": "form",
+          "panels": ["adjoint", "automatic_differentiation"]
+        },
+        {
+          "id": "objectives",
+          "title": "Objectives and Constraints",
+          "summary": "The Objective and Constraint objects.",
+          "kind": "object_list",
+          "object": "Objective",
+          "panels": ["objective", "constraint", "objective_options"]
+        },
+        {
+          "id": "design_variables",
+          "title": "Design Variables",
+          "summary": "The DesignVariable objects.",
+          "kind": "object_list",
+          "object": "DesignVariable",
+          "panels": ["design_variable", "design_markers", "design_variable_options"]
+        },
+        {
+          "id": "ffd",
+          "title": "FFD",
+          "summary": "The FFDBox objects and their settings.",
+          "kind": "object_list",
+          "object": "FFDBox",
+          "panels": ["ffd_box", "ffd_options"]
+        },
+        {
+          "id": "geometry",
+          "title": "Geometry Evaluation",
+          "summary": "Geometry analysis settings.",
+          "kind": "form",
+          "panels": ["geometry", "geometry_markers"]
+        },
+        {
+          "id": "optimizer",
+          "title": "Optimizer",
+          "summary": "The keys read only by SU2's Python scripts.",
+          "kind": "form",
+          "panels": ["optimizer"]
+        },
+        {
+          "id": "structural_optimization",
+          "title": "Structural Optimization",
+          "summary": "Topology optimization, reference geometry, structural design variables.",
+          "kind": "form",
+          "applies_when": {
+            "any": [
+              {"ref": "is_fea"},
+              {"ref": "is_multiphysics"}
+            ]
+          },
+          "panels": ["structural_optimization"]
+        },
+        {
+          "id": "inverse_design",
+          "title": "Inverse Design",
+          "summary": "Inverse design and Sobolev gradient smoothing.",
+          "kind": "form",
+          "panels": ["inverse_design", "sobolev_markers"]
+        }
+      ]
+    }
+  ]
+}

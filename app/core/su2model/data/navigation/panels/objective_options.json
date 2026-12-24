@@ -1,0 +1,48 @@
+{
+  "id": "objective_options",
+  "title": "Objective Options",
+  "summary": "Custom objective, objective combination and averaging, fixed-CL derivatives, buffet sensor and objective files.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "evaluation",
+      "title": "Objective Evaluation",
+      "kind": "box",
+      "items": [
+        {"key": "CUSTOM_OBJFUNC", "label": "Custom Objective Expression", "help": "Expression used when OBJECTIVE_FUNCTION= CUSTOM_OBJFUNC: history or screen outputs with math functions, in quotes."},
+        {"key": "OPT_COMBINE_OBJECTIVE", "widget": "combo", "label": "Combine Objectives", "help": "Python scripts: combine several objectives into one for the gradient evaluation (YES) or treat them separately (NO)."},
+        {"key": "ITER_AVERAGE_OBJ", "label": "Objective Averaging Iterations", "help": "Unsteady adjoint: average the objective over the last N time iterations; 0 averages over all of them."}
+      ]
+    },
+    {
+      "id": "fixed_cl",
+      "title": "Fixed-CL Derivatives",
+      "kind": "box",
+      "applies_when": {"ref": "fixed_cl"},
+      "items": [
+        {"key": "DCD_DCL_VALUE", "label": "Drag Derivative dCD/dCL", "help": "Derivative dCD/dCL of the drag objective in fixed-CL mode."},
+        {"key": "DCMX_DCL_VALUE", "label": "X-Moment Derivative dCMx/dCL", "help": "Derivative dCMx/dCL of the x-moment objective in fixed-CL mode."},
+        {"key": "DCMY_DCL_VALUE", "label": "Y-Moment Derivative dCMy/dCL", "help": "Derivative dCMy/dCL of the y-moment objective in fixed-CL mode."},
+        {"key": "DCMZ_DCL_VALUE", "label": "Z-Moment Derivative dCMz/dCL", "help": "Derivative dCMz/dCL of the z-moment objective in fixed-CL mode."}
+      ]
+    },
+    {
+      "id": "buffet",
+      "title": "Buffet Sensor",
+      "kind": "box",
+      "items": [
+        {"key": "BUFFET_K", "label": "Sensor Sharpness", "help": "Sharpness coefficient of the buffet sensor used by the BUFFET objective."},
+        {"key": "BUFFET_LAMBDA", "label": "Sensor Offset", "help": "Offset parameter of the buffet sensor used by the BUFFET objective."}
+      ]
+    },
+    {
+      "id": "objective_files",
+      "title": "Objective Output Files",
+      "kind": "box",
+      "items": [
+        {"key": "VALUE_OBJFUNC_FILENAME", "label": "Objective Value File", "help": "File to which the objective function value is written (default of_func)."},
+        {"key": "GRAD_OBJFUNC_FILENAME", "label": "Objective Gradient File", "help": "File to which the objective function gradient is written (default of_grad)."}
+      ]
+    }
+  ]
+}

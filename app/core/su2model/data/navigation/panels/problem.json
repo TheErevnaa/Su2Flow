@@ -1,0 +1,28 @@
+{
+  "id": "problem",
+  "title": "Solver",
+  "summary": "The SU2 solver, the mathematical problem, the 2D space and the unit system.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "solver",
+      "title": "Solver",
+      "kind": "box",
+      "see_also": [{"panel": "controls", "note": "Pressure-based algorithm of KIND_INCOMP_SYSTEM= PRESSURE_BASED"}, {"panel": "freestream", "note": "Preconditioning factor of KIND_INCOMP_SYSTEM= DENSITY_BASED"}, {"panel": "adjoint", "note": "Adjoint numerics of CONTINUOUS_ADJOINT and DISCRETE_ADJOINT"}],
+      "items": [
+        {"key": "SOLVER", "label": "Solver Type", "help": "The physics solved (required): compressible, incompressible or NEMO flow, FEM-DG flow, heat conduction, elasticity, or a multiphysics master of several zones."},
+        {"key": "KIND_INCOMP_SYSTEM", "label": "Incompressible Formulation", "help": "Incompressible solver formulation: DENSITY_BASED (default) or PRESSURE_BASED."},
+        {"key": "MATH_PROBLEM", "label": "Mathematical Problem", "help": "Solve the direct problem, or the continuous or discrete adjoint problem."}
+      ]
+    },
+    {
+      "id": "space_units",
+      "title": "Space and Units",
+      "kind": "box",
+      "items": [
+        {"key": "AXISYMMETRIC", "label": "Axisymmetric", "help": "Treat a 2D problem as axisymmetric."},
+        {"key": "SYSTEM_MEASUREMENTS", "label": "Unit System", "help": "System of measurements of the case: SI or US."}
+      ]
+    }
+  ]
+}

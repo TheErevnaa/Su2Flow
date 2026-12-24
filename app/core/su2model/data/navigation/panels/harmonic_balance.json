@@ -1,0 +1,21 @@
+{
+  "id": "harmonic_balance",
+  "title": "Harmonic Balance",
+  "summary": "Time instances, period and frequencies of a harmonic balance run.",
+  "kind": "box",
+  "applies_when": {"ref": "is_harmonic_balance"},
+  "groups": [
+    {
+      "id": "harmonic_balance",
+      "title": "Time Instances and Frequencies",
+      "kind": "box",
+      "see_also": [{"panel": "time_model", "note": "TIME_MARCHING= HARMONIC_BALANCE selects this panel"}],
+      "items": [
+        {"key": "TIME_INSTANCES", "label": "Number of Time Instances", "help": "Number of periodic time instances solved together by the harmonic balance method."},
+        {"key": "HB_PERIOD", "label": "Harmonic Balance Period", "help": "Time period of the periodic solution; it must be set, SU2 stops on a negative value (the default is -1)."},
+        {"key": "OMEGA_HB", "label": "Harmonic Balance Angular Frequencies", "help": "Angular frequencies (2 pi times frequency) of the harmonic balance method, a list with one value per time instance."},
+        {"key": "HB_PRECONDITION", "label": "Harmonic Balance Preconditioning", "help": "Turn the harmonic balance preconditioning on or off."}
+      ]
+    }
+  ]
+}

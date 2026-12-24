@@ -1,0 +1,75 @@
+{
+  "id": "adjoint",
+  "title": "Adjoint Solver",
+  "summary": "Adjoint flow and turbulence numerics, discrete adjoint options and sharp-edge sensitivity settings.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "flow",
+      "title": "Adjoint Flow Numerics",
+      "kind": "box",
+      "applies_when": {"ref": "design_active"},
+      "see_also": [{"panel": "flow_discretization", "note": "Venkatakrishnan coefficient and limiter freeze, shared with the flow"}, {"panel": "controls", "note": "Runge-Kutta coefficients of the explicit adjoint time integration"}, {"panel": "linear_solver", "note": "Linear solver of the implicit adjoint time integration"}],
+      "items": [
+        {"key": "CONV_NUM_METHOD_ADJFLOW", "label": "Adjoint Flow Convective Scheme", "help": "Convective scheme of the adjoint flow equations; a discrete adjoint uses it only with INCONSISTENT_DISC= YES."},
+        {"key": "ADJ_JST_SENSOR_COEFF", "components": [{"name": "second_order", "label": "2nd-order dissipation coefficient (k2)", "unit": null}, {"name": "fourth_order", "label": "4th-order dissipation coefficient (k4)", "unit": null}], "label": "Adjoint JST Dissipation Coefficients", "help": "2nd- and 4th-order artificial dissipation coefficients of the adjoint JST scheme, as ( k2, k4 )."},
+        {"key": "ADJ_LAX_SENSOR_COEFF", "label": "Adjoint Lax-Friedrichs Coefficient", "help": "1st-order artificial dissipation coefficient of the adjoint Lax-Friedrichs scheme."},
+        {"key": "MUSCL_ADJFLOW", "label": "Adjoint Flow MUSCL Reconstruction", "help": "Use MUSCL reconstruction (second order) in the continuous adjoint flow equations."},
+        {"key": "MUSCL_KAPPA_ADJFLOW", "label": "Adjoint Flow MUSCL Kappa", "help": "Blending coefficient of the U-MUSCL scheme for the continuous adjoint, from -1 (fully one-sided) to 1 (central)."},
+        {"key": "SLOPE_LIMITER_ADJFLOW", "label": "Adjoint Flow Slope Limiter", "help": "Slope limiter of the adjoint flow: the flow limiters plus SHARP_EDGES and WALL_DISTANCE."},
+        {"key": "TIME_DISCRE_ADJFLOW", "label": "Adjoint Flow Time Discretization", "help": "Time integration scheme of the adjoint flow equations."},
+        {"key": "CFL_REDUCTION_ADJFLOW", "label": "Adjoint Flow CFL Reduction", "help": "Factor that multiplies the CFL number (and the adaptive CFL limits) in a continuous adjoint run."},
+        {"key": "MG_ADJFLOW", "label": "Adjoint Multigrid", "help": "Use multigrid in the adjoint problem."},
+        {"key": "LIMIT_ADJFLOW", "label": "Adjoint Variable Limit", "help": "Limit value for the adjoint variables."},
+        {"key": "FROZEN_VISC_CONT", "label": "Frozen Viscosity", "help": "Freeze the viscosity in the continuous adjoint (laminar, and eddy viscosity in RANS); NO in RANS also solves the turbulent adjoint."}
+      ]
+    },
+    {
+      "id": "turbulence",
+      "title": "Continuous Adjoint Turbulence",
+      "kind": "box",
+      "applies_when": {"all": [{"ref": "cont_adjoint"}, {"ref": "is_rans"}]},
+      "see_also": [{"panel": "flow_discretization", "note": "Venkatakrishnan coefficient and limiter freeze, shared with the flow"}, {"panel": "controls", "note": "Runge-Kutta coefficients of the explicit adjoint time integration"}, {"panel": "linear_solver", "note": "Linear solver of the implicit adjoint time integration"}],
+      "items": [
+        {"key": "CONV_NUM_METHOD_ADJTURB", "label": "Adjoint Turbulence Convective Scheme", "help": "Convective scheme of the continuous adjoint turbulence equations (the template uses SCALAR_UPWIND)."},
+        {"key": "MUSCL_ADJTURB", "label": "Adjoint Turbulence MUSCL Reconstruction", "help": "Use MUSCL reconstruction in the continuous adjoint turbulence equations."},
+        {"key": "SLOPE_LIMITER_ADJTURB", "label": "Adjoint Turbulence Slope Limiter", "help": "Slope limiter of the continuous adjoint turbulence equations (same options as the adjoint flow)."},
+        {"key": "TIME_DISCRE_ADJTURB", "label": "Adjoint Turbulence Time Discretization", "help": "Time integration scheme of the continuous adjoint turbulence equations."},
+        {"key": "CFL_REDUCTION_ADJTURB", "label": "Adjoint Turbulence CFL Reduction", "help": "Factor that multiplies the CFL number for the continuous adjoint turbulence equations."}
+      ]
+    },
+    {
+      "id": "discrete",
+      "title": "Discrete Adjoint",
+      "kind": "box",
+      "applies_when": {"any": [{"eq": ["MATH_PROBLEM", "DISCRETE_ADJOINT"]}, {"eq": ["GRADIENT_METHOD", "DISCRETE_ADJOINT"]}]},
+      "items": [
+        {"key": "INCONSISTENT_DISC", "label": "Inconsistent Discretization", "help": "Differentiate with the adjoint scheme (CONV_NUM_METHOD_ADJFLOW, ADJ_JST_SENSOR_COEFF) instead of the flow scheme."},
+        {"key": "FROZEN_VISC_DISC", "label": "Frozen Turbulent Viscosity", "help": "Freeze the turbulent viscosity in the discrete adjoint."},
+        {"key": "FROZEN_LIMITER_DISC", "label": "Frozen Slope Limiter", "help": "Freeze the slope limiter in the discrete adjoint."},
+        {"key": "QUASI_NEWTON_NUM_SAMPLES", "label": "Quasi-Newton Samples", "help": "Number of samples for quasi-Newton acceleration and stabilization of the discrete adjoint; 0 turns it off."}
+      ]
+    },
+    {
+      "id": "control",
+      "title": "Adjoint Solution Control",
+      "kind": "box",
+      "applies_when": {"ref": "design_active"},
+      "items": [
+        {"key": "RELAXATION_FACTOR_ADJOINT", "label": "Adjoint Relaxation Factor", "help": "Relaxation factor for the updates of the adjoint variables (continuous and discrete adjoint)."},
+        {"key": "UNST_ADJOINT_ITER", "label": "Unsteady Adjoint Start Iteration", "help": "Time iteration of the direct solution where the unsteady adjoint starts (it runs backwards); it must be at least TIME_ITER."}
+      ]
+    },
+    {
+      "id": "sensitivity",
+      "title": "Sharp Edges and Sensitivity",
+      "kind": "box",
+      "items": [
+        {"key": "SENS_REMOVE_SHARP", "label": "Remove Sharp Edges", "help": "Remove sharp edges from the sensitivity evaluation."},
+        {"key": "REF_SHARP_EDGES", "label": "Sharp Edge Reference Coefficient", "help": "Reference coefficient for detecting sharp edges."},
+        {"key": "ADJ_SHARP_LIMITER_COEFF", "label": "Sharp Edge Limiter Coefficient", "help": "Coefficient of the adjoint sharp-edges limiter: detects the limit of the sharp edges."},
+        {"key": "SENS_SMOOTHING", "label": "Sensitivity Smoothing", "help": "Sensitivity smoothing technique: NONE, SOBOLEV or BIGRID."}
+      ]
+    }
+  ]
+}

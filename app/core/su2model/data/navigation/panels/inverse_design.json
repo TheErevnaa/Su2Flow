@@ -1,0 +1,56 @@
+{
+  "id": "inverse_design",
+  "title": "Inverse Design and Sobolev",
+  "summary": "Target pressure and heat flux, equivalent area and sonic boom, Sobolev gradient smoothing and its solver.",
+  "kind": "box",
+  "groups": [
+    {
+      "id": "inverse",
+      "title": "Inverse Design",
+      "kind": "box",
+      "items": [
+        {"key": "INV_DESIGN_CP", "label": "Pressure Inverse Design", "help": "Evaluate the pressure (Cp) inverse design on the surface, for the INVERSE_DESIGN_PRESSURE objective."},
+        {"key": "INV_DESIGN_HEATFLUX", "label": "Heat Flux Inverse Design", "help": "Evaluate the heat flux inverse design on the surface, for the INVERSE_DESIGN_HEATFLUX objective."}
+      ]
+    },
+    {
+      "id": "equivalent_area",
+      "title": "Equivalent Area and Sonic Boom",
+      "kind": "box",
+      "items": [
+        {"key": "EQUIV_AREA", "label": "Equivalent Area", "help": "Evaluate the equivalent area on the near-field (EQUIVALENT_AREA objective)."},
+        {"key": "EA_INT_LIMIT", "components": [{"name": "x_min", "label": "Lower X limit", "unit": {"dimension": "length", "si": "m", "us": "in"}}, {"name": "x_max", "label": "Upper X limit", "unit": {"dimension": "length", "si": "m", "us": "in"}}, {"name": "nearfield_distance", "label": "Near-field distance", "unit": {"dimension": "length", "si": "m", "us": "in"}}], "label": "Integration Limits", "help": "Integration limits of the equivalent area and the near-field distance, as ( x_min, x_max, nearfield_distance )."},
+        {"key": "EA_SCALE_FACTOR", "label": "Scale Factor", "help": "Equivalent area scaling factor."},
+        {"key": "FIX_AZIMUTHAL_LINE", "label": "Fixed Azimuthal Line", "help": "Azimuthal line fixed to correct misalignments of the near-field (default 90)."},
+        {"key": "DRAG_IN_SONICBOOM", "label": "Drag Weight in Sonic Boom Objective", "help": "Weight of the drag in the sonic boom objective function, from 0.0 to 1.0."}
+      ]
+    },
+    {
+      "id": "sobolev",
+      "title": "Sobolev Gradient Smoothing",
+      "kind": "box",
+      "items": [
+        {"key": "SMOOTH_GRADIENT", "label": "Gradient Smoothing", "help": "Activate the Sobolev gradient smoothing solver of the discrete adjoint driver."},
+        {"key": "SOBOLEV_MODE", "label": "Smoothing Mode", "help": "How the Sobolev method is applied to the discrete adjoint gradient: parameter level, mesh level or only the gradient."},
+        {"key": "SMOOTHING_EPSILON1", "label": "Identity Term Scale", "help": "Scaling factor of the identity part of the Laplace-Beltrami operator."},
+        {"key": "SMOOTHING_EPSILON2", "label": "Laplace Term Scale", "help": "Scaling factor of the Laplace part of the Laplace-Beltrami operator."},
+        {"key": "SMOOTH_ON_SURFACE", "label": "Smooth on Design Surface", "help": "Apply the smoothing on the design surface mesh instead of the whole volume mesh."},
+        {"key": "DIRICHLET_SURFACE_BOUNDARY", "label": "Dirichlet Surface Boundary", "help": "Use zero Dirichlet boundary conditions when smoothing on the design surface (SMOOTH_ON_SURFACE= YES)."},
+        {"key": "SEPARATE_DIMENSIONS", "label": "Separate Dimensions", "help": "Run the smoothing separately in each space dimension."},
+        {"key": "HESS_OBJFUNC_FILENAME", "label": "Smoothing Matrix File", "help": "Output file of the assembled Sobolev smoothing system matrix (Hessian approximation)."}
+      ]
+    },
+    {
+      "id": "sobolev_solver",
+      "title": "Sobolev Linear Solver",
+      "kind": "box",
+      "applies_when": {"eq": ["SMOOTH_GRADIENT", "YES"]},
+      "items": [
+        {"key": "GRAD_LINEAR_SOLVER", "label": "Linear Solver", "help": "Linear solver or smoother of the Sobolev smoothing system (same options as LINEAR_SOLVER)."},
+        {"key": "GRAD_LINEAR_SOLVER_PREC", "label": "Preconditioner", "help": "Preconditioner of the Krylov linear solver of the Sobolev smoothing system."},
+        {"key": "GRAD_LINEAR_SOLVER_ERROR", "label": "Linear Solver Tolerance", "help": "Minimum residual for convergence of the Sobolev smoothing linear solver."},
+        {"key": "GRAD_LINEAR_SOLVER_ITER", "label": "Maximum Linear Iterations", "help": "Maximum number of iterations of the Sobolev smoothing linear solver."}
+      ]
+    }
+  ]
+}
