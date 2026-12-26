@@ -102,7 +102,7 @@ class Su2Server(Server):
             return super().reader(message, refresh)
         source = message.get('source') or SERIAL
         if source != SERIAL:
-            raise RequestError(protocol.UNSUPPORTED, 'SU2 results have no processor folders.')
+            raise RequestError(protocol.UNSUPPORTED, 'Results have no processor folders.')
         key = (str(Path(message['case'])), source)
         current = self.readers.get(key)
         if current is None or refresh:
@@ -118,7 +118,7 @@ class Su2Server(Server):
             return
         details = dict(found[1], offers=[])
         raise RequestError(protocol.MEMORY_REFUSED,
-                           f"This SU2 read does not fit in memory: {estimate['cells']:,} elements need about "
+                           f"This read does not fit in memory: {estimate['cells']:,} elements need about "
                            f"{details['needGB']} GB of RAM ({details['freeGB']} GB free).", details)
 
     def _build(self, rid, message, reader, phase, value, make):
@@ -140,7 +140,7 @@ class Su2Server(Server):
         if not isinstance(reader, Su2Reader):
             return super().readNow(message, value, rid)
         if not reader.hasTime(value):
-            raise RequestError(protocol.TIME_UNAVAILABLE, f'No SU2 data for {message.get("timeName", value)}.')
+            raise RequestError(protocol.TIME_UNAVAILABLE, f'No data for {message.get("timeName", value)}.')
         self.warnings()
         out = self._build(rid, message, reader, 'read', value, lambda: reader.dataset.volume_tree(value))
         self.lastWarnings = self.warnings()

@@ -179,7 +179,7 @@ PART_2B2 = {
                                _SP + '_MediaSavedToast:widget:QPushButton:_open',
                                _SP + '_MediaSavedToast:widget:QPushButton:_show',
                                _SP + '_MediaSavedToast:widget:QToolButton:_dismiss', _W + 'mediaSavedOpen'],
-    'workspace.tree.filter.set': [_R + 'treeFilter#0', _W + 'treeFilter'],
+    'workspace.tree.filter.set': [_R + 'treeFilter#0', _W + 'treeFilter', _W + 'treeFilterClear'],
     'workspace.section.set': [_SP + '<module>:action:Section', _W + 'results.sectionButton'],
 }
 for _op, _ids_ in PART_2B2.items():

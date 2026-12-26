@@ -352,6 +352,7 @@ class SheetHost(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._mode = 'docked'
         self._prevMode = 'docked'
+        self._noRoom = False      # hidden because the window is too small; the user's mode is kept
         self._side = 'left'
         self._title = ''
         self._group = ''
@@ -468,7 +469,11 @@ class SheetHost(QWidget):
             # one surface: the page paints the sheet's colour, not a grey frame
             'QStackedWidget#formView, QStackedWidget#formView > QScrollArea,'
             ' QStackedWidget#formView > QScrollArea > QWidget#qt_scrollarea_viewport,'
-            ' QStackedWidget#formView > QScrollArea > QWidget > QWidget'
+            ' QStackedWidget#formView > QScrollArea > QWidget > QWidget,'
+            ' QStackedWidget#formView > QWidget[su2_page="true"],'        # a page with its line below the scrolled part
+            ' QStackedWidget#formView > QWidget[su2_page="true"] > QScrollArea,'
+            ' QStackedWidget#formView > QWidget[su2_page="true"] > QScrollArea > QWidget#qt_scrollarea_viewport,'
+            ' QStackedWidget#formView > QWidget[su2_page="true"] > QScrollArea > QWidget > QWidget'
             ' { background: %(bg)s; border: 0; }'
             % dict(bg=elevated, edge=edge, radius=radius, border=border, text=text,
                    muted=muted, hover=hover, accent=accent, title=self._titlePt(),
@@ -638,7 +643,9 @@ class SheetHost(QWidget):
     def toggleMinimised(self) -> None:
         """Ctrl+\\ (WP-17 binds the key) and the chip. Restoring returns the
         previous mode at the last open width."""
-        if self._mode == 'min':
+        if self._noRoom:
+            self.widthRequested.emit(self._lastWidth)     # opens it only if that width fits
+        elif self._mode == 'min':
             self.setMode(self._prevMode if self._prevMode in ('docked', 'float') else 'docked')
             self.widthRequested.emit(self._lastWidth)
         else:
@@ -713,7 +720,7 @@ class SheetHost(QWidget):
         body = inner if inner is not None else page
         height = max(body.sizeHint().height(), body.minimumSizeHint().height())
         if inner is not None:
-            height += 2 * page.frameWidth()
+            height += 2 * page.frameWidth() + getattr(page, 'lineHeight', lambda: 0)()     # and the line with Apply
         for view in body.findChildren(QAbstractItemView):
             policy = view.sizePolicy().verticalPolicy()
             if not view.isVisibleTo(body) or \
@@ -853,27 +860,37 @@ class SheetHost(QWidget):
     # -------------------------------------------------------------- solver
     def applyRegions(self, regions: I.Regions) -> None:
         """Place the sheet at `regions.sheet` and the chip at `regions.schip`.
-        A request the solver laid out minimised (`'sheet' in
-        regions.minimised`) puts the host into 'min' (snap, §0.3.1)."""
-        if 'sheet' in regions.minimised and self._mode != 'min':
-            self.setMode('min')
+        A sheet the solver laid out minimised for lack of room (`'sheet' in
+        regions.minimised`) is hidden behind its chip; `mode()` stays the
+        user's, so it comes back with the room."""
+        noRoom = 'sheet' in regions.minimised and self._mode != 'min'
+        if noRoom and not self._noRoom and self._stack is not None:
+            focus = self._focusInside(self._stack)
+            self._savedFocus = (focus, self._captureEdit(focus))
+        came = self._noRoom and not noRoom and self._mode != 'min'
+        self._noRoom = noRoom
         rect = regions.sheet
         if not regions.vp.isEmpty():
             self._bounds = QRect(regions.vp.x, regions.vp.y, regions.vp.w, regions.vp.h)
-        if self._mode == 'min' or rect.isEmpty():
+        if self._mode == 'min' or noRoom or rect.isEmpty():
             self.hide()
         else:
-            if rect.w >= I.SNAP_SHEET:
+            shrunk = any(note.startswith('sheet') for note in regions.adjusted)     # not a width the user chose
+            if rect.w >= I.SNAP_SHEET and not shrunk:
                 self._lastWidth = rect.w
             self.setGeometry(rect.x, rect.y, rect.w, rect.h)
             self.show()
             self.raise_()
+            if came and self._savedFocus is not None:
+                focus, state = self._savedFocus
+                self._savedFocus = None
+                self._restoreFocus(focus, state)
         chip = self._chip
         parent = self.parentWidget()
         if parent is not None and chip.parentWidget() is not parent:
             chip.setParent(parent)
         chipRect = regions.schip
-        if self._mode == 'min' and not chipRect.isEmpty():
+        if (self._mode == 'min' or noRoom) and not chipRect.isEmpty():
             # the chip is as long as its title, so a long page name is not cut
             chip.setGeometry(chipRect.x, chipRect.y, chipRect.w,
                              max(chipRect.h, chip.sizeHint().height()))

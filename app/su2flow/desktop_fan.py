@@ -77,8 +77,8 @@ class FanDialog(QDialog):
         labels=('Pressure ratio','Temperature ratio') if ratio else ('Pressure (Pa)','Temperature (K)')
         for group,values in zip((self.low,self.high),self.cache.get(mode,((),()))):
             group.build(labels,values)
-        self.note.setText(('Ratios must be positive.' if ratio else 'Use nonnegative differences. SU2 clamps negative values.')+
-                          ' SU2 selects one row from the freestream Mach number. RPM is unused for variable jumps.')
+        self.note.setText(('Ratios must be positive.' if ratio else 'Use nonnegative differences. The solver clamps negative values.')+
+                          ' the solver selects one row from the freestream Mach number. RPM is unused for variable jumps.')
 
     def apply(self):
         try:

@@ -76,6 +76,11 @@ class NumericRows(QWidget):
         self.constant.textChanged.connect(self.changed)
         self.mode.currentIndexChanged.connect(self.changed)
 
+    @property
+    def textChanged(self):
+        """The signal of the hidden edit: the colour bar of the window follows it."""
+        return self.original.textChanged
+
     def text(self):
         return self.original.text()
 
@@ -307,9 +312,11 @@ def install():
         text = props.get("contour.levels", "")
         if text:
             try:
-                values = decode("explicit_levels", text)
+                from su2flow_ui.base.units import field_units
+                display = field_units.graphicDisplay(control._graphic)      # may convert the saved levels
+                values = decode("explicit_levels", props.get("contour.levels", ""))
                 if values:
-                    return sorted(values)
+                    return sorted(map(display.stored, values))
             except (TypeError, ValueError, OverflowError):
                 pass  # Old malformed projects retain the original display fallback.
         return levels(control, props)

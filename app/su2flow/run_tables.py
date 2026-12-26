@@ -124,7 +124,7 @@ def positioned_history(path):
     with Path(path).open(encoding='utf-8-sig',newline='') as stream:
         tecplot=Path(path).suffix=='.dat'
         if tecplot and stream.readline(64).strip()!='VARIABLES = \\':
-            raise ValueError('Expected an SU2 TECPLOT history.')
+            raise ValueError('Expected a TECPLOT history.')
         reader=csv.reader((line for line in stream if line.strip() and not line.lstrip().startswith('%')),
                           skipinitialspace=True)
         fields=[field.strip() for field in next(reader,[])]
@@ -216,7 +216,7 @@ def _zero_static_temperatures(data):
     return result
 
 
-_STATIC_WARNING="SU2 8.6.0 reported only zeros for some static temperatures. Verify these fields before use."
+_STATIC_WARNING="Reported only zeros for some static temperatures. Verify these fields before use."
 _INLET_WARNING="Sens_Vin is zero. For a velocity inlet, check the first inlet by finite differences before optimization."
 
 
@@ -286,9 +286,9 @@ def summary(data):
         return (f"{info['marker']} · {info['side']} · {rows} bump{'s' if rows!=1 else ''} · xk from DV_PARAM · "
                 f"Raw {info['objective']} gradient · VARIABLE starts at 0")
     if isinstance(data,turbo_profiles.Profile):
-        note=f'{rows} rows · {len(data)} columns · SU2 spanwise output'
+        note=f'{rows} rows · {len(data)} columns · spanwise output'
         if 'Temperature[K]' in data and np.all(data['Temperature[K]']==0):
-            note+=' · SU2 reported only zeros for static temperature. Verify that field before use.'
+            note+=' · reported only zeros for static temperature. Verify that field before use.'
         return note
     affected=_zero_static_temperatures(data)
     warning=' · '+_STATIC_WARNING+' '+', '.join(affected) if affected else ''
@@ -302,7 +302,7 @@ def summary(data):
     if isinstance(data,PositionedHistory):
         return f'{rows} rows · {len(data)} columns · Repeated labels show the original column number, starting at 1.'+warning
     if equivalent_area.PRESSURE in data:
-        note=f'{rows} stations · Cp uses freestream pressure. SU2 uses a zero target if TargetEA.dat is absent.'
+        note=f'{rows} stations · Cp uses freestream pressure. The solver uses a zero target if TargetEA.dat is absent.'
         if isinstance(data,equivalent_area.Profile):
             note+=' '+data.metadata['note']+' Differences are raw, before objective filtering.'
         return note
@@ -487,7 +487,7 @@ def station_profile(root,name,baseline=None):
     """Reshape one SU2_GEO evaluation without inferring coordinates from station IDs."""
     data=read(root,name)
     if not station_candidate(data):
-        raise ValueError('Choose a single SU2 geometry evaluation.')
+        raise ValueError('Choose a single geometry evaluation.')
     metrics={}
     ids=set()
     for field,values in data.items():
@@ -498,7 +498,7 @@ def station_profile(root,name,baseline=None):
             value=float(values[0])
             metrics.setdefault(found[2],{})[number]=value if math.isfinite(value) else None
     if not metrics or {'STATION','LOCATION'}.intersection(metrics):
-        raise ValueError('Expected unambiguous SU2 geometry station quantities.')
+        raise ValueError('Expected unambiguous geometry station quantities.')
     ids=sorted(ids)
     result={'STATION':ids}
     config=(Path(root)/name).parent/'config_GEO.cfg'

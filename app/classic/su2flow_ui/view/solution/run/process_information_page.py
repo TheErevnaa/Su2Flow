@@ -31,7 +31,7 @@ from .user_parameters_dialog import UserParametersDialog
 
 logger = logging.getLogger(__name__)
 
-SAVED_CONFIGURATION_NOTE = ('Runs a saved SU2 configuration file (.cfg) as it is. The settings of the open project '
+SAVED_CONFIGURATION_NOTE = ('Runs a saved case settings file (.cfg) as it is. The settings of the open project '
                             'are not used and not changed.')
 
 
@@ -65,13 +65,13 @@ class ProcessInformationPage(ContentPage):
 
         self.btn_generate_config = QPushButton(self.tr('Generate'))
         self.btn_generate_config.setObjectName('btn_generate_config')
-        self.btn_generate_config.setToolTip(self.tr('Write the SU2 configuration file (.cfg) of the open project.'))
+        self.btn_generate_config.setToolTip(self.tr('Write the case settings file (.cfg) of the open project.'))
         self.btn_show_config = QPushButton(self.tr('Show'))
         self.btn_show_config.setObjectName('btn_show_config')
-        self.btn_show_config.setToolTip(self.tr('Show the SU2 configuration that a run would use.'))
+        self.btn_show_config.setToolTip(self.tr('Show the case settings that a run would use.'))
         self.btn_validate_config = QPushButton(self.tr('Validate'))
         self.btn_validate_config.setObjectName('btn_validate_config')
-        self.btn_validate_config.setToolTip(self.tr('Check the SU2 settings of the open project.'))
+        self.btn_validate_config.setToolTip(self.tr('Check the settings of the open project.'))
 
         self.batchDesignRecord = QLabel(self._ui.batchCases)
         self.batchDesignRecord.setObjectName('batchDesignRecord')
@@ -226,7 +226,10 @@ class ProcessInformationPage(ContentPage):
                 self, self.tr('Export Batch Cases'), self.tr('No batch parameter is defined.'))
             return
 
-        self._dialog = QFileDialog(self, self.tr('Export Batch Parameters'), '', self.tr('Excel (*.xlsx);; CSV (*.csv)'))
+        from su2flow.file_places import EXPORT, remember, start
+        filters = self.tr('Excel (*.xlsx);; CSV (*.csv)')
+        self._dialog = QFileDialog(self, self.tr('Export Batch Parameters'), start(self, '', EXPORT, filters), filters)
+        self._dialog.fileSelected.connect(lambda p: remember(p, EXPORT, filters))
         self._dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
         self._dialog.fileSelected.connect(self._exportBatchCase)
         self._dialog.open()
@@ -239,7 +242,8 @@ class ProcessInformationPage(ContentPage):
     @qasync.asyncSlot()
     async def _statusChanged(self, status, name=None, liveStatusChanged=False):
         if self._runningMode == RunningMode.BATCH_RUNNING_MODE:
-            self._batchCaseList.updateStatus(status, name)
+            if name:        # a run without a name is not a row of the table
+                self._batchCaseList.updateStatus(status, name)
             self._updateStatus(status)
         else:
             self._updateStatus(status)
@@ -250,6 +254,7 @@ class ProcessInformationPage(ContentPage):
         self._ui.id.setText('-')
         self._ui.createTime.setText('-')
         self._ui.cancelCalculation.setVisible(active)
+        self._stopGroup.setVisible(active)
         self._ui.saveAndStopCalculation.setEnabled(active)
         for widget in (self._ui.userParametersGroup, self._ui.batchCases, self._ui.runningMode):
             widget.setDisabled(active)
@@ -327,7 +332,7 @@ class ProcessInformationPage(ContentPage):
         self._ui.runSolverOnlyFootnote.setWordWrap(True)
         self._ui.runSolverOnlyFootnote.setMinimumWidth(0)
         self._ui.saveAndStopCalculation.setToolTip(
-            self.tr('Stop the run. The checkpoints that SU2 has already written are kept.'))
+            self.tr('Stop the run. The checkpoints that the solver has already written are kept.'))
         self.statusTable.setObjectName('statusTable')
         fitTable(self.statusTable)
         self.expandStatusTable = ExpandTableButton(self.statusTable, self.tr('Item / Status / Details'), self)
@@ -399,6 +404,8 @@ class ProcessInformationPage(ContentPage):
         # Stop
         stop = QGroupBox(self.tr('Stop'), ui.calculation)
         stop.setObjectName('gw6StopGroup')
+        self._stopGroup = stop      # an empty frame without a run, see _updateStatus
+        stop.hide()
         stopRow = QHBoxLayout(stop)
         ui.saveAndStopCalculation.setText(self.tr('Save and Stop') + chr(10) + self.tr('(keep completed checkpoints)'))
         ui.cancelCalculation.setText(self.tr('Cancel Calculation') + chr(10) + self.tr('(as soon as possible)'))

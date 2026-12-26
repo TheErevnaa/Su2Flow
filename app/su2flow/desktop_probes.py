@@ -16,7 +16,7 @@ from .desktop_series import times
 def active_grid(window):
     import su2_results
     if not su2_results.active(window):
-        raise ValueError('Load an SU2 solution first.')
+        raise ValueError('Load a result first.')
     return window.su2_blocks[su2_results.region(window)]['internalMesh'].dataSet
 
 def element_samples(window,point,field):
@@ -43,7 +43,7 @@ def trace(window,point,field,element=None):
 def _location():
     from su2flow_ui.coredb.project import Project
     if not Project.loaded() or not result_files.has_case():
-        raise ValueError('Open a project to use an SU2 probe.')
+        raise ValueError('Open a project to use a probe.')
     return Project.instance().path, Path(result_files.case_root())
 
 def save_trace(data):
@@ -82,7 +82,7 @@ def attach(editor,kind,data):
         tab._column.setText(column)
         # QLineEdit.setText does not emit the textEdited signal used for autosave.
         editor._onEdited()
-    app.window.appendConsole(f'SU2 probe saved to {path}\n')
+    app.window.appendConsole(f'Probe saved to {path}\n')
     return path
 
 class ProbeDialog(QDialog):
@@ -90,7 +90,7 @@ class ProbeDialog(QDialog):
         super().__init__(editor)
         self.editor=editor
         self.kind=kind
-        self.setWindowTitle('SU2 point probe')
+        self.setWindowTitle('Point probe')
         layout=QFormLayout(self)
         from .desktop_viewport import grid
         import su2_results
@@ -119,6 +119,7 @@ class ProbeDialog(QDialog):
         self.find.clicked.connect(self.locate)
         layout.addRow(self.find)
         self.distance=QLabel()
+        self.distance.setWordWrap(True)
         layout.addRow(self.distance)
         self.target.changed.connect(self.distance.clear)
         self.coords=QLabel()
@@ -179,7 +180,10 @@ class ProbeDialog(QDialog):
 
         def found(match):
             self.point.setValue(match['point'])
-            self.distance.setText(f"Distance to mesh point  {match['distance']:.8g}")
+            low,high=self.grid.GetBounds()[::2],self.grid.GetBounds()[1::2]
+            outside=any(not a<=x<=b for a,x,b in zip(low,xyz,high))
+            self.distance.setText(f"Distance to mesh point  {match['distance']:.8g}"+
+                                  ('\nThe target lies outside the mesh. The probe uses the nearest mesh point.' if outside else ''))
 
         def search():
             from .volume_service import run_here
@@ -251,7 +255,8 @@ class ProbeDialog(QDialog):
             self.marker.GetProperty().SetColor(1.,.1,.7)
             self.marker.GetProperty().SetPointSize(13)
             self.marker.GetProperty().SetRenderPointsAsSpheres(True)
-            view.addActor(self.marker)
+            from widgets.rendering.tool_marks import mark
+            view.addActor(mark(self.marker))
         self.source.SetCenter(*self.grid.GetPoint(self.point.value()))
         view.refresh()
 
@@ -328,7 +333,7 @@ def browse(editor,kind):
     from .dg_results import names
     import su2_results
     if not times(app.window)['seconds'] and not (su2_results.active(app.window) and names(active_grid(app.window))):
-        QMessageBox.information(editor,'SU2 probe','Use File → Load SU2 time series first.')
+        QMessageBox.information(editor,'Probe','Use File → Load time series first.')
         return
     ProbeDialog(editor,kind).exec()
 
@@ -347,7 +352,7 @@ def _install_save_as():
             return await original(self,src,dst,regions)
         project,case=_location()
         if Path(src)!=project or case!=project/FileSystem.CASE_DIRECTORY_NAME:
-            raise ValueError("Save the SU2 plots from the active project's main case.")
+            raise ValueError("Save the plots from the active project's main case.")
 
         # Keep dependency copying inside the native save worker's rollback boundary.
         missing=[]
@@ -411,7 +416,7 @@ def install():
             return case_path(root,text)
         project,case=_location()
         if Path(root)!=case:
-            raise ValueError('The SU2 probe belongs to a different case.')
+            raise ValueError('The probe belongs to a different case.')
         return probe_paths.checked(text,project,case)
     PlotDefinition.toElement=xml
     PlotDefinition.fromElement=staticmethod(definition)
@@ -423,7 +428,7 @@ def install():
         init(editor,*args,**kwargs)
         for kind in ('time','fft'):
             tab=editor.tab(kind)
-            button=QPushButton('SU2 point probe…')
+            button=QPushButton('Point probe…')
             button.setObjectName('su2.probe.'+kind)
             button.clicked.connect(lambda checked=False,k=kind:browse(editor,k))
             if kind=='time':
@@ -431,3 +436,5 @@ def install():
             else:
                 tab.layout().addWidget(button)
     PlotEditor.__init__=setup
+    from . import plot_histories
+    plot_histories.install()

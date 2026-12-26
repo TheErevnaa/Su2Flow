@@ -68,7 +68,9 @@ def autoYLabel(data, extra=None) -> str:
     else:
         text = f'{bases[0]}, {bases[1]} and {len(bases) - 2} more'     # RG-77: "5 series" names nothing
     from su2flow.plot_units import axis_unit
-    units = str(extra.get('yUnits') or axis_unit(names)).strip()
+    known = getattr(data, 'attrs', {}).get('shownUnits') or {}
+    shared = set(known.values()).pop() if len(set(known.values())) == 1 else ''
+    units = str(extra.get('yUnits') or shared or axis_unit(names)).strip()
     return f'{text} [{units}]' if units and units != '-' else text
 
 
@@ -316,6 +318,8 @@ def build(data: pd.DataFrame, spec, xyBuilder):
             ax.set_yscale('log')
         if extra.get('reverseX'):
             ax.invert_xaxis()
+        if extra.get('reverseY'):
+            ax.invert_yaxis()
     if chart in ('bar', 'box', 'polar'):
         categoryX = chart == 'box' or getattr(ax, '_ffCategoryX', False)
         applyAxes(ax, dict(extra, logX=chart == 'bar' and extra.get('logX'), _categoryX=categoryX),

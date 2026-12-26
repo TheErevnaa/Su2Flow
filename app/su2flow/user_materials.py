@@ -195,8 +195,8 @@ def _arg(kind, description, nullable=False, **extra):
 
 
 ENTRY = _arg('string', 'Id of a material in your library, from materials.user_library.list.')
-SCOPE = _arg('string', 'Existing configuration scope: master or a zone name. SU2 keeps one material per scope.')
-PHASE = _arg('string', 'gas, liquid or solid. Required for a constant-density fluid, because SU2 does not store its phase.', True,
+SCOPE = _arg('string', 'Existing configuration scope: master or a zone name. The solver keeps one material per scope.')
+PHASE = _arg('string', 'gas, liquid or solid. Required for a constant-density fluid, because the solver does not store its phase.', True,
              choices=['gas', 'liquid', 'solid'])
 OVERWRITE = _arg('boolean', 'Replace an entry with the same id. Needs confirm.')
 REPLACE = _arg('boolean', 'Set true to replace an existing entry. Not needed for a new one.')
@@ -210,7 +210,7 @@ MATERIALS = _arg('object', 'Materials by name, in the form that materials.databa
 KELVIN = {'exclusiveMinimum': 0}
 TRANSFER = dict(
     entry_id=ENTRY,
-    model=_arg('string', 'SU2 model that receives the values.', choices=[
+    model=_arg('string', 'Model that receives the values.', choices=[
         'CONSTANT_DENSITY', 'BOUSSINESQ', 'INC_IDEAL_GAS', 'INC_IDEAL_GAS_POLY', 'IDEAL_GAS', 'VW_GAS', 'PR_GAS', 'CONSTANT_VISCOSITY',
         'SUTHERLAND', 'POLYNOMIAL_VISCOSITY', 'CONSTANT_CONDUCTIVITY', 'POLYNOMIAL_CONDUCTIVITY', 'CONSTANT_PRANDTL', 'SOLID',
         'ELASTICITY', 'THERMAL_EXPANSION']),
@@ -222,13 +222,13 @@ TRANSFER = dict(
     unknown_range=_arg('boolean', 'Set true to accept data that were saved without a temperature range.'))
 PREVIEW = _object(material=_TEXT, name=_TEXT, sha256=_TEXT, model=_TEXT, phase=_TEXT, pressure={'type': ['number', 'null']},
                   sources=dict(type='object', additionalProperties=_TEXT), interval=_list(_NUM), temperature=_NUM, unknown_range=_FLAG,
-                  reference={'type': 'object', 'description': 'Reference states saved with the source models. SU2 does not receive them.'},
+                  reference={'type': 'object', 'description': 'Reference states saved with the source models. The solver does not receive them.'},
                   fields=_list(_object(key=_TEXT, value={'type': ['number', 'array']}, unit=_TEXT)),
                   errors=dict(type='object', additionalProperties=_object(error=_NUM, worst=_NUM)), max_error=_NUM,
-                  curve={'type': 'object', 'description': 'Rows of temperature in K, saved value and SU2 value.'}, notes=_list(_TEXT))
+                  curve={'type': 'object', 'description': 'Rows of temperature in K, saved value and value.'}, notes=_list(_TEXT))
 SAVED = _object(id=_TEXT, message=_TEXT)
 SNAPSHOT = _object(format=_TEXT, su2_version=_TEXT, scope=_TEXT, context={'type': 'object'},
-                   settings={'type': 'object', 'description': 'SU2 text of each material setting, or null if it is not written in this scope.'},
+                   settings={'type': 'object', 'description': 'Text of each material setting, or null if it is not written in this scope.'},
                    reviews={'type': 'object', 'description': 'Saved library reviews of this scope.'})
 
 
@@ -293,7 +293,7 @@ def commands(window):
         ends = [[float(result[a]), float(result[b])] for a, b in (('pLow', 'TLow'), ('pHigh', 'THigh'))]
         return dict(result, key=key, unit=unit,
                     table={'$table2d': dict(low=ends[0], high=ends[1], values=[[float(v) for v in row] for row in result['values']])},
-                    note='SU2 8.6.0 does not read this table. Save it in your library, then transfer values at one pressure.')
+                    note='The solver does not read this table. Save it in your library, then transfer values at one pressure.')
 
     # -------------------------------------------------------------- the user library
     @command(LIBRARY+'list', _object(groups=_list(_object(group=_TEXT, entries=_list(_object(id=_TEXT, name=_TEXT, shadows=_FLAG)))),
@@ -415,7 +415,7 @@ def commands(window):
     # -------------------------------------------------------------- into SU2 settings
     @command(LIBRARY+'transfer_options', _object(material=_TEXT, name=_TEXT, sha256=_TEXT, options=_list(_object(
                  phase=_TEXT, model=_TEXT, usable=_FLAG, reason=_TEXT, sources={'type': 'object'}))),
-             entry_id=ENTRY, model={**TRANSFER['model'], 'nullable': True, 'description': 'Show one SU2 model only.'})
+             entry_id=ENTRY, model={**TRANSFER['model'], 'nullable': True, 'description': 'Show one model only.'})
     def transfer_options(entry_id, model=None):
         return transfer.options(entry_id, model)
 

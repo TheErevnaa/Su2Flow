@@ -34,7 +34,7 @@ def field_tip(frame, region=''):
     usable, other = field_names(frame, region)
     if not usable and not other:
         return rx.NO_FIELDS
-    lines = ['Fields of the loaded SU2 solution (Ctrl+Space lists them):',
+    lines = ['Fields of the loaded result (Ctrl+Space lists them):',
              *(f'{name} ({kind})' for name, kind in usable.items())]
     if other:
         lines.append('Not usable in a formula because of their names: '+', '.join(other))

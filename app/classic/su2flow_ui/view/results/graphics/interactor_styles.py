@@ -482,8 +482,12 @@ class PickToolController(QObject):
         iren = self._view.interactor()
         previous = self._previousStyle
         self._previousStyle = None
+        if self._style is not None:
+            self._style.dropped = True      # switched off: a waiting point pick must not put it back
         self._style = None
         self._mode = None
+        if self._valuesDialog is not None:      # the window of the values goes with the probe
+            self._valuesDialog.hide()
         if previous is not None:
             iren.SetInteractorStyle(previous)
         self._clearReadout()

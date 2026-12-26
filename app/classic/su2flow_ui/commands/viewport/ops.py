@@ -106,11 +106,14 @@ def operations() -> list:
                                      '(+X ... -Z: the axis; Isometric: [-1, -1, -1] with up [0, 0, 1]).'),
         live('viewport.camera.standard_view', vp, 'standardView', [
             Param('view', 'string', choices=STANDARD_VIEWS, description='a standard view direction')], errors=ng,
-            description='Scene menu Views: a standard view of the displayed graphic (no fit).'),
-        live('viewport.camera.fit', vp, 'fit', description='Fit the camera to everything shown.'),
+            description='Scene menu Views: a standard view of the displayed graphic, then fit.'),
+        live('viewport.camera.fit', vp, 'fit', [
+            Param('what', 'string', required=False, default='all', choices=('all', 'body'),
+                  description='all: everything shown; body: every wall of the mesh')],
+            description='Fit the camera to everything shown, or to the body.'),
         live('viewport.camera.snap_axis', vp, 'snapAxis',
              description='Snap the view direction and up to the closest axes.'),
-        live('viewport.camera.roll', vp, 'roll', description='Roll the camera by -90 degrees.'),
+        live('viewport.camera.roll', vp, 'roll', description='Roll the camera by -90 degrees, then fit.'),
         live('viewport.projection.set', vp, 'setProjection', [
             Param('parallel', 'boolean', description='true: parallel (orthographic) projection; false: perspective'),
             Param('remember', 'boolean', required=False, default=False,

@@ -61,7 +61,7 @@ def describe(op, params):
         'humidity at the reference temperature. Null for a fluid of fixed composition.', nullable=True,
         schema={'minimum': 0, 'maximum': 1})
     add('pressure', 'integer', 'Exact library pressure in Pa.', schema=positive)
-    add('model', 'string', 'SU2 model that receives the values.', choices=list(FIELDS), nullable=op == PREFIX+'list')
+    add('model', 'string', 'Model that receives the values.', choices=list(FIELDS), nullable=op == PREFIX+'list')
     for key, end in (('minimum', 'Lower'), ('maximum', 'Upper')):
         add(key, 'number', f'{end} temperature in K. Stay within the source data.', schema=positive)
     add('temperature', 'number', 'Temperature in K at which the values match the library.', schema=positive)

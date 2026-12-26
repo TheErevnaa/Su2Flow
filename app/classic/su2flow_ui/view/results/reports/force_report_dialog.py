@@ -84,7 +84,7 @@ class ForceReportDialog(QDialog):
             self._ui.direction.setTitle(self.tr('Direction'))
             self._ui.angles.hide()
         else:
-            self._ui.direction.setTitle(self.tr('Direction at AOA=0, AOS=0'))
+            self._ui.direction.setTitle(self.tr('Direction at zero angle of attack and sideslip'))
             self._ui.angles.show()
 
     def _exportHeaders(self):

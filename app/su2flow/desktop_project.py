@@ -69,7 +69,14 @@ def replay(window,solution,folder,restore):
     with import_worker.publishing(window,not restore):
         desktop_restore.show(window,data,restore)
 
-LOADING='The SU2 project is still loading.'
+LOADING='The project is still loading.'
+CLOSED='This project is closed. Its saved file is unchanged. Open the project again to go on.'
+LOST=('The project file has no mesh and no case settings any more. Saving is disabled and the file is unchanged.')
+
+def closed():
+    """The window is emptied for the next project. Until that one is open, nothing may be saved."""
+    if Project.loaded() and getattr(Project.instance(),'_fileDB',None) is not None:
+        Project.fileDB().su2_error=CLOSED
 
 def command_running(window):
     host=getattr(window,'_windowCommandHost',None)
@@ -82,13 +89,13 @@ def not_restored(window,db,text,box=True):
     db.su2_error=text
     window.appendConsole(plain_text(text+'\n'))
     host=getattr(window,'_windowCommandHost',None)
-    told=host is not None and host.takesError('SU2 project',text)     # an API command reads it there
+    told=host is not None and host.takesError('Project',text)     # an API command reads it there
     window.hideLoadingOverlay()
     if told:
         if host._state.get('state')!='running':       # Save As decides its own end state
             host._state={**host._state,'state':'failed','reason':'not_restored'}
     elif box:
-        QMessageBox.critical(window,'SU2 project',plain_text(text))
+        QMessageBox.critical(window,'Project',plain_text(text))
 
 def rediscover(window):
     """Runs are matched to the mesh, so look again now that it is there."""
@@ -118,10 +125,10 @@ async def restore(window,db,source,project,opened):
             window.su2_transform_busy=True
             await asyncio.to_thread(lighten,db)
     except Cancelled:
-        not_restored(window,db,'Loading the SU2 project was cancelled.'+keep,box=False)
+        not_restored(window,db,'Loading the project was cancelled.'+keep,box=False)
         return
     except Exception as exc:
-        logging.getLogger(__name__).exception('Could not restore the SU2 project')
+        logging.getLogger(__name__).exception('Could not restore the project')
         text=f"Cannot restore embedded data. {str(exc).rstrip('.')}."+keep
         if command_running(window):      # no box: the command reads it in its status
             not_restored(window,db,text)
@@ -222,7 +229,7 @@ def install(cls):
                         result[marker.name]=dict(startFace=offset,nFaces=len(marker.cells),type='patch')
                         offset+=len(marker.cells)
                     return result
-        raise ValueError(f'No SU2 region named {region!r}')
+        raise ValueError(f'No region named {region!r}')
     regions_cache.boundaryFaces=boundaries
     opened=cls._projectOpened
     async def notes(window,db,task):
@@ -244,18 +251,27 @@ def install(cls):
         return task
     def load(window):
         db=Project.fileDB()
+        window.su2_last_view=None    # A26: the view of another project
+        window.su2_report_title={}
         source=db.workingCopyPath
         try:
             if not (source.is_file() and store.embedded(source)):
-                return opened(window)
+                from . import run_rebuild
+                return run_rebuild.opened_without(window,db,opened,follow_restore)
         except Exception as exc:
             not_restored(window,db,f'Cannot restore embedded data. {exc} Saving is disabled.')
             return
+        return asyncio.ensure_future(follow_restore(window,db))
+    def follow_restore(window,db):
+        """The coroutine that reads the working copy. Nothing may save, edit or run until it has."""
         project_changed(window)
-        # Nothing may save, edit or run until the worker has read the file.
         db.su2_error=LOADING
         window.su2_transform_busy=True
-        return asyncio.ensure_future(restore(window,db,source,Project.instance().path,opened))
+        return restored(window,db)
+    async def restored(window,db):
+        from . import run_rebuild
+        await restore(window,db,db.workingCopyPath,Project.instance().path,opened)
+        asyncio.ensure_future(run_rebuild.offer(window,db,quiet=command_running(window)))
     cls._projectOpened=follow
 
     load_vtk=PolyMeshLoader.loadVtk
@@ -274,7 +290,7 @@ def install(cls):
         elif key:
             su2_results.show_field(window,key)
         db.su2_saved=state(window)
-        window.appendConsole('Restored SU2 viewport.\n')
+        window.appendConsole('Restored viewport.\n')
     PolyMeshLoader.loadVtk=vtk
     load_at_open=PolyMeshLoader.loadAtOpen
     async def at_open(loader,load_graphics,run_cancelable):
@@ -301,28 +317,42 @@ def install(cls):
         try:
             window.su2_document.current()
             data=held(window)
+            from . import shown_view
+            view=shown_view.capture(window)
+            from . import report_fields
+            title_page=report_fields.kept()
             def finish(target):
                 try:
                     store.append(target,*data)
+                    shown_view.write(target,view)
+                    report_fields.write(target,title_page)
                 except Exception as exc:
-                    raise ProjectSaveError(f'Cannot save SU2 project. {exc}') from exc
+                    raise ProjectSaveError(f'Cannot save project. {exc}') from exc
             job=snapshot(db,path)
             job.finish,job.held=finish,data
             return job
         except Exception as exc:
-            raise ProjectSaveError(f'Cannot save SU2 project. {exc}') from exc
+            raise ProjectSaveError(f'Cannot save project. {exc}') from exc
     FileDB._snapshot=capture
     saved=FileDB._markSaved
     def mark(db,job):
         saved(db,job)
         if job.held is not None:
             db.su2_saved=job.held
+        saved_mark.saved(app.window)
     FileDB._markSaved=mark
+    from . import saved_mark
+    start=cls.__init__
+    def with_saved_mark(window,*args,**kwargs):
+        start(window,*args,**kwargs)
+        saved_mark.attach(window)
+    cls.__init__=with_saved_mark
     changed=FileDB.changedSince
     def changed_since(db,job):
         window=app.window
         return changed(db,job) or (job.held is not None and
-            (bool(window.su2_document.pending) or getattr(window,'su2_transform_busy',False) or state(window)!=job.held))
+            (bool(window.su2_document.pending) or getattr(window,'su2_transform_busy',False)
+                 or saved_mark.settings_of(state(window))!=saved_mark.settings_of(job.held)))
     FileDB.changedSince=changed_since
     save_as=FileDB.saveAsInBackground
     written=FileDB._written
@@ -355,5 +385,6 @@ def install(cls):
             return False
         data=state(window)
         return bool(window.su2_document.pending or (project.isTempProject and data is not None)
-                    or data!=getattr(project._fileDB,'su2_saved',None))
+                    or saved_mark.settings_of(data)
+                    !=saved_mark.settings_of(getattr(project._fileDB,'su2_saved',None)))
     _Project.isModified=property(dirty)

@@ -7,7 +7,7 @@ from .mesh_scale import INCHES,computed,us
 def frame_review(setup):
     if (setup.get('frame') or {}).get('handedness') == 'left':
         return ('Left-handed FoamMesh frame. Review the axes and set flow angles '
-                'and signed rotation manually in SU2 settings.')
+                'and signed rotation by hand on the pages Reference Values and Dynamic Mesh.')
     return ''
 
 def vector(value):
@@ -51,7 +51,7 @@ def carried_notes(manifest,zone=None):
     number=lambda v:type(v) in (int,float) and isfinite(v)
     unit=(manifest.get('mesh') or {}).get('lengthUnit')
     if unit not in (None,'m'):
-        notes.append(f'The mesh coordinates are recorded in {unit}. SU2 does not convert them. '
+        notes.append(f'The mesh coordinates are recorded in {unit}. The solver does not convert them. '
                      'Scale the mesh to metres or use matching units for every value.')
     setup=manifest.get('setup') or {}
     for row in setup.get('surfaces') or []:
@@ -59,7 +59,7 @@ def carried_notes(manifest,zone=None):
         if (row.get('check') or {}).get('status')!='passed' or not number(row.get('hydraulicDiameter')):
             continue
         notes.append(f"{row.get('surfaceName')} · hydraulic diameter {fmt(row['hydraulicDiameter'])}. "
-                     'SU2 has no such setting. Use it when you choose inlet turbulence values.')
+                     'The solver has no such setting. Use it when you choose inlet turbulence values.')
     for row in setup.get('regions') or []:
         name=row.get('regionName') or row.get('region')
         if row.get('material'):
@@ -70,10 +70,10 @@ def carried_notes(manifest,zone=None):
     for row in setup.get('jumpSurfaces') or []:
         if number(row.get('thickness')) and row['thickness']>0:
             notes.append(f"{row.get('name') or 'Jump surface'} · thickness {fmt(row['thickness'])}. "
-                         'SU2 has no jump thickness.')
+                         'The solver has no jump thickness.')
     ratio=((setup.get('domain') or {}).get('body') or {}).get('blockageRatio')
     if number(ratio) and ratio>0:
-        notes.append(f'Blockage ratio {fmt(ratio)}. SU2 applies no blockage correction.')
+        notes.append(f'Blockage ratio {fmt(ratio)}. The solver applies no blockage correction.')
     return notes
 
 
@@ -88,7 +88,7 @@ def transfer(document,case,zone=None):
     patches={p['name']:p for p in m['patches']}
     unusable=[k for k in patches if not re.fullmatch(r'[A-Za-z0-9_.:+-]+',k)]
     if unusable:
-        raise ValueError(f"SU2 cannot use these boundary names: {', '.join(unusable)}. In FoamMesh, rename the surfaces "
+        raise ValueError(f"The solver cannot use these boundary names: {', '.join(unusable)}. In FoamMesh, rename the surfaces "
                          'with only the letters A to Z, digits and _ . : + -, then press Open in SU2Flow again.')
     def walls(values):
         names=[v.get('patch') if isinstance(v,dict) else v for v in values or []]
@@ -144,7 +144,7 @@ def transfer(document,case,zone=None):
             elif (relation.get('jumpKind') or (relation.get('jumpSurface') or {}).get('kind'))=='fan':
                 notes.append(f'{label} · matching fan surfaces. Confirm direction and pressure and temperature for MARKER_ACTDISK in boundary settings.')
             else:
-                notes.append(f'{label} · no automatic SU2 model for this jump. Review its physical conditions.')
+                notes.append(f'{label} · no automatic model for this jump. Review its physical conditions.')
             continue
         if relation.get('kind')!='periodic':
             notes.append(f'{label} needs manual coupling settings.')
@@ -179,7 +179,7 @@ def transfer(document,case,zone=None):
             if sum(abs(x)>1e-10 for x in axis)!=1 or abs(hypot(*axis)-1)>1e-8:
                 # Common/include/option_structure.inl 1751-1775 negates each angle for the way back,
                 # which undoes a rotation only when it is about one coordinate axis.
-                notes.append(f'{label} turns about an axis that is not X, Y or Z. SU2 cannot return from it by '
+                notes.append(f'{label} turns about an axis that is not X, Y or Z. The solver cannot return from it by '
                              'negating the angles. Rotate the mesh so that the axis follows a coordinate axis.')
                 paired.update(names)
                 continue
@@ -252,7 +252,7 @@ def transfer(document,case,zone=None):
         elif not review and up is not None and vector(up)==(0.,0.,1.):
             result.update(AOA=fmt(degrees(atan2(z,x))),SIDESLIP_ANGLE=fmt(degrees(atan2(y,hypot(x,z)))))
         elif not review:
-            notes.append('Verify the flow coordinate frame before specifying SU2 angles. Automatic conversion requires Z up.')
+            notes.append('Verify the flow coordinate frame before specifying angles. Automatic conversion requires Z up.')
     parts=setup.get('rotatingParts') or []
     if len(parts)==1:
         part=parts[0]

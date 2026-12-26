@@ -3,6 +3,7 @@ from hashlib import sha256
 import json
 import math
 
+from . import material_units
 from .material_review import check_polynomial, review_lines, write_review
 from .transport import MODELS, samples, valid_spans
 
@@ -14,7 +15,8 @@ def _prefix(key):
     return f'% SU2Flow {key} v1 '.encode('ascii')
 
 
-def _digest(case, scope, key, settings):
+def _digest(case, scope, key, settings, imported=None):
+    """`imported` names the unit system of the values. By default it is the one of the case."""
     if key in ('MU_POLYCOEFFS', 'KT_POLYCOEFFS'):
         coeffs = list(map(float, case.get(key, scope).value))
     else:
@@ -25,7 +27,8 @@ def _digest(case, scope, key, settings):
                 value, = value
             coeffs.append(float(value))
     # This is an edit detector. The comment cannot supply new solver values.
-    payload = json.dumps([key, settings, coeffs], separators=(',', ':'), allow_nan=False)
+    units = imported or case.get('SYSTEM_MEASUREMENTS', scope).value
+    payload = json.dumps([key, settings, coeffs, *(['US'] if units == 'US' else [])], separators=(',', ':'), allow_nan=False)
     return sha256(payload.encode('ascii')).hexdigest()
 
 
@@ -35,6 +38,8 @@ def remember(case, scope, result, tolerance):
                 *map(float, result['interval']), float(tolerance)]
     if result['model'] == 'SUTHERLAND':
         settings.append(result['stored'])
+    elif result.get('temperature') is not None:
+        settings.append(float(result['temperature']))
     write_review(case, scope, _prefix(key), [*settings, _digest(case, scope, key, settings)])
 
 
@@ -43,7 +48,7 @@ def _conductivity_note(case, scope, model):
             and case.get('SOLVER', scope).value == 'INC_RANS'
             and case.get('CONDUCTIVITY_MODEL', scope).value == model
             and case.get('TURBULENT_CONDUCTIVITY_MODEL', scope).value == 'CONSTANT_PRANDTL_TURB'):
-        return ('The fit gives molecular conductivity. SU2 reports Thermal_Conductivity '
+        return ('The fit gives molecular conductivity. The solver reports Thermal_Conductivity '
                 'with an added turbulent term of Heat_Capacity × Eddy_Viscosity / PRANDTL_TURB.')
     return ''
 
@@ -68,24 +73,26 @@ def _saved(case, scope, model):
         if len(lines) != 1 or len(lines[0]) > 512 or not current.is_set:
             return None, stale
         data = json.loads(lines[0].decode('ascii'))
-        if not isinstance(data, list) or len(data) != (8 if model == 'SUTHERLAND' else 7):
+        lengths = {'SUTHERLAND': (8,), 'CONSTANT_VISCOSITY': (7, 8), 'CONSTANT_CONDUCTIVITY': (7, 8)}.get(model, (7,))
+        if not isinstance(data, list) or len(data) not in lengths:
             return None, stale
         material, phase, pressure, lo, hi, tolerance = data[:6]
         checksum = data[-1]
         if model == 'SUTHERLAND' and type(data[6]) is not bool:
             return None, stale
+        at = data[6] if model.startswith('CONSTANT_') and len(data) == 8 else None
         if (not isinstance(material, str) or not isinstance(phase, str) or
                 type(pressure) is not int or pressure <= 0 or
                 not all(type(x) in (int, float) and math.isfinite(x) for x in (lo, hi, tolerance)) or
-                not (0 < lo < hi and 0 <= tolerance < 1) or
-                _digest(case, scope, key, data[:-1]) != checksum):
+                not (0 < lo < hi and 0 <= tolerance < math.inf) or
+                checksum not in (_digest(case, scope, key, data[:-1], 'SI'), _digest(case, scope, key, data[:-1], 'US'))):
             return None, stale
         if not model.startswith('POLYNOMIAL_'):
             from .transport import preview
             stored = model == 'SUTHERLAND' and data[6]
             review = dict(material=material, phase=phase, pressure=pressure, minimum=lo,
                           maximum=hi, stored=stored)
-            fit = preview(**review, model=model)
+            fit = preview(**review, model=model, temperature=at)
             if fit['max_sample_relative_error'] > tolerance:
                 return None, stale
             return dict(review, tolerance=tolerance), ''
@@ -96,6 +103,14 @@ def _saved(case, scope, model):
                     minimum=lo, maximum=hi, tolerance=tolerance), ''
     except (ValueError, TypeError, ArithmeticError, KeyError, OSError, RecursionError):
         return None, stale
+
+
+def _imported(case, scope, model):
+    """The unit system in which a verified review wrote its values."""
+    key = MODELS[model][0]
+    current = case.get(key, scope)
+    data = json.loads(review_lines(case.document(current.inherited_from or scope), _prefix(key))[0])
+    return 'SI' if _digest(case, scope, key, data[:-1], 'SI') == data[-1] else 'US'
 
 
 def audit(case, scope='master'):
@@ -111,9 +126,10 @@ def audit(case, scope='master'):
                 notes.append(note)
             if review:
                 key = 'INC_TEMPERATURE_INIT' if solver.startswith('INC_') else 'FREESTREAM_TEMPERATURE'
-                t = case.get(key, scope).value
-                if case.get('SYSTEM_MEASUREMENTS', scope).value != 'SI':
-                    errors.append(f'{model} was imported in SI units. Review this transfer in Materials.')
+                t = material_units.state(case, scope)
+                units = case.get('SYSTEM_MEASUREMENTS', scope).value
+                if units != _imported(case, scope, model):
+                    errors.append(f"{model} was imported in {'SI' if units == 'US' else 'US'} units. Review this transfer in Materials.")
                 elif t is None or not review['minimum'] <= float(t) <= review['maximum']:
                     errors.append(f"{key} is outside the reviewed {review['material']} {model} range "
                                   f"of {review['minimum']:g}–{review['maximum']:g} K. Review Materials.")
@@ -148,14 +164,14 @@ def audit(case, scope='master'):
                           "Restore INC_TEMPERATURE_INIT or review a new range in Materials.")
         if not math.isfinite(value) or value == 0 and key == 'MU_POLYCOEFFS':
             errors.append(f'{key} must give a positive finite value at INC_TEMPERATURE_INIT ({t:g} K). '
-                          'SU2 divides by the viscosity (CIncEulerSolver.cpp 407).')
+                          'The solver divides by the viscosity (CIncEulerSolver.cpp 407).')
         elif value <= 0:
-            notes.append(f'{key} gives {value:g} at INC_TEMPERATURE_INIT ({t:g} K). SU2 accepts it, but a positive '
+            notes.append(f'{key} gives {value:g} at INC_TEMPERATURE_INIT ({t:g} K). The solver accepts it, but a positive '
                          'value is physical.')
         # Match the upstream sequential sum used to detect an unset array.
         total = 0.0
         for coeff in coeffs:
             total += coeff
         if total == 0:
-            errors.append(f'SU2 8.6.0 treats {key} as unset when its coefficients sum to zero.')
+            errors.append(f'The solver treats {key} as unset when its coefficients sum to zero.')
     return errors, notes

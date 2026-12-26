@@ -31,10 +31,10 @@ def metadata(recipe):
     if data is None:
         return None
     if not isinstance(data,dict) or not isinstance(data.get('members'),list) or not data['members']:
-        raise ValueError('Invalid SU2 scene recipe.')
+        raise ValueError('Invalid scene recipe.')
     first=data['members'][0]
     if not isinstance(first,dict) or not first.get('uid'):
-        raise ValueError('Invalid SU2 scene graphic.')
+        raise ValueError('Invalid scene graphic.')
     # Explicitly switching the editor to another graphic selects a standalone recipe.
     return data if recipe.graphicUid==first['uid'] else None
 
@@ -149,10 +149,10 @@ def validated_members(data,lookup):
         if (not isinstance(m,dict) or type(m.get('visible')) is not bool
                 or type(m.get('opacity')) not in (int,float) or not 0<=m['opacity']<=1
                 or not isinstance(m.get('uid'),str)):
-            raise ValueError('Invalid SU2 scene member.')
+            raise ValueError('Invalid scene member.')
         uid=UUID(m['uid'])
         if uid in seen:
-            raise ValueError('Duplicate SU2 scene member.')
+            raise ValueError('Duplicate scene member.')
         if lookup(uid) is None:
             raise ValueError(f'The saved scene needs the missing graphic {uid}.')
         seen.add(uid)

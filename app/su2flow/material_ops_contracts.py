@@ -1,6 +1,6 @@
 """Argument contracts for the operations in material_ops."""
 
-PREFIXES = ("materials.fluid.", "materials.solution.", "materials.mixture.", "materials.compatibility", "wrapper.", "expressions.objective")
+PREFIXES = ("materials.fluid.", "materials.solution.", "materials.mixture.", "materials.offer.", "materials.compatibility", "wrapper.", "expressions.objective")
 
 
 def describe(op, params):
@@ -30,6 +30,29 @@ def describe(op, params):
             add(axis, "number", f"Sample {axis.upper()} coordinate in metres.")
         add("t", "number", "Sample time in seconds.", schema={"minimum": 0})
         add("dimension", "integer", "Mesh dimension.", choices=[2, 3])
+        return result
+    if op.startswith("materials.offer."):
+        add("entry", "string", "Library entry written as source:id, such as shipped:Water, classic:air or user:my_oil.")
+        add("scope", "string", "Existing configuration scope, such as master.")
+        add("groups", "array", "Property groups to write, from the preview. Null writes every group that the entry can fill.",
+            nullable=True, schema=dict(minItems=1, uniqueItems=True, items=dict(type="string", enum=[
+                "state", "viscosity", "conductivity", "solid", "elastic"])))
+        add("phase", "string", "Phase from materials.offer.states. Null takes the one nearest to the case.", nullable=True,
+            choices=["gas", "liquid", "supercritical", "solid"])
+        add("pressure", "number", "Pressure in Pa from materials.offer.states. Null takes the one nearest to the case.",
+            nullable=True, schema=positive)
+        add("composition", "number", "Composition from materials.offer.states, or relative humidity as a fraction.", nullable=True,
+            schema={"minimum": 0, "maximum": 100})
+        for key, end in (("minimum", "Lower"), ("maximum", "Upper")):
+            add(key, "number", f"{end} temperature in K. Null starts around the temperature of the case.", nullable=True, schema=positive)
+        add("temperature", "number", "Temperature in K at which a solid is read. A fluid is read at the temperature of the case.",
+            nullable=True, schema=positive)
+        add("density", "number", "Density in kg/m3 of a solid whose library entry has none.", nullable=True, schema=positive)
+        add("models", "array", "Polynomials to use instead of a constant, from better in the preview. Incompressible flow only.",
+            nullable=True, schema=dict(uniqueItems=True, items=dict(type="string", enum=["POLYNOMIAL_VISCOSITY", "POLYNOMIAL_CONDUCTIVITY"])))
+        add("limit", "number", "Relative error that needs no acceptance.", schema={"minimum": 0, "exclusiveMaximum": 1})
+        add("accept", "boolean", "Set true to take values above the limit, or without a stated temperature range.")
+        add("confirm", "boolean", "Set true after reviewing the preview. The values replace those of the configuration.")
         return result
     add("query", "string", "Case-insensitive library search.")
     add("scope", "string", "Existing configuration scope, such as master.")

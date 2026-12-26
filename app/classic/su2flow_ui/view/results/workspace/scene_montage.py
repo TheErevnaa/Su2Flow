@@ -99,7 +99,7 @@ def captionFor(view) -> str:
 # ---------------------------------------------------------------------- #
 # Screenshot tab group
 def install(page, outer) -> None:
-    from su2flow_ui.view.widgets.narrow_widgets import wrapRow
+    from su2flow_ui.view.widgets.narrow_widgets import PathNote, wrapRow
     from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGroupBox, QHBoxLayout,
                                    QLabel, QSpinBox)
     page._montageTiles = []
@@ -108,7 +108,7 @@ def install(page, outer) -> None:
     box.setToolTip(page.tr('Add the view several times (other graphics, scenes, times or '
                            'cameras), then save them as one image'))
     form = QFormLayout(box)
-    page._montageCount = QLabel()
+    page._montageCount = PathNote()
     page._montageCount.setObjectName('results.montage.count')
     form.addRow(page.tr('Views'), page._montageCount)
     page._montageColumns = QSpinBox(minimum=1, maximum=6)
@@ -162,6 +162,7 @@ def clearTiles(page) -> None:
 def saveMontage(page):
     from PySide6.QtWidgets import QMessageBox
     from su2flow_ui.view.results.graphics import scene_tools as st
+    from su2flow_ui.view.widgets.narrow_widgets import say
     folder = page._shotFolder.text().strip()
     if not page._montageTiles or not folder:
         return None
@@ -182,7 +183,7 @@ def saveMontage(page):
         MediaService().announce(path)
     except Exception:                                   # noqa: BLE001
         logger.debug('montage not announced', exc_info=True)
-    page._montageCount.setText(page.tr('Saved {0}').format(Path(path).as_posix()))
+    say(page._montageCount, page.tr('Saved {0}').format(path), path)
     return path
 
 

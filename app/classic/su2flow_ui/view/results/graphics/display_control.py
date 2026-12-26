@@ -37,7 +37,7 @@ from su2flow_ui.base.graphic.display_item import DisplayItem
 from su2flow_ui.base.scaffold.scaffolds_db import ScaffoldsDB
 from su2flow_ui.case_io.solver_field import getSolverFieldName
 from su2flow_ui.view.results.graphics import busy_overlay, graphic_eye, legend_units
-from su2flow_ui.view.results.graphics import offthread_jobs as offthread
+from su2flow_ui.view.results.graphics import edge_fade, offthread_jobs as offthread
 
 from su2flow_core.vtk_threads import vtk_run_in_thread
 from widgets.rendering.rendering_widget import RenderingWidget
@@ -45,7 +45,7 @@ from widgets.rendering.rendering_widget import RenderingWidget
 logger = logging.getLogger(__name__)
 
 
-def defaultLight(scalarColoured: bool = True):
+def defaultLight(scalarColoured: bool = True, lit: bool = False):
     """R6-GFX-01: default (ambient, diffuse) of a graphic actor.
 
     A surface coloured by a field is drawn UNLIT (ambient 1, diffuse 0), so the
@@ -53,7 +53,7 @@ def defaultLight(scalarColoured: bool = True):
     unlit; the lit 0.3 / 0.3 default measured pixel = 0.52 x legend + 97, CV-01).
     A solid-colour actor keeps the shaded 0.3 / 0.3 look.  The ``light.ambient``
     / ``light.diffuse`` properties still override this default."""
-    return (1.0, 0.0) if scalarColoured else (0.3, 0.3)
+    return (1.0, 0.0) if scalarColoured and not lit else (0.3, 0.3)
 
 
 class ColorMode(Enum):
@@ -98,6 +98,7 @@ class DisplayControl(QTreeWidgetItem):
         self._useNodeValues = useNodeValues
         self._lookupTable = lookupTable
         self._view = view
+        edge_fade.watch(view)
         self._layerRegistry = layerRegistry
         self._layerOwner = layerOwner or f'display:{did}'
         self._processorLookupTable = rankColours()
@@ -123,7 +124,7 @@ class DisplayControl(QTreeWidgetItem):
 
         self._scaffoldActor: vtkActor = vtkActor()
         self._scaffoldActor.SetMapper(self._scaffoldMapper)
-        _amb, _dif = defaultLight(not displayItem.solidColor)
+        _amb, _dif = defaultLight(not displayItem.solidColor, getattr(view, 'litFields', False))
         self._scaffoldActor.GetProperty().SetDiffuse(_dif)
         self._scaffoldActor.GetProperty().SetOpacity(displayItem.opacity)
         self._scaffoldActor.GetProperty().SetAmbient(_amb)
@@ -197,16 +198,23 @@ class DisplayControl(QTreeWidgetItem):
         from the DisplayItem to the live actors so an external edit (Results
         workspace) renders immediately. Mirrors the per-property setters; does
         not touch the data pipeline or call markUpdated()."""
-        item = self._displayItem
-
         graphic_eye.sync(self); self._applyLegendVisibility(); self._legendChanged()
+        self._applyAppearance()
+        self._updateColorColumn()
+        self._view.refresh()
 
+    def _applyAppearance(self):
+        """Opacity, colour, colour by field, hidden sides and display mode of the item on every live actor."""
+        item = self._displayItem
         opacity = item.opacity
         self._scaffoldActor.GetProperty().SetOpacity(opacity)
         if self._vectorActor is not None:
             self._vectorActor.GetProperty().SetOpacity(opacity)
         if self._streamActor is not None:
             self._streamActor.GetProperty().SetOpacity(opacity)
+        if self._streamArrowActor is not None:
+            self._streamArrowActor.GetProperty().SetOpacity(opacity)
+        self._scaffoldActor.GetProperty().SetFrontfaceCulling(bool(item.frontFaceCulling))
 
         r, g, b = item.color.redF(), item.color.greenF(), item.color.blueF()
         self._scaffoldActor.GetProperty().SetColor(r, g, b)
@@ -234,11 +242,7 @@ class DisplayControl(QTreeWidgetItem):
             if self._streamArrowMapper is not None:
                 self._streamArrowMapper.ScalarVisibilityOn()
 
-        if not self._highlighted:
-            self._applyDisplayMode()
-
-        self._updateColorColumn()
-        self._view.refresh()
+        self._applyDisplayMode()        # a selected surface too: its mark is a frame of its own
 
     # def setField(self, field: Field, useNodeValues: bool):
     #     if field == self._field and useNodeValues == self._useNodeValues:
@@ -306,10 +310,8 @@ class DisplayControl(QTreeWidgetItem):
         for mapper in mappers:
             if mapper is None:
                 continue
-            if banded:
-                mapper.InterpolateScalarsBeforeMappingOff()
-            else:
-                mapper.InterpolateScalarsBeforeMappingOn()
+            from su2flow_ui.base.render.representation import interpolateColours
+            interpolateColours(mapper, banded)
 
     @property
     def opacity(self) -> float:
@@ -420,8 +422,7 @@ class DisplayControl(QTreeWidgetItem):
 
         await _gfx.item_apply(self._displayItem)
 
-        if not self._highlighted:
-            self._applyDisplayMode()
+        self._applyDisplayMode()
 
     def _applyDisplayMode(self):
         props = self._displayItem.properties
@@ -439,14 +440,16 @@ class DisplayControl(QTreeWidgetItem):
         if edgeColor.isValid():
             self._scaffoldActor.GetProperty().SetEdgeColor(
                 edgeColor.redF(), edgeColor.greenF(), edgeColor.blueF())
-        _amb, _dif = defaultLight(not self._displayItem.solidColor)
+        _amb, _dif = defaultLight(not self._displayItem.solidColor, getattr(getattr(self, '_view', None), 'litFields', False))
         if getattr(self, '_streamActor', None) is not None:
             self._streamActor.GetProperty().SetAmbient(_amb)
             self._streamActor.GetProperty().SetDiffuse(_dif)
-        self._scaffoldActor.GetProperty().SetAmbient(
-            propsutil.getFloat(props, 'light.ambient', _amb))
-        self._scaffoldActor.GetProperty().SetDiffuse(
-            propsutil.getFloat(props, 'light.diffuse', _dif))
+        ambient = propsutil.getFloat(props, 'light.ambient', _amb)
+        diffuse = propsutil.getFloat(props, 'light.diffuse', _dif)
+        if getattr(getattr(self, '_view', None), 'litFields', False) and (ambient, diffuse) == (1.0, 0.0):
+            ambient, diffuse = 0.3, 0.3         # a stored "unlit" means the same as the default
+        self._scaffoldActor.GetProperty().SetAmbient(ambient)
+        self._scaffoldActor.GetProperty().SetDiffuse(diffuse)
 
     async def cullFrontFace(self):
         self._displayItem.frontFaceCulling = True
@@ -695,6 +698,8 @@ class DisplayControl(QTreeWidgetItem):
         self._vectorMapper.UseLookupTableScalarRangeOn()
         self._vectorMapper.SetLookupTable(self._lookupTable)
         self._vectorMapper.SetScalarModeToUsePointFieldData()
+        from su2flow import stream_start
+        stream_start.in_front(self._vectorMapper)     # arrows are not cut by the surface they stand on
 
         self._vectorActor = vtkActor()
         self._vectorActor.SetMapper(self._vectorMapper)
@@ -859,6 +864,7 @@ class DisplayControl(QTreeWidgetItem):
         self._streamMask.SetOnRatio(1)
         self._streamMask.RandomModeOn()
         self._streamMask.SetRandomModeType(vtkMaskPoints.SPATIALLY_STRATIFIED)
+        self._streamMask.SetRandomSeed(self._displayItem.scaffoldUuid.int % 2**31)     # the same lines each time
 
         # R11.14 A2.4 P3: the window's tracer holds the settings and shows the
         # last trace; the trace itself is the volume operation stream.trace
@@ -870,10 +876,12 @@ class DisplayControl(QTreeWidgetItem):
         self._streamMapper.UseLookupTableScalarRangeOn()
         self._streamMapper.SetLookupTable(self._lookupTable)
         self._streamMapper.SetScalarModeToUsePointFieldData()
+        from su2flow import stream_start
+        stream_start.in_front(self._streamMapper)
 
         self._streamActor = vtkActor()
         self._streamActor.SetMapper(self._streamMapper)
-        _amb, _dif = defaultLight(not self._displayItem.solidColor)
+        _amb, _dif = defaultLight(not self._displayItem.solidColor, getattr(getattr(self, '_view', None), 'litFields', False))
         self._streamActor.GetProperty().SetDiffuse(_dif)
         self._streamActor.GetProperty().SetAmbient(_amb)
         self._streamActor.SetObjectName(str(self._did))
@@ -1054,6 +1062,7 @@ class DisplayControl(QTreeWidgetItem):
             # ---- coloring: field / time-of-flight / seed id (R2-T4) ----------
             if self._displayItem.solidColor:
                 self._streamMapper.ScalarVisibilityOff()
+                self._streamActor.GetProperty().SetColor(*self._displayItem.color.getRgbF()[:3])
             elif colorMode == 'tof':
                 self._streamMapper.ScalarVisibilityOn()
                 self._streamMapper.SetScalarModeToUsePointFieldData()
@@ -1485,6 +1494,10 @@ class DisplayControl(QTreeWidgetItem):
         props = self._displayItem.properties
         mode = propsutil.getStr(props, 'contour.mode', '')
         wantLines = mode in ('lines', 'both')
+        hide = mode == 'lines'                      # mode Lines draws no filled surface
+        if hide or getattr(self, '_surfaceHidden', False):
+            self._surfaceHidden = hide
+            self._scaffoldActor.SetVisibility(self._displayItem.visibility and not hide)
 
         if not wantLines or self._displayItem.dataSet is None:
             self._contourJob.supersede()
@@ -2053,7 +2066,8 @@ class DisplayControl(QTreeWidgetItem):
         Without the keys the legacy look stays (1.5 px, near-black)."""
         actor.GetProperty().SetLineWidth(
             max(0.1, propsutil.getFloat(props, 'contour.lineWidth', 1.5)))
-        colour = propsutil.getStr(props, 'contour.lineColor', '')
+        colour = propsutil.getStr(props, 'contour.lineColor', '') \
+            or ('field' if propsutil.getStr(props, 'contour.mode', '') == 'lines' else '')
         lineMapper = mapper.GetPolyDataMapper() if hasattr(mapper, 'GetPolyDataMapper') \
             else mapper
         if colour == 'field':
@@ -2128,7 +2142,7 @@ class DisplayControl(QTreeWidgetItem):
         # GH RS S-P1: model units adapt the step (RK45); metres keep the old rule
         return self.STREAM_INTEGRATORS[stream_scale.defaultIntegrator(self._graphic)]
 
-    AUTO_VECTOR_SCALE_FRACTION = 0.1   # longest arrow = 10 % of the model diagonal
+    AUTO_VECTOR_SCALE_FRACTION = 0.05  # longest arrow = 5 % of the model diagonal
 
     def _vectorScaleFactor(self) -> float:
         """G-16: one metre per unit of the vector drew arrows many times the
@@ -2525,7 +2539,8 @@ def _frameOn(self) -> None:
         look.SetColor(*_FRAME_COLOUR)
         look.SetLineWidth(2.5)
         look.LightingOff()
-        self._frameActor = actor
+        from widgets.rendering.tool_marks import mark
+        self._frameActor = mark(actor)
         self._addActor(actor)
     self._frameSource.SetBounds(bounds)
     _syncFrame(self)
@@ -2577,6 +2592,8 @@ def _syncFrame(self) -> None:
     if frame is not None:
         actors = (self._scaffoldActor, self._vectorActor, self._streamActor)
         frame.SetVisibility(any(a is not None and a.GetVisibility() for a in actors))
+    from su2flow_ui.view.results.graphics import view_mode
+    view_mode.syncList(self)
 
 
 def _withFrame(name: str) -> None:

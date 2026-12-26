@@ -66,7 +66,8 @@ def writeTextFile(path, text: str) -> bytes:
     """Write ``text`` (UTF-8) to ``path`` through a temp file + ``os.replace``;
     the old file is untouched on failure.  Returns the bytes written."""
     path = Path(path)
-    payload = text.encode('utf-8')
+    # Excel reads a CSV file as UTF-8 only when it starts with the mark EF BB BF.
+    payload = text.encode('utf-8-sig' if path.suffix.lower() == '.csv' else 'utf-8')
     fd, tmp = tempfile.mkstemp(prefix=f'.{path.name}.', suffix='.tmp', dir=str(path.parent))
     try:
         with os.fdopen(fd, 'wb') as handle:

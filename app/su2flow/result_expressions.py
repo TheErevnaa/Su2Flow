@@ -16,9 +16,10 @@ from . import desktop_classic_api as classic, quantity_times, result_expressions
 
 TEXT_LIMIT = 8192
 VALUE_LIMIT = 100_000
-NO_FIELDS = 'Load an SU2 solution first. Its fields are the names an expression may use.'
+NO_FIELDS = 'Load a result first. Its fields are the names an expression may use.'
 NO_FUNCTION_OBJECT = 'None. SU2Flow evaluates the expression.'
 _FRAME = ContextVar('su2flow_expression_frame', default=None)
+UNCHECKED = 'Checked when a result is loaded.'
 
 # OpenFOAM name -> SU2 8.6.0 volume field, SU2_CFD/src/output/CFlowOutput.cpp 1361-1371 and
 # CFlowIncOutput.cpp 328-359. Shown as a hint only: SU2 pressure is not a kinematic pressure,
@@ -110,6 +111,43 @@ class _Unloaded:
         return None
 
 
+class _Expected(_Unloaded):
+    """No solution yet: the names this case will write, and any other name a stored formula uses.
+    A name SU2Flow does not know is noted, not refused: it is checked when a result is loaded."""
+
+    def __init__(self, window, text):
+        from su2flow_ui.base.expression.expression import ExpressionManager, FunctionManager
+        from .result_expression_names import referenced, written
+        document = getattr(window, 'su2_document', None)
+        self.blocks, found = {}, written(document)
+        stored = ExpressionManager.getExpressions()
+        ours = {x.name for x in stored} | {f.name for f in FunctionManager.getFunctions()}
+        self.unknown = sorted(referenced(text)-set(found)-ours)
+        for record in stored:
+            for name in referenced(record.expressionText)-ours-set(found):
+                found[name] = 1
+        for name in self.unknown:
+            found[name] = 1
+        self.found = {name: (_Array(size), 'point') for name, size in found.items()}
+
+    def fields(self, region):
+        return self.found
+
+    def note(self):
+        if not self.unknown:
+            return UNCHECKED
+        hints = [f'{n} (the solver writes {SU2_NAMES[n]})' if n in SU2_NAMES else n for n in self.unknown]
+        return f'{UNCHECKED} Not a field this case is known to write: {", ".join(hints)}.'
+
+
+class _Array:
+    def __init__(self, components):
+        self.components = components
+
+    def GetNumberOfComponents(self):
+        return self.components
+
+
 @lru_cache(maxsize=None)
 def _resolver_class():
     from su2flow_ui.base.expressions import FType
@@ -198,15 +236,15 @@ def _checking(original):
         if frame is None:
             return original(cfg)
         loaded = not isinstance(frame, _Unloaded)
+        if not loaded:
+            frame = _Expected(su2_window(), cfg.expressionText or '')
 
         def refused(text):
             return dict(state='invalid', message=text, type_name=None, warning=None, preview=None)
         with using(frame):
             if cfg.name and cfg.expressionText:
-                if not loaded:
-                    return refused(NO_FIELDS)
-                if cfg.region and cfg.region not in frame.blocks:
-                    return refused('Choose a zone in the loaded SU2 solution.')
+                if loaded and cfg.region and cfg.region not in frame.blocks:
+                    return refused('Choose a zone in the loaded result.')
                 try:
                     _formula(cfg.expressionText, 'The expression')
                 except ValueError as exc:
@@ -215,6 +253,8 @@ def _checking(original):
                 state = original(cfg)
             except (ArithmeticError, RecursionError):
                 return refused('The expression is nested too deeply or holds a number out of range.')
+        if not loaded and state['state'] == 'valid':
+            state['warning'] = frame.note()
         if state['message']:
             state['message'] = explain(state['message'], loaded)
         if state['preview']:
@@ -247,11 +287,11 @@ def explain(text, loaded=True):
     text = str(text).replace('\u2717 ', '')
     match = re.search(r'unknown identifier: ([\w.]+)', text)
     if match and not loaded:
-        return NO_FIELDS
+        return UNCHECKED
     if match:
         name = match.group(1)
         if name in SU2_NAMES:
-            hint = f'. SU2 writes {SU2_NAMES[name]}.'
+            hint = f'. The solver writes {SU2_NAMES[name]}.'
         elif re.fullmatch(r'\w+_[xyz]', name):
             hint = f'. Write a vector component as {name[:-2]}.{name[-1]}.'
         else:
@@ -291,12 +331,12 @@ def _formula(value, name):
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and node.id in RESERVED_PATCH_SYMBOLS \
                 and not (node.id == 'pos' and id(node) in called):
-            raise ValueError(f'{node.id} is a boundary value. Expressions on SU2 results use volume fields.')
+            raise ValueError(f'{node.id} is a boundary value. Expressions on results use volume fields.')
 
 
 def _region(window, value):
     if value and value not in (getattr(window, 'su2_blocks', None) or {}):
-        raise ValueError('Choose a zone in the loaded SU2 solution.')
+        raise ValueError('Choose a zone in the loaded result.')
 
 
 def _expression(window, values):
@@ -321,7 +361,7 @@ def _expression(window, values):
 
 def _volume(values):
     if values.get('context', 'volume') != 'volume':
-        raise ValueError('Expressions on SU2 results use the volume context only.')
+        raise ValueError('Expressions on results use the volume context only.')
 
 
 def _names_of(window, values):
@@ -366,7 +406,7 @@ def association(program, fields):
     """'point' or 'cell', the place of every field a program reads."""
     used = {}
     if not program['fields']:
-        raise ValueError('Use at least one SU2 field in the expression.')
+        raise ValueError('Use at least one field in the expression.')
     for name in program['fields']:
         used.setdefault(fields[name][1], name)
     if len(used) > 1:
@@ -422,7 +462,7 @@ def calculate(expression, frame, region='', cells=None, points=None):
                       quantity='value' if values.ndim == 1 else 'magnitude')
     ids, other, wrong = (points, cells, 'cells') if place == 'point' else (cells, points, 'points')
     if other is not None:
-        raise ValueError(f'These SU2 values belong to mesh {place}s. Select {place}s, not {wrong}.')
+        raise ValueError(f'These values belong to mesh {place}s. Select {place}s, not {wrong}.')
     notes = []
     bad = int(count - finite.sum())
     if bad:
@@ -437,14 +477,14 @@ def calculate(expression, frame, region='', cells=None, points=None):
         notes.append(f'More than {VALUE_LIMIT} numbers: values are left out. Select {place}s to read them.')
     inferred = checked.inferred_dimensions
     if inferred is None:
-        notes.append('SU2 states no units for this combination of fields, so the declared dimensions are unverified.')
+        notes.append('The solver states no units for this combination of fields, so the declared dimensions are unverified.')
     return dict(expression_id=str(expression.uuid), name=expression.name,
                 field_name=expression_field_name(expression), time=frame.stamp, region=region,
                 association=place, result_type=checked.result_type.name.lower(), shape=shape, ids=ids,
                 values=_plain(values.tolist()) if listed else None,
                 finite_mask=finite.tolist() if listed else None, statistics=statistics,
                 dimensions=None if inferred is None else list(inferred),
-                declared_dimensions=expression.dimensions, source='loaded SU2 fields', note=' '.join(notes))
+                declared_dimensions=expression.dimensions, source='loaded fields', note=' '.join(notes))
 
 
 def _time(value):
@@ -477,16 +517,16 @@ def evaluate(window, id, time='latest', region='', cells=None, points=None):
 _ID = 'Expression ID from results.expressions.list.'
 _FID = 'Function ID from results.expressions.functions.'
 _ETAG = 'Etag read with the record. A changed record is refused.'
-_FIELDS = ('Fields: text (the formula on SU2 field names), dimensions (seven whole numbers for kg, m, s, K, mol, A, cd), '
+_FIELDS = ('Fields: text (the formula on field names), dimensions (seven whole numbers for kg, m, s, K, mol, A, cd), '
            'name, field_name and region.')
 _CALL = ('Fields: name, params (a list of {name, type, dims}), body, result_type (scalar or vector), result_dims '
          'and description. The body uses only its parameters.')
 _REMOVE = {'policy': 'Clear all references before removal.', 'if_match': 'Supply the current etag.'}
 _TEXTS = dict(name='Expression name. Other expressions refer to it by this name.',
-              expression='Formula on SU2 field names, for example mag(Velocity)*2.',
+              expression='Formula on field names, for example mag(Velocity)*2.',
               dimensions='Seven whole numbers in brackets for kg, m, s, K, mol, A, cd.',
               field_name='Name of the evaluated field. Empty uses the expression name.',
-              region='Loaded SU2 region. Empty uses the selected region.')
+              region='Loaded region. Empty uses the selected region.')
 R = classic.Route
 # name: (route, needs loaded SU2 fields)
 ROUTES = {
@@ -547,7 +587,7 @@ _EVALUATE = {
     'cells': dict(type='array', nullable=True, schema={'items': {'type': 'integer', 'minimum': 0}, 'minItems': 1},
                   description='Zero-based cell IDs, for an expression on cell fields. Null reads every cell.'),
     'points': dict(type='array', nullable=True, schema={'items': {'type': 'integer', 'minimum': 0}, 'minItems': 1},
-                   description='Zero-based mesh point IDs, for an expression on SU2 point fields. Null reads every point.'),
+                   description='Zero-based mesh point IDs, for an expression on point fields. Null reads every point.'),
 }
 _EVALUATED = dict(
     type='object', required=['expression_id', 'association', 'values', 'statistics'],
@@ -569,7 +609,12 @@ def _stored(window, op, route, needs_fields):
 
     async def invoke(**values):
         classic.GUARDS['store'](window, values)
-        with using(_frame(window, needs_fields)) as frame:
+        frame = _frame(window, False)
+        if needs_fields and isinstance(frame, _Unloaded):    # prepared before a run: known names, no values
+            spec = values.get('spec') or values.get('patch') or values
+            text = spec.get('text') or spec.get('expression') or '' if isinstance(spec, dict) else ''
+            frame = _Expected(window, text if isinstance(text, str) else '')
+        with using(frame):
             loaded = not isinstance(frame, _Unloaded)
             try:
                 result = _told(await routed(**values), loaded)

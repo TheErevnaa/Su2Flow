@@ -140,6 +140,9 @@ def keepClear(view, obstacles: Optional[Iterable[PxRect]] = None) -> bool:
     canvas = getattr(view, '_view', None)
     if canvas is None:
         return False
+    from su2flow_ui.view.results.graphics import split_parts
+    if split_parts.extras(view):        # the parts lie between the panels
+        return False
     width, height = canvas.width(), canvas.height()
     if width < 50 or height < 50:
         return False

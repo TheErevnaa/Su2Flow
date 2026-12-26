@@ -3,7 +3,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox,QComboBox,QDialog,QDialogButtonBox,QGridLayout,
     QGroupBox,QLabel,QLineEdit,QScrollArea,QVBoxLayout,QWidget)
 from .boundary_names import shown
-from .inlet_driver import LABELS,FieldError
+from .field_errors import corrections,mark,state
+from .inlet_driver import LABELS,FieldError,expression
 from .desktop_boundary_functions import attach
 
 
@@ -44,11 +45,11 @@ class InletDialog(QDialog):
                 title=LABELS[kind][i] if i<2 else 'Direction'
                 use=QCheckBox(title)
                 use.setChecked(key in current)
-                grid.addWidget(use,i,0,1,2 if i==2 else 1)
+                grid.addWidget(use,2*i,0,1,2 if i==2 else 1)        # the row between is for box_notes
                 boxes=[]
                 if i==2:
                     vector=QGridLayout()
-                    grid.addLayout(vector,i+1,0,1,2)
+                    grid.addLayout(vector,2*i+1,0,1,2)
                 fields[key]=(use,boxes)
                 for j in range(3 if i==2 else 1):
                     initial=current.get(key)
@@ -60,6 +61,9 @@ class InletDialog(QDialog):
                     attach(box)
                     if info:
                         box.setPlaceholderText(str(info['defaults'][i+j]))
+                    box.setProperty('su2_help',box.toolTip())
+                    box.textEdited.connect(lambda _:self.feedback.clear())
+                    use.toggled.connect(lambda on,box=box:self.unused(box,on))
                     box.setEnabled(use.isChecked())
                     use.toggled.connect(box.setEnabled)
                     boxes.append(box)
@@ -67,10 +71,10 @@ class InletDialog(QDialog):
                         vector.addWidget(box,0,j)
                         vector.addWidget(QLabel('XYZ'[j]),1,j)
                     else:
-                        grid.addWidget(box,i,1)
+                        grid.addWidget(box,2*i,1)
                 if not allowed:
                     grid.addWidget(QLabel('Assignment changed. Clear this override or restore its inlet settings.',
-                                          wordWrap=True),i+5,0,1,2)
+                                          wordWrap=True),i+7,0,1,2)
         if not self.entries:
             column.addWidget(QLabel('Assign an inlet and its type before adding formulas.',wordWrap=True))
         column.addStretch()
@@ -102,7 +106,33 @@ class InletDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
+    def unused(self,box,on):
+        """A value that is not overridden asks for nothing."""
+        self.feedback.clear()
+        if not on and box.property('su2_error'):
+            state(box)
+
+    @staticmethod
+    def problem(box):
+        try:
+            expression(box.text())
+        except ValueError as exc:
+            return box.accessibleName()+' / '+shown(exc)
+        return ''
+
+    def correct(self,boxes):
+        self.feedback.setText(corrections(len(boxes)))
+        self.scroll.ensureWidgetVisible(boxes[0])
+        boxes[0].setFocus()
+        boxes[0].selectAll()
+
     def process(self,save):
+        used=[box for entries in self.entries.values() for use,boxes in entries.values() if use.isChecked() for box in boxes]
+        found=[self.problem(box) for box in used]
+        mark(used,found,self.problem)
+        if any(found):
+            self.correct([box for box,text in zip(used,found) if text])
+            return
         try:
             if (self.session is not self.document.session or self.session.case is not self.original
                     or self.document.pending):
@@ -134,7 +164,6 @@ class InletDialog(QDialog):
             self.feedback.setText(shown(exc))
             if isinstance(exc,FieldError):
                 box=self.entries[exc.pair][exc.key][1][exc.index]
-                self.scroll.ensureWidgetVisible(box)
-                box.setFocus()
-                box.selectAll()
+                mark([box],[shown(exc)],self.problem)
+                self.correct([box])
 

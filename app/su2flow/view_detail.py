@@ -91,7 +91,7 @@ class OverlayDetail:
         try:
             data = await vtk_run_in_thread(reduced, *args)
         except Exception:               # the overlay is then drawn in full
-            logger.warning('The reduced SU2 overlay was not built.', exc_info=True)
+            logger.warning('The reduced overlay was not built.', exc_info=True)
             return
         if token == self.token and data is not None and data.GetNumberOfCells():
             self._install(data, key)

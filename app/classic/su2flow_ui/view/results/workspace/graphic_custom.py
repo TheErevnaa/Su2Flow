@@ -39,7 +39,7 @@ NEW_GRAPHIC_MENU = (
     ('On surfaces', (('Contour', 'contour'), ('Vectors', 'vectors'), ('Contour on mid-plane', 'midContour'), ('Vectors on mid-plane', 'midVectors'))),  # midX: register 591
     ('Lines', (('Streamlines', 'pathlines'),)),
     ('More graphics', (('Vortex cores (Q, λ2)', 'custom:vortex'),
-                       ('Oil-flow (wall) pathlines', 'custom:oil'),
+                       ('Oil-flow lines on a wall', 'custom:oil'),
                        ('Zone surfaces', 'custom:zone'),
                        ('Mesh-quality fields', 'custom:mqf'),
                        ('Mesh display', 'mesh'))),
@@ -62,6 +62,18 @@ def populateNewGraphicMenu(menu, workspace) -> list:
             action.triggered.connect(lambda _c=False, k=key: runNewGraphic(workspace, k))
             actions.append(action)
     _gateMenuOnce(menu)     # FA-A47-2; RG-92: the entries are read from the menu when it opens
+    syncNewGraphicEntries(actions)
+    return actions
+
+
+def populateMoreGraphicsMenu(menu, workspace) -> list:
+    """The More graphics entries of New > Graphics, for the + of that group."""
+    actions = []
+    for label, key in dict(NEW_GRAPHIC_MENU)['More graphics']:
+        action = menu.addAction(menu.tr(label))
+        action.setData(key)
+        action.triggered.connect(lambda _c=False, k=key: runNewGraphic(workspace, k))
+        actions.append(action)
     syncNewGraphicEntries(actions)
     return actions
 
@@ -90,8 +102,8 @@ def runNewGraphic(workspace, key: str):
     ck = key.split(':', 1)[1]
     graphic, times = newCustomGraphic(workspace, ck)
     if graphic is None:
-        QMessageBox.warning(workspace, workspace.tr('New graphic'),
-                            workspace.tr('No results to display yet.'))
+        from su2flow import no_results_yet
+        no_results_yet.tell(workspace, workspace.tr('New graphic'), workspace.tr('No results to display yet.'))
         return None
     from .graphic_editor import CUSTOM_KINDS, GraphicEditor
     editor = GraphicEditor(workspace)
@@ -187,7 +199,7 @@ class Definition:
         if self._panel._list.count():
             f.row('Zones', self._panel._list)
         else:
-            f.info('Zones', 'Needs a multizone SU2 mesh')
+            f.info('Zones', 'Needs a multizone mesh')
         f.info('Draws', 'The outer faces of each zone')
 
     def _build_mqf(self, f):
@@ -201,6 +213,7 @@ class Definition:
             box.setObjectName(f'results.graphicEditor.mqf.{label}')
             box.setProperty('keyword', keyword)
             box.setChecked(keyword in stored)
+            box.toggled.connect(lambda _on: self._editor._saveButton.setEnabled(True))
             boxes.append(box)
         f.row('Fields', boxes[:3])
         f.row('', boxes[3:])
@@ -337,6 +350,7 @@ class Definition:
             logger.exception('mesh-quality fields failed')
             self._editor._message.setText(self._editor.tr(
                 'Mesh-quality field generation failed: {}').format(exc))
+            self._editor._noField = True      # Save stays off until a tick changes
             return False
         self.ran.append(('mqf', self._graphic.time))
         return True
@@ -510,6 +524,18 @@ async def _drawScaffold(graphic, scaffold, former=None):
         await _gfx.item_remove(graphic, former.scaffoldUuid)
     item.properties[VORTEX_ITEM] = 'true'
     await _addAndScale(graphic, item)
+    if former is not None:
+        await _removeUnused(former)
+
+
+async def _removeUnused(former) -> None:
+    """Delete the surface this graphic made before, when nothing draws or reports it now."""
+    from su2flow_ui.base.scaffold.scaffolds_db import ScaffoldsDB
+    if former.properties.get(VORTEX_ITEM) != 'true':
+        return
+    scaffold = ScaffoldsDB().findScaffold(former.scaffoldUuid)
+    if scaffold is not None and not ScaffoldsDB().scaffoldReferences(former.scaffoldUuid):
+        await ScaffoldsDB().removeScaffold(scaffold)
 
 
 async def _addAndScale(graphic, item):

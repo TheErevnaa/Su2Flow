@@ -223,12 +223,62 @@ def _install_probe():
         valid = vtk_to_numpy(data.GetArray("vtkValidPointMask")).astype(bool)
         if key is not None:
             _check_tetra(grid, pts, data, key, valid)
+        _on_the_wall(grid, pts, data, valid)
         names = [data.GetArrayName(i) for i in range(data.GetNumberOfArrays())]
         return valid, [(name, vtk_to_numpy(data.GetArray(i))) for i, name in enumerate(names)
                        if name not in ("vtkValidPointMask", key)]
 
     probe_arrays.su2_strict = True
     number_ops.probeArrays = probe_arrays
+
+
+WALL = 1e-6     # of the model size: a point this near lies on the wall
+
+
+def _on_the_wall(grid, pts, data, valid):
+    """A point that round-off left just outside takes the value of the nearest point of the model, nothing beyond."""
+    from vtkmodules.util.numpy_support import vtk_to_numpy
+    from vtkmodules.util.vtkConstants import VTK_TETRA
+    from vtkmodules.vtkCommonCore import reference
+    from vtkmodules.vtkCommonDataModel import vtkDataSetAttributes, vtkGenericCell, vtkStaticCellLocator
+
+    near = WALL * grid.GetLength()
+    box = np.array(grid.GetBounds()).reshape(3, 2)
+    left = np.flatnonzero(~valid & (pts >= box[:, 0] - near).all(axis=1) & (pts <= box[:, 1] + near).all(axis=1))
+    if not len(left) or not near > 0:
+        return
+    locator = vtkStaticCellLocator()
+    locator.SetDataSet(grid)
+    locator.BuildLocator()
+    ghosts = grid.GetCellGhostArray()
+    skip = vtkDataSetAttributes.HIDDENCELL | vtkDataSetAttributes.DUPLICATECELL
+    cell = vtkGenericCell()
+    for i in left:
+        spot, index, sub, distance = [0.0] * 3, reference(0), reference(0), reference(0.0)
+        if not locator.FindClosestPointWithinRadius(pts[i].tolist(), near, spot, cell, index, sub, distance):
+            continue
+        index = int(index)
+        if ghosts and int(ghosts.GetValue(index)) & skip:
+            continue
+        weights = [0.0] * cell.GetNumberOfPoints()
+        cell.EvaluatePosition(spot, [0.0] * 3, reference(0), [0.0] * 3, reference(0.0), weights)
+        weights = np.clip(weights, 0, None)
+        if not weights.sum() > 0:
+            continue
+        weights /= weights.sum()
+        ids = [cell.GetPointId(k) for k in range(len(weights))]
+        if cell.GetCellType() == VTK_TETRA:     # VTK also takes points a little beyond a tetrahedron
+            corners = np.array([cell.GetPoints().GetPoint(k) for k in range(len(weights))])
+            if np.linalg.norm(weights @ corners - pts[i]) > near:
+                continue
+        for k in range(data.GetNumberOfArrays()):
+            name = data.GetArrayName(k)
+            field = grid.GetPointData().GetArray(name)
+            if field is not None:
+                vtk_to_numpy(data.GetArray(k))[i] = np.dot(weights, vtk_to_numpy(field)[ids])
+            elif (field := grid.GetCellData().GetArray(name)) is not None:
+                vtk_to_numpy(data.GetArray(k))[i] = vtk_to_numpy(field)[index]
+        valid[i] = True
 
 
 def _probe_source(grid):

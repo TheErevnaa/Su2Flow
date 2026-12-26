@@ -344,7 +344,7 @@ class Ui_ProcessInformationPage(object):
 "Calculation stops as soon as possible", None))
         self.runSolverOnly.setText(QCoreApplication.translate("ProcessInformationPage", u"Run Solver Only", None))
         self.continueFromLatest.setText(QCoreApplication.translate("ProcessInformationPage", u"Continue From Latest Time", None))
-        self.runSolverOnlyFootnote.setText(QCoreApplication.translate("ProcessInformationPage", u"Runs a saved SU2 configuration file (.cfg) as it is. The settings of the open project are not used and not changed.", None))
+        self.runSolverOnlyFootnote.setText(QCoreApplication.translate("ProcessInformationPage", u"Runs a saved case settings file (.cfg) as it is. The settings of the open project are not used and not changed.", None))
 #if QT_CONFIG(tooltip)
         self.saveAndStopCalculation.setToolTip("")
 #endif // QT_CONFIG(tooltip)

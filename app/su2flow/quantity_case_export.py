@@ -62,7 +62,7 @@ def rows(window=None):
                 [
                     _label(record, options),
                     kind,
-                    record.region or "Active SU2 zone",
+                    record.region or "Active zone",
                     summary(window, kind, options) or "not computed yet",
                 ]
             )

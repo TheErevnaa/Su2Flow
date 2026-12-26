@@ -4,7 +4,8 @@
 from enum import Enum, IntEnum, auto
 import logging
 from PySide6.QtWidgets import QTreeWidgetItem
-from PySide6.QtCore import QObject, Qt, Signal
+from dataclasses import dataclass
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 
 from su2flow_ui.coredb import coredb
 from su2flow_ui.services.workflow_api_facade import WorkflowAPIFacade
@@ -21,6 +22,9 @@ class NavigatorNodeKind(IntEnum):
 _NODE_KIND_ROLE = Qt.ItemDataRole.UserRole
 _RESULT_REF_ROLE = Qt.ItemDataRole.UserRole + 1
 _RESULT_GROUP_ROLE = Qt.ItemDataRole.UserRole + 2
+_MARK_ROLE = Qt.ItemDataRole.UserRole + 3       # the HeadingMark of a heading that folds
+_TYPE_ROLE = Qt.ItemDataRole.UserRole + 4       # the MenuItem value of such a heading
+SHORT_HEADINGS = {}                             # MenuItem value -> name where the outline is too narrow
 
 
 class MenuItem(Enum):
@@ -58,6 +62,28 @@ class MenuItem(Enum):
     MENU_RESULTS_VIEW_SETTINGS = auto()
     MENU_RESULTS_ANIMATIONS = auto()
 
+    # Optimization, 26 December 2026. At the end: saved projects and old routes use the numbers above.
+    MENU_OPTIMIZATION = auto()
+    MENU_OPTIMIZATION_OBJECTIVES = auto()
+    MENU_OPTIMIZATION_CONSTRAINTS = auto()
+    MENU_OPTIMIZATION_DESIGN_VARIABLES = auto()
+    MENU_OPTIMIZATION_FFD_BOXES = auto()
+    MENU_OPTIMIZATION_ADJOINT = auto()
+    MENU_OPTIMIZATION_SETTINGS = auto()
+    MENU_OPTIMIZATION_RUN = auto()
+    MENU_OPTIMIZATION_HISTORY = auto()
+
+
+@dataclass(frozen=True)
+class HeadingMark:
+    """What a heading shows beside its name."""
+    text: str                   # 'Shape optimization \u00b7 Discrete adjoint'
+    highlighted: bool = True    # False: grey text only
+    shorter: tuple = ()         # what the outline shows instead of the text, longest first
+
+
+SHORT_HEADINGS[MenuItem.MENU_OPTIMIZATION.value] = 'Optim.'
+
 
 class NavigatorView(QObject):
     currentMenuChanged = Signal(int, int)
@@ -66,6 +92,8 @@ class NavigatorView(QObject):
     resultVisibilityChanged = Signal(object, bool)
     resultContextRequested = Signal(object, object)
     viewSettingsRequested = Signal()   # the old View Settings page -> viewport View menu
+    foldChosen = Signal(bool)          # a person folded (True) or unfolded the Optimization heading
+    markChanged = Signal(int)          # the heading (MenuItem value) whose mark changed
 
     def __init__(self, tree):
         super().__init__()
@@ -75,6 +103,7 @@ class NavigatorView(QObject):
         self._menuTexts = {
             MenuItem.MENU_SETUP.value: lambda: self.tr('Setup'),
             MenuItem.MENU_SOLUTION.value: lambda: self.tr('Solution'),
+            MenuItem.MENU_OPTIMIZATION.value: lambda: self.tr('Optimization'),
             MenuItem.MENU_RESULTS.value: lambda: self.tr('Results'),
 
             # Setup
@@ -96,6 +125,16 @@ class NavigatorView(QObject):
             MenuItem.MENU_SOLUTION_RUN_CONDITIONS.value: lambda: self.tr('Run Conditions'),
             MenuItem.MENU_SOLUTION_RUN.value: lambda: self.tr('Run'),
 
+            # Optimization
+            MenuItem.MENU_OPTIMIZATION_OBJECTIVES.value: lambda: self.tr('Objectives'),
+            MenuItem.MENU_OPTIMIZATION_CONSTRAINTS.value: lambda: self.tr('Constraints'),
+            MenuItem.MENU_OPTIMIZATION_DESIGN_VARIABLES.value: lambda: self.tr('Design Variables'),
+            MenuItem.MENU_OPTIMIZATION_FFD_BOXES.value: lambda: self.tr('FFD Boxes'),
+            MenuItem.MENU_OPTIMIZATION_ADJOINT.value: lambda: self.tr('Adjoint'),
+            MenuItem.MENU_OPTIMIZATION_SETTINGS.value: lambda: self.tr('Settings'),
+            MenuItem.MENU_OPTIMIZATION_RUN.value: lambda: self.tr('Run Optimization'),
+            MenuItem.MENU_OPTIMIZATION_HISTORY.value: lambda: self.tr('Design History'),
+
             # Results
             MenuItem.MENU_RESULTS_SCAFFOLDS.value: lambda: self.tr('Surfaces'),
             MenuItem.MENU_RESULTS_GRAPHICS.value: lambda: self.tr('Graphics'),
@@ -114,6 +153,8 @@ class NavigatorView(QObject):
         self._resultItems = {}
         self._resultGroups = {}
         self._lastMenuType = -1
+        self._folded = {}           # heading that folds -> folded
+        self._filtering = False
 
         setupMenu = self._addTopMenu(MenuItem.MENU_SETUP)
         self._addMenu(MenuItem.MENU_SETUP_GENERAL, setupMenu)
@@ -136,6 +177,16 @@ class NavigatorView(QObject):
         # NOTE (2026-06-10): Reduced Order Model menu removed — feature
         # depended on binaries that are not shipped.
 
+        optimizationMenu = self._addTopMenu(MenuItem.MENU_OPTIMIZATION)
+        self._addMenu(MenuItem.MENU_OPTIMIZATION_OBJECTIVES, optimizationMenu)
+        self._addMenu(MenuItem.MENU_OPTIMIZATION_CONSTRAINTS, optimizationMenu)
+        self._addMenu(MenuItem.MENU_OPTIMIZATION_DESIGN_VARIABLES, optimizationMenu)
+        self._addMenu(MenuItem.MENU_OPTIMIZATION_FFD_BOXES, optimizationMenu)
+        self._addMenu(MenuItem.MENU_OPTIMIZATION_ADJOINT, optimizationMenu)
+        self._addMenu(MenuItem.MENU_OPTIMIZATION_SETTINGS, optimizationMenu)
+        self._addMenu(MenuItem.MENU_OPTIMIZATION_RUN, optimizationMenu)
+        self._addMenu(MenuItem.MENU_OPTIMIZATION_HISTORY, optimizationMenu)
+
         # The mockup's proposed Results tree (RT_NEW): seven pages. Display
         # States and View Settings are no longer rows; their MenuItem values
         # stay (saved projects and old routes still name them) and are routed
@@ -145,6 +196,7 @@ class NavigatorView(QObject):
         for item in RESULTS_PAGE_MENUS:
             self._addMenu(item, resultsMenu)
         self._routedMenu = -1
+        self._installFolding()
 
         # Folded categories mirror their objects under the page they fold
         # into; View Settings rows are viewport tools, not outline objects.
@@ -170,12 +222,17 @@ class NavigatorView(QObject):
 
     def currentMenu(self):
         current = self._view.currentItem()
-        if current is not None and self._nodeKind(current) is NavigatorNodeKind.MENU_PAGE:
+        if (current is not None and self._nodeKind(current) is NavigatorNodeKind.MENU_PAGE
+                and current.type() not in self._folded):
             return current.type()
         return self._lastMenuType
 
     def setCurrentMenu(self, value):
+        if value in self._folded:           # a heading, not a page: show its pages
+            self.setFolded(value, False)
+            return
         if value in self._menu:
+            self._unfoldFor(self._menu[value])
             self._view.setCurrentItem(self._menu[value])
             return
         folded = RESULTS_FOLDED_MENUS.get(value)
@@ -232,6 +289,8 @@ class NavigatorView(QObject):
     def translate(self):
         for key, menu in self._menu.items():
             menu.setText(0, self._menuTexts[key]())
+        for value in self._folded:
+            self._describeHeading(value)
 
     def setFilterText(self, text: str) -> None:
         """Filter the Outline without changing selection or node identity."""
@@ -251,6 +310,10 @@ class NavigatorView(QObject):
         root = self._view.invisibleRootItem()
         for index in range(root.childCount()):
             apply(root.child(index))
+        self._filtering = bool(needle)
+        if not needle:
+            for value, folded in self._folded.items():
+                self._menu[value].setExpanded(not folded)
 
     def _connectSignalsSlots(self):
         self._view.currentItemChanged.connect(self._currentMenuChanged)
@@ -263,6 +326,7 @@ class NavigatorView(QObject):
     _SECTION_ICONS = {
         MenuItem.MENU_SETUP.value: 'settings-outline',
         MenuItem.MENU_SOLUTION.value: 'calculator-outline',
+        MenuItem.MENU_OPTIMIZATION.value: 'options-outline',
         MenuItem.MENU_RESULTS.value: 'bar-chart-outline',
     }
 
@@ -289,8 +353,10 @@ class NavigatorView(QObject):
             item.setFont(0, font)
             if muted.isValid():
                 item.setForeground(0, QBrush(muted))
+            mark = item.data(0, _MARK_ROLE)
             try:
-                item.setIcon(0, themedIcon(name))
+                item.setIcon(0, themedIcon(name) if mark is None or not mark.highlighted
+                             else _tinted(themedIcon(name), themeManager.color('accent')))
             except Exception:
                 logging.getLogger(__name__).debug('_styleSections: ignored', exc_info=True)
 
@@ -312,6 +378,9 @@ class NavigatorView(QObject):
             return
         kind = self._nodeKind(current)
         if kind is NavigatorNodeKind.MENU_PAGE:
+            if current.type() in self._folded:      # the arrow keys reached the heading: the page stays
+                return
+            self._unfoldFor(current)
             if self._suppressMenuEmit:
                 return
             previousMenu = self._lastMenuType
@@ -329,7 +398,8 @@ class NavigatorView(QObject):
         (Display States / View Settings) routes back to Scenes itself."""
         if item is None or self._nodeKind(item) is not NavigatorNodeKind.MENU_PAGE:
             return
-        if item is not self._view.currentItem() or self._routedMenu == item.type():
+        if (item is not self._view.currentItem() or self._routedMenu == item.type()
+                or item.type() in self._folded):
             return
         previous = self._lastMenuType
         self._lastMenuType = item.type()
@@ -414,6 +484,9 @@ class NavigatorView(QObject):
 
     def _resultParent(self, ref: ResultsObjectRef):
         menu = self._resultsCategoryMenus[ref.category]
+        if ref.category is ResultsCategory.IMAGES and (ref.kind.startswith('video/')
+                                                       or ref.kind in ('image/gif', 'image/sequence')):
+            menu = MenuItem.MENU_RESULTS_ANIMATIONS      # a saved film; its file actions stay those of its kind
         parent = self._menu[menu.value]
         group = str(ref.subcategory or '')
         if not group:
@@ -423,7 +496,7 @@ class NavigatorView(QObject):
         if item is None:
             titles = {
                 'mesh': self.tr('Mesh'), 'contours': self.tr('Contours'),
-                'vectors': self.tr('Vectors'), 'pathlines': self.tr('Pathlines'),
+                'vectors': self.tr('Vectors'), 'pathlines': self.tr('Streamlines'),
                 'more': self.tr('More Graphics'),
             }
             item = QTreeWidgetItem(parent, [titles.get(group, group)])
@@ -479,7 +552,80 @@ class NavigatorView(QObject):
         self.resultContextRequested.emit(
             payload, self._view.viewport().mapToGlobal(pos))
 
-from PySide6.QtCore import QRect, QRectF, QSize  # noqa: E402  (kept below: cited lines above stay put)
+    # ---- The Optimization heading: it folds, and it names the kind of an optimization case.
+    def _installFolding(self) -> None:
+        self._folded = dict.fromkeys(self._SECTION_ICONS, False)    # the four headings; none of them is a page
+        for value in self._folded:
+            self._menu[value].setData(0, _TYPE_ROLE, value)
+        self._view.installEventFilter(self)
+        self._view.viewport().installEventFilter(self)
+        self.setFolded(MenuItem.MENU_OPTIMIZATION.value, True)
+
+    def isFolded(self, value=MenuItem.MENU_OPTIMIZATION.value) -> bool:
+        return self._folded[value]
+
+    def setFolded(self, value=MenuItem.MENU_OPTIMIZATION.value, folded: bool = True) -> None:
+        """Fold or unfold a heading. The page that is open does not change."""
+        self._folded[value] = bool(folded)
+        self._menu[value].setExpanded(not folded)
+        self._describeHeading(value)
+
+    def _unfoldFor(self, item) -> None:
+        parent = item.parent()
+        if parent is not None and self._folded.get(parent.type()):
+            self.setFolded(parent.type(), False)
+
+    def mark(self, value=MenuItem.MENU_OPTIMIZATION.value):
+        return self._menu[value].data(0, _MARK_ROLE)
+
+    def setMark(self, mark, value=MenuItem.MENU_OPTIMIZATION.value) -> None:
+        """Show a HeadingMark beside a heading, or nothing for None."""
+        item = self._menu[value]
+        if item.data(0, _MARK_ROLE) == mark:
+            return
+        item.setData(0, _MARK_ROLE, mark)
+        self._describeHeading(value)
+        self._styleSections()
+        self.markChanged.emit(value)
+
+    def _describeHeading(self, value) -> None:
+        item, folded = self._menu[value], self._folded[value]
+        title, mark = item.text(0), item.data(0, _MARK_ROLE)
+        hint = self.tr('Click to show its pages.') if folded else self.tr('Click to hide its pages.')
+        item.setToolTip(0, '\n'.join(([f'{title} \u00b7 {mark.text}'] if mark else []) + [hint]))
+        state = self.tr('folded') if folded else self.tr('unfolded')
+        item.setData(0, Qt.ItemDataRole.AccessibleTextRole,
+                     ', '.join([title] + ([mark.text] if mark else []) + [state]))
+
+    def _toggleHeading(self, item) -> None:
+        # While the filter shows matches below a folded heading, a click folds what is on screen.
+        folded = item.isExpanded()
+        self.setFolded(item.type(), folded)
+        if item.type() == MenuItem.MENU_OPTIMIZATION.value:    # the case keeps this choice
+            self.foldChosen.emit(folded)
+
+    def eventFilter(self, watched, event):
+        kind = event.type()
+        if kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick, QEvent.Type.MouseButtonRelease):
+            if watched is self._view.viewport():
+                item = self._view.itemAt(event.position().toPoint())
+                if item is not None and item.type() in self._folded and item.parent() is None:
+                    # the tree would make the heading current and take the highlight from the open page
+                    if kind != QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+                        self._toggleHeading(item)
+                    return True
+        elif kind == QEvent.Type.KeyPress and watched is self._view:
+            item = self._view.currentItem()
+            if item is not None and item.type() in self._folded and item.parent() is None:
+                key = event.key()
+                if (key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
+                        or key in (Qt.Key.Key_Left, Qt.Key.Key_Minus) and item.isExpanded()
+                        or key in (Qt.Key.Key_Right, Qt.Key.Key_Plus) and not item.isExpanded()):
+                    self._toggleHeading(item)
+                    return True
+        return super().eventFilter(watched, event)
+
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize  # noqa: E402  (kept below: cited lines above stay put)
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem  # noqa: E402
 
 
@@ -492,6 +638,7 @@ class NavDelegate(QStyledItemDelegate):
     SECTION_H = 26
     LEAF_H = 25
     STEP = 14
+    ARROW = 12          # middle of the fold arrow, from the right edge
 
     def _depth(self, index):
         d = 0
@@ -510,7 +657,7 @@ class NavDelegate(QStyledItemDelegate):
         return sh
 
     def paint(self, painter, option, index):
-        from PySide6.QtGui import QColor, QPen
+        from PySide6.QtGui import QColor, QFontMetrics, QPen
         from su2flow_ui.view.theming.colors import tokenColor
         d = self._depth(index)
         r = option.rect
@@ -541,9 +688,20 @@ class NavDelegate(QStyledItemDelegate):
             if icon is not None and hasattr(icon, 'paint'):
                 icon.paint(painter, QRect(x, top + 1, 11, 11))
                 x += 11 + 6
-            painter.setPen(col('text.muted'))
+            folds = index.data(Qt.ItemDataRole.AccessibleTextRole) is not None
+            mark = index.data(_MARK_ROLE)
+            marked = mark is not None and mark.highlighted
+            if mark is not None:
+                # a narrow outline: the short name, as on the icon rail, leaves room for the kind
+                metrics, small = painter.fontMetrics(), QFontMetrics(self.markFont(font))
+                room = r.right() - self.ARROW - 8 - x - 7 - metrics.horizontalAdvance(text)
+                if small.horizontalAdvance((mark.shorter or (mark.text,))[-1]) > room:
+                    text = SHORT_HEADINGS.get(index.data(_TYPE_ROLE), text)
+            painter.setPen(col('text.primary' if marked or (folds and (hover or selected)) else 'text.muted'))
             painter.drawText(QRect(x, top, r.right() - x, r.bottom() - top - 2),
                              int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
+            if folds:
+                self._paintFolding(painter, option, index, mark, x + painter.fontMetrics().horizontalAdvance(text), top)
         else:
             box = r.adjusted(0, 0, -4, 0)
             if selected:
@@ -565,6 +723,56 @@ class NavDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+    def _paintFolding(self, painter, option, index, mark, left, top):
+        """The kind beside the heading, the bar of an optimization case and the fold arrow."""
+        from PySide6.QtGui import QPen
+        from su2flow_ui.view.theming.colors import tokenColor
+        r = option.rect
+        middle = (top + r.bottom() - 2) / 2
+        if mark is not None and mark.highlighted:       # at the edge: the bar of a selected page is 8 px in
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(tokenColor('accent'))
+            painter.drawRect(QRectF(r.left(), middle - 9, 3, 18))
+        arrow = r.right() - self.ARROW
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(tokenColor('text.muted'), 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                            Qt.PenJoinStyle.RoundJoin))
+        if option.state & QStyle.StateFlag.State_Open:
+            corners = ((-3.5, -1.8), (0, 1.8), (3.5, -1.8))
+        else:
+            corners = ((-1.8, -3.5), (1.8, 0), (-1.8, 3.5))
+        painter.drawPolyline([QPointF(arrow + dx, middle + dy) for dx, dy in corners])
+        if mark is None:
+            return
+        painter.setFont(self.markFont(painter.font()))
+        metrics = painter.fontMetrics()
+        room = arrow - 8 - (left + 7)
+        text = self.fittingText(mark, metrics, room)
+        if text:
+            painter.setPen(tokenColor('accent' if mark.highlighted else 'text.muted'))
+            painter.drawText(QRect(round(left + 7), top, round(room) + 1, r.bottom() - top - 2),
+                             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
+
+    @staticmethod
+    def markFont(font):
+        from PySide6.QtGui import QFont
+        font = QFont(font)
+        font.setCapitalization(QFont.Capitalization.MixedCase)
+        font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 100)
+        font.setWeight(QFont.Weight.DemiBold)
+        return font
+
+    @staticmethod
+    def fittingText(mark, metrics, room):
+        """The longest short text that fits (the text itself where there is none), else the shortest one cut
+        with an ellipsis. The tooltip has it all."""
+        texts = mark.shorter or (mark.text,)
+        for text in texts:
+            if metrics.horizontalAdvance(text) <= room:
+                return text
+        return metrics.elidedText(texts[-1], Qt.TextElideMode.ElideRight, int(room)) if room > 12 else ''
+
+
 #: The Results pages of the outline, in the mockup's RT_NEW order.
 RESULTS_PAGE_MENUS = (
     MenuItem.MENU_RESULTS_SCAFFOLDS,
@@ -575,6 +783,25 @@ RESULTS_PAGE_MENUS = (
     MenuItem.MENU_RESULTS_ANIMATIONS,
     MenuItem.MENU_RESULTS_IMAGES,
 )
+
+
+def _tinted(icon, colour):
+    """``icon`` drawn in one colour, sharp at every scale."""
+    from PySide6.QtGui import QIcon, QPainter, QPixmap
+    if not colour.isValid():
+        return icon
+    out = QIcon()
+    for size in (11, 14, 17, 22, 33, 44):
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        icon.paint(painter, QRect(0, 0, size, size))
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+        painter.fillRect(pixmap.rect(), colour)
+        painter.end()
+        out.addPixmap(pixmap)
+    return out
+
 
 #: Former Results pages that are no longer outline rows -> the row they fold
 #: into. View Settings opens the viewport View menu first and falls back here.
@@ -626,9 +853,12 @@ def _currentMenuChangedRouted(self, current, previous):
     # the click hands the page to the operation: the row it left is current
     # again (silently) until the operation opens the page
     self._view.blockSignals(True)
+    scrolls = self._view.hasAutoScroll()
+    self._view.setAutoScroll(False)     # a scroll to a page below the folded heading would unfold it
     try:
         self._view.setCurrentItem(previous)
     finally:
+        self._view.setAutoScroll(scrolls)
         self._view.blockSignals(False)
     res = execute('window.page.open', {'page': page})
     if not res['ok']:

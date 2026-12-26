@@ -31,6 +31,7 @@ from vtkmodules.vtkRenderingCore import vtkCellPicker
 from su2flow_ui.base.graphic import props_xml as P
 from su2flow_ui.view.results.graphics import viewport_geometry as geo
 from su2flow_ui.view.results.graphics import viewport_layers as layers
+from widgets.rendering import ruler_widget
 from su2flow_ui.view.results.graphics.viewport_tool_styles import (AreaSelectStyle,
                                                                  MeasureStyle,
                                                                  ZoomBoxStyle)
@@ -188,6 +189,8 @@ class ViewportTools(QObject):
         style, self._style = self._style, None
         previous, self._previousStyle = self._previousStyle, None
         self._tool = None
+        if style is not None:
+            style.dropped = True            # switched off: a waiting point pick must not put it back
         if style is not None and hasattr(style, 'cleanup'):
             style.cleanup()
         self.measurements.end()
@@ -237,6 +240,10 @@ class ViewportTools(QObject):
 
     def measureAt(self, x, y) -> str:
         point = self.pickWorld(x, y)
+        if point is None:       # beside the model: a flat model has a plane there, a 3D one after the first point
+            from widgets.rendering.surface_point import pointBeside
+            pending = self.measurements.pendingPoints()
+            point = pointBeside(x, y, self.renderer(), pending[-1] if pending else None)
         if point is None:
             self._tell(self.tr('Click on the model to place a point'))
             return ''
@@ -260,6 +267,7 @@ class ViewportTools(QObject):
         self.measurements.clear()
         if kind is not None and self._tool in (TOOL_ANGLE, TOOL_DISTANCE):
             self.measurements.begin(kind)
+        ruler_widget.clear(self.renderer())
         self._setOption(layers.MEASURE_KEY, None)
         self.refresh()
 
@@ -834,7 +842,7 @@ class ViewportTools(QObject):
             'results.view.measureAngle')
         clear = tools.addAction(tr('Clear Measurements\tShift+D'), self.clearMeasurements)
         clear.setObjectName('results.view.clearMeasurements')
-        clear.setEnabled(bool(self.measurements.items()))
+        clear.setEnabled(bool(self.measurements.items()) or ruler_widget.rulerOn(self.renderer()))
         tools.addSeparator()
         if self._owner is not None and hasattr(self._owner, 'setPickMode'):
             tools.addAction(tr('Field Values at a Point (probe click)\tQ'), self.startProbe).setObjectName(

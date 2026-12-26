@@ -8,7 +8,7 @@ from core.su2model.document import CfgDocument
 
 
 PREFIX = b'% SU2Flow NASA9 v1 '
-STALE = ('Saved NASA-9 review is stale or invalid. Kept the current SU2 values. '
+STALE = ('Saved NASA-9 review is stale or invalid. Kept the current values. '
          'Review the gas and temperature range in Materials before relying on them.')
 
 
@@ -42,7 +42,7 @@ def check_polynomial(case, scope, key, review, errors, notes):
                 continue
             t = float(row.values[0])
             if not lo <= t <= hi:
-                notes.append(f'{setting} {row.marker} specifies {t:g} K. SU2 may extrapolate '
+                notes.append(f'{setting} {row.marker} specifies {t:g} K. The solver may extrapolate '
                              f"{key} beyond the reviewed {review['material']} range "
                              f'of {lo:g}–{hi:g} K. Review Materials.')
 

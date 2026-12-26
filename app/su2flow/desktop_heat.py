@@ -1,11 +1,15 @@
 """Volumetric source controls in the existing Radiation model column."""
-from PySide6.QtWidgets import QCheckBox,QFormLayout,QGroupBox,QHBoxLayout,QLabel,QLineEdit,QWidget
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QCheckBox,QFormLayout,QGridLayout,QGroupBox,QLabel,QLineEdit,QWidget
 from .boundary_names import shown
+from .field_errors import watch
 from .mesh_scale import computed
+from .value_ranges import box_problem
 from .heat_source import CENTER,AXES,ANGLE,POWER,LIMIT,loaded_zone,number,coverage,parameters
 
 
 class HeatGroup(QGroupBox):
+    edited=Signal()
     def __init__(self,doc):
         super().__init__('Volumetric heat source')
         case=doc.session.case
@@ -22,29 +26,31 @@ class HeatGroup(QGroupBox):
         rows=QFormLayout(body)
         rows.setContentsMargins(0,0,0,0)
         form.addRow(body)
-        def field(key,value,component=''):
+        def field(key,value,component='',name=''):
             box=QLineEdit(str(value))
             box.setObjectName(key+component)
-            box.setAccessibleName(key+' '+component)
+            box.setAccessibleName((name+' '+component).strip())
             box.setMinimumWidth(44)
-            box.setToolTip(key+' '+component)
+            watch(box,'SU2 name: '+(key+' '+component).strip(),limits=lambda text:box_problem(case,key,'master','XYZ'.find(component or 'X'),text))
             self.fields.setdefault(key,[]).append(box)
             box.textChanged.connect(self.invalidate)
+            box.textEdited.connect(lambda _:self.edited.emit())
             return box
         si=case.get('SYSTEM_MEASUREMENTS').value=='SI'
         rows.addRow('Strength (W/m³)' if si and case.get('INC_NONDIM').value=='DIMENSIONAL'
-                    else 'Strength (solver units)',field(POWER,self.values[POWER]))
+                    else 'Strength (solver units)',field(POWER,self.values[POWER],name='Strength'))
         count=2 if self.zone and self.zone.ndime==2 else 3
         for key,label in ((CENTER,'Center'),(AXES,'Radii')):
-            line=QHBoxLayout()
-            for axis,value in zip('XYZ'[:count],self.values[key]):
+            line=QGridLayout()              # the row below is for box_notes
+            for n,axis,value in zip((0,2,4),'XYZ'[:count],self.values[key]):
                 caption=QLabel(axis)
-                box=field(key,value,axis)
+                box=field(key,value,axis,label)
                 caption.setBuddy(box)
-                line.addWidget(caption)
-                line.addWidget(box,1)
+                line.addWidget(caption,0,n)
+                line.addWidget(box,0,n+1)
+                line.setColumnStretch(n+1,1)
             rows.addRow(label+(' (m)' if si else ' (ft)'),line)
-        rows.addRow('Z rotation (°)',field(ANGLE,self.values[ANGLE]))
+        rows.addRow('Z rotation (°)',field(ANGLE,self.values[ANGLE],name='Z rotation'))
         if count==3:
             limitation=QLabel(LIMIT)
             limitation.setWordWrap(True)
@@ -63,13 +69,7 @@ class HeatGroup(QGroupBox):
     def read(self):
         values={}
         for key,boxes in self.fields.items():
-            result=[]
-            for box in boxes:
-                try:
-                    result.append(number(key,box.text()))
-                except ValueError:
-                    self.invalid=box
-                    raise
+            result=[number(key,box.text()) for box in boxes]
             values[key]=result+self.values[key][len(result):] if key in (CENTER,AXES) else result[0]
         return values
 
@@ -78,7 +78,7 @@ class HeatGroup(QGroupBox):
             return ''
         zone=loaded_zone(self.window_ref)
         if zone is None or case.zone_scopes():
-            message='Load a single-zone SU2 mesh for source coverage.'
+            message='Load a single-zone mesh for source coverage.'
         else:
             result=coverage(computed(zone,case),parameters(case))
             message=f"Loaded mesh · {result['inside']} of {result['total']} points inside the source."

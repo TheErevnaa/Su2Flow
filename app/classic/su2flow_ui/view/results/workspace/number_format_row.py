@@ -79,8 +79,7 @@ class NumberFormatRow(QWidget):
         self._digits = QSpinBox()
         self._digits.setObjectName(f'{name}Digits')
         self._digits.setRange(0, 12)
-        self._digits.setSuffix(_tr(' digits'))
-        self._digits.setMinimumWidth(self._digits.fontMetrics().horizontalAdvance('12' + _tr(' digits')) + 40)
+        self._digits.setMinimumWidth(self._digits.fontMetrics().horizontalAdvance('12') + 40)
         self._digits.setToolTip(_tr('Automatic: digits of the largest number. Decimal and Scientific: digits after '
                                     'the point.'))
         self._sample = QLabel()
@@ -89,6 +88,9 @@ class NumberFormatRow(QWidget):
         line = QHBoxLayout()
         line.setContentsMargins(0, 0, 0, 0)
         line.addWidget(self._style, 1)
+        self._digitsLabel = QLabel(_tr('Digits'))
+        self._digitsLabel.setBuddy(self._digits)
+        line.addWidget(self._digitsLabel)
         line.addWidget(self._digits)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -120,6 +122,7 @@ class NumberFormatRow(QWidget):
     def _arrange(self, style: str, code: str) -> None:
         custom = style == 'custom'
         self._digits.setVisible(not custom)
+        self._digitsLabel.setVisible(not custom)
         self._edit.setVisible(custom)
         error = label_format.validationError(code)
         self._sample.setText(error or sample(code, self._legend))

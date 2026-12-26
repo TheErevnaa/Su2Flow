@@ -22,7 +22,7 @@ class WallFunctions(CollapsibleGroup):
         names={row.marker for row in existing}
         entries=[(r.marker,r) for r in existing]+[(n,None) for n in walls if n not in names]
         if not entries:
-            label=QLabel('Assign a heat flux, isothermal or heat transfer wall in Boundaries first.')
+            label=QLabel('Assign a heat flux, isothermal or heat transfer wall on the Boundary Conditions page first.')
             label.setWordWrap(True)
             self.form.addRow(label)
         for name,row in entries:
@@ -57,7 +57,7 @@ class WallFunctions(CollapsibleGroup):
         for key,label in FIELDS.items():
             box=QLineEdit()
             box.setObjectName(key)
-            box.setToolTip(key)
+            box.setToolTip('SU2 name: '+key)
             self.boxes[key]=box
             self.form.addRow(label,box)
             self.fill(key,case.get(key).value)
@@ -93,7 +93,7 @@ class WallFunctions(CollapsibleGroup):
         if EQ in kinds:
             notes.append('Equilibrium requires a direct SU2 build with LAPACK or MKL.')
         if LOG in kinds:
-            notes.append('The logarithmic model uses only distance. SU2 requires all three entries.')
+            notes.append('The logarithmic model uses only distance. The solver requires all three entries.')
         self.notice.setText(shown(' '.join(notes)))
         self.notice.setVisible(bool(notes))
         for combo,boxes in self.details.items():

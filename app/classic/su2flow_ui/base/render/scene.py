@@ -20,7 +20,7 @@ from vtkmodules.vtkInteractionWidgets import (vtkLogoRepresentation, vtkLogoWidg
 from vtkmodules.vtkIOImage import vtkImageReader2Factory
 from vtkmodules.vtkRenderingAnnotation import (vtkAxesActor,
                                                vtkScalarBarActor)
-from vtkmodules.vtkRenderingCore import vtkActor, vtkRenderer, vtkTextActor
+from vtkmodules.vtkRenderingCore import vtkActor, vtkCamera, vtkRenderer, vtkTextActor
 
 from su2flow_ui.base.render.pipeline_item import DisplayItemBase
 from su2flow_ui.base.render import camera_lens
@@ -69,6 +69,26 @@ def _mirrorMatrix(origin, normal) -> vtkMatrix4x4:
     return m
 
 
+#: Split views: stored id, name. 2h is one above the other, 2v is left and right.
+LAYOUT_NAMES = (('1', 'Single'), ('2h', 'Two stacked'), ('2v', 'Two side by side'), ('4', 'Four'))
+_LAYOUTS = {
+    '1': [(0.0, 0.0, 1.0, 1.0)],
+    '2h': [(0.0, 0.5, 1.0, 1.0), (0.0, 0.0, 1.0, 0.5)],
+    '2v': [(0.0, 0.0, 0.5, 1.0), (0.5, 0.0, 1.0, 1.0)],
+    '4': [(0.0, 0.5, 0.5, 1.0), (0.5, 0.5, 1.0, 1.0),
+          (0.0, 0.0, 0.5, 0.5), (0.5, 0.0, 1.0, 0.5)],
+}
+
+
+def partRects(layout: str, area=(0.0, 0.0, 1.0, 1.0)) -> list:
+    """(left, bottom, right, top) of each part of ``layout`` inside ``area``; a single view is always whole."""
+    if layout == '1':
+        return list(_LAYOUTS['1'])
+    left, bottom, right, top = area
+    w, h = right - left, top - bottom
+    return [(left + a * w, bottom + b * h, left + c * w, bottom + d * h) for a, b, c, d in _LAYOUTS[layout]]
+
+
 class SceneManager:
     """Single-renderer scene management (multi-viewport arrives in R5-T6)."""
 
@@ -87,6 +107,8 @@ class SceneManager:
         self._logoWidget: Optional[vtkLogoWidget] = None
         self._layout = '1'
         self._linkedCameras = True
+        self._area = (0.0, 0.0, 1.0, 1.0)
+        self._partCameras = None
         self._extraRenderers: List[vtkRenderer] = []
         self._viewportCopies: Dict[Tuple[int, str, int], vtkActor] = {}
         self._primaryViewportActors = set()
@@ -121,14 +143,7 @@ class SceneManager:
     # multi-viewport
     # ------------------------------------------------------------------ #
     def setLayout(self, layout: str = '1', linkedCameras: bool = True):
-        layouts = {
-            '1': [(0.0, 0.0, 1.0, 1.0)],
-            '2h': [(0.0, 0.5, 1.0, 1.0), (0.0, 0.0, 1.0, 0.5)],
-            '2v': [(0.0, 0.0, 0.5, 1.0), (0.5, 0.0, 1.0, 1.0)],
-            '4': [(0.0, 0.5, 0.5, 1.0), (0.5, 0.5, 1.0, 1.0),
-                  (0.0, 0.0, 0.5, 0.5), (0.5, 0.0, 1.0, 0.5)],
-        }
-        layout = layout if layout in layouts else '1'
+        layout = layout if layout in _LAYOUTS else '1'
         window = self._renderer.GetRenderWindow()
         if window is None:
             return
@@ -138,14 +153,17 @@ class SceneManager:
                 renderer.RemoveActor(actor)
         self._viewportCopies.clear()
 
+        if self._extraRenderers and not self._linkedCameras:       # an updated graphic comes back to the same parts
+            self._partCameras = (self._layout, [r.GetActiveCamera() for r in self._extraRenderers])
+        kept = self._partCameras[1] if self._partCameras and self._partCameras[0] == layout else []
         for renderer in self._extraRenderers:
             window.RemoveRenderer(renderer)
         self._extraRenderers.clear()
 
-        rects = layouts[layout]
+        rects = partRects(layout, self._area)
         self._renderer.SetViewport(*rects[0])
         primaryCamera = self._renderer.GetActiveCamera()
-        for rect in rects[1:]:
+        for index, rect in enumerate(rects[1:]):
             renderer = vtkRenderer()
             renderer.SetViewport(*rect)
             renderer.SetBackground(*self._renderer.GetBackground())
@@ -154,12 +172,31 @@ class SceneManager:
                 renderer.GradientBackgroundOn()
             else:
                 renderer.GradientBackgroundOff()
+            renderer._suNewCamera = False
             if linkedCameras:
                 renderer.SetActiveCamera(primaryCamera)
+            elif index < len(kept):
+                renderer.SetActiveCamera(kept[index])
+            else:
+                renderer._suNewCamera = True
+                camera = vtkCamera()
+                camera.DeepCopy(primaryCamera)      # the same direction to begin with
+                camera._ffLens = getattr(primaryCamera, '_ffLens', None)
+                camera._ffStraight = getattr(primaryCamera, '_ffStraight', None)
+                renderer.SetActiveCamera(camera)
             window.AddRenderer(renderer)
             self._extraRenderers.append(renderer)
         self._layout = layout
         self._linkedCameras = linkedCameras
+
+    def setArea(self, area) -> None:
+        """The parts share ``area`` (left, bottom, right, top as parts of the window): what the panels leave free."""
+        self._area = tuple(area)
+        for renderer, rect in zip(self.renderers(), partRects(self._layout, self._area)):
+            renderer.SetViewport(*rect)
+
+    def forgetPartCameras(self) -> None:
+        self._partCameras = None
 
     def layout(self) -> str:
         return self._layout
@@ -220,7 +257,7 @@ class SceneManager:
     # ------------------------------------------------------------------ #
     def showScalarBar(self, lut: vtkLookupTable, title: str = '',
                       horizontal: bool = False, labels: int = 5,
-                      fmt: str = '%-#6.5g'):
+                      fmt: str = '%-#6.4g'):
         self.hideScalarBar()
         bar = vtkScalarBarActor()
         bar.SetLookupTable(lut)
@@ -416,7 +453,12 @@ class SceneManager:
             'viewUp': cam.GetViewUp(),
             'parallel': bool(cam.GetParallelProjection()),
             'parallelScale': cam.GetParallelScale(),
+            'aspect': self._aspect(),
         }
+
+    def _aspect(self) -> float:
+        width, height = self._renderer.GetSize()
+        return width / height if width > 0 and height > 0 else 0.0
 
     def restoreCamera(self, data: dict):
         cam = self._renderer.GetActiveCamera()
@@ -430,6 +472,10 @@ class SceneManager:
             cam.SetParallelScale(data['parallelScale'])
         if 'userParallel' in data:
             cam._ffStraight = (bool(data['userParallel']), tuple(cam.GetDirectionOfProjection()))
+        now = self._aspect()
+        if now > 0 and (data.get('aspect') or 0) > now * 1.001:     # a narrower view than the saved one
+            camera_lens.zoomOut(cam, min(data['aspect'], camera_lens.WIDE_ASPECT if not cam.GetParallelProjection()
+                                         else data['aspect']) / now)
         self._renderer.ResetCameraClippingRange()
 
     # ------------------------------------------------------------------ #

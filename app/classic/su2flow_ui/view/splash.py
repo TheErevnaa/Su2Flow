@@ -22,7 +22,7 @@ import sys
 from typing import Optional
 
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPalette, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication, QSplashScreen, QWidget
 
 logger = logging.getLogger(__name__)
@@ -31,9 +31,13 @@ MAX_LIFETIME_MS = 60_000
 _HEADLESS_PLATFORMS = ('offscreen', 'minimal', 'vnc')
 _WIDTH, _HEIGHT = 460, 260
 # The branded card (resources/su2flow_splash.png, 1280x640, light in both themes).
-# It carries the logo, name and version; only the progress line is drawn on it.
+# It carries the logo, the name and the version of SU2. Under the name SU2Flow's own version is drawn, and the
+# progress line at the lower edge.
 _CARD_RESOURCE = 'su2flow_splash.png'
 _CARD_WIDTH, _CARD_HEIGHT = 640, 320
+_CARD_VERSION_RECT = (0.3375, 0.465, 0.45, 0.08)
+_CARD_VERSION_COLOR = '#00679b'
+_CARD_FONT = 'PretendardVariable.ttf'          # the letters of the card
 _CARD_TEXT_RECT = (0.0475, 0.875, 0.60, 0.07)   # x, y, w, h as fractions of the card
 
 
@@ -64,6 +68,7 @@ class StartupSplash(QObject):
         self._version = version
         self._icon = icon
         self._card = None
+        self._font = None
         self._text = ''
         self._part = 0.0
         self._closed = False
@@ -137,14 +142,30 @@ class StartupSplash(QObject):
         # card's own tagline, not taken from the (possibly dark) theme.
         image = card.toImage()
         painter.setPen(self._cardTextColor(image))
-        x, y, w, h = _CARD_TEXT_RECT
-        painter.drawText(QRect(int(x * _CARD_WIDTH), int(y * _CARD_HEIGHT),
-                               int(w * _CARD_WIDTH), int(h * _CARD_HEIGHT)),
-                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._text)
+        for (x, y, w, h), text in ((_CARD_TEXT_RECT, self._text), (_CARD_VERSION_RECT, self._version)):
+            if text is self._version:
+                painter.setFont(self._versionFont())
+                painter.setPen(QColor(_CARD_VERSION_COLOR))
+            painter.drawText(QRect(round(x * _CARD_WIDTH), round(y * _CARD_HEIGHT),
+                                   round(w * _CARD_WIDTH), round(h * _CARD_HEIGHT)),
+                             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
         if self._part:
             painter.fillRect(QRect(0, _CARD_HEIGHT - 4, round(_CARD_WIDTH * self._part), 4), QColor('#0074a4'))
         painter.end()
         return pixmap
+
+    def _versionFont(self) -> QFont:
+        if self._font is None:
+            self._font = QFont(self._application.font())
+            try:
+                from resources import resource
+                names = QFontDatabase.applicationFontFamilies(QFontDatabase.addApplicationFont(str(resource.file(_CARD_FONT))))
+                self._font = QFont(names[0]) if names else self._font
+            except Exception:
+                logger.warning('The letters of the splash card are missing', exc_info=True)
+            self._font.setPixelSize(14)
+            self._font.setWeight(QFont.Weight.Medium)
+        return self._font
 
     @staticmethod
     def _cardTextColor(image):

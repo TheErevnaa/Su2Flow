@@ -7,7 +7,7 @@ def guidance(key):
         return ''
     return ('\nChoose USER_INPUT continuity in an active design. Enter one whole number '
             f'per box from 0 through the {key[-1]} degree. A larger index skips that plane '
-            'for the box. SU2 ignores negative indices.')
+            'for the box. The solver ignores negative indices.')
 
 
 def limit(case, key, scope='master'):

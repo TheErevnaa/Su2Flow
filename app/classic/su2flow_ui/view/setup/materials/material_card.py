@@ -21,8 +21,9 @@ class MaterialCard(QWidget):
         self._ui.edit.setIcon(load_themed_icon(':/icons/create-outline.svg'))
         self.scope = scope
         self.rows = {}
-        self._ui.edit.setToolTip(self.tr('Open the SU2 settings of this material'))
+        self._ui.edit.setToolTip(self.tr('Edit the values of this material in a window'))
         self._ui.edit.clicked.connect(lambda: self.editClicked.emit(self.scope))
+        self._ui.edit.setAutoDefault(True)      # Enter presses it, as Space does
         Project.instance().solverStatusChanged.connect(self._updateEnabled)
         self._updateEnabled()
 
@@ -30,7 +31,7 @@ class MaterialCard(QWidget):
         self._ui.name.setText(name)
         name_of_kind = next((plain(key, kind) for key, _, value, _ in rows if value == kind), kind)
         self._ui.phase.setText(f'({name_of_kind})' if kind else '')
-        self._ui.phase.setToolTip(kind if name_of_kind != kind else '')
+        self._ui.phase.setToolTip('SU2 name: ' + kind if name_of_kind != kind else '')
         for key, label, value, isSet in rows:
             line = QWidget(self._ui.widget_6)
             box = QHBoxLayout(line)
@@ -40,7 +41,7 @@ class MaterialCard(QWidget):
             title.setWordWrap(True)
             text.setWordWrap(True)
             text.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            tip = key + (' · ' + value if shown != value else '') + ('' if isSet else self.tr('\nSU2 default'))
+            tip = ('' if isSet else self.tr('Default') + '\n') + 'SU2 name: ' + key + (' = ' + value if shown != value else '')
             title.setToolTip(tip)
             text.setToolTip(tip)
             box.addWidget(title, 1)

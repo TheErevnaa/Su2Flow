@@ -25,8 +25,9 @@ Solver rules (each records a string in `Regions.adjusted` when it changes a
 requested size; the requested values stay in the state):
  1. limits: viewport >= 480 x 320; a panel requested below its snap point is
     laid out minimised; the top bar overflows below 240 px;
- 2. when the minimums cannot all be met, shrink right output -> sheet -> outline
-    (width) and band (height); floating panels are clamped inside the viewport;
+ 2. when the minimums cannot all be met, shrink outline -> right output -> sheet
+    (width) and band (height), and close them in that order; a floating sheet leaves
+    480 px of the viewport free; floating panels are clamped inside the viewport;
  3. the final value is decided here, the request is untouched;
  4. CLEAR below 200 x 150 ignores floating panels (`clearDegraded`).
 """
@@ -74,7 +75,7 @@ _OUT0 = dict(outPlace='bottom', cw=560, cfw=760, cfh=360, paneA='Console',
 def _pre(**kw):
     d = dict(nav='tree', navW=220, sheet='docked', side='left', sw=380, con=True,
              ch=190, shown={'top': True, 'bot': True, 'right': True},
-             pins={'top': True, 'bot': False, 'right': False, 'disp': False},
+             pins={'top': True, 'bot': False, 'right': True, 'disp': False},
              split=1, dispPin=False, outMode='tabs', cfx=None, cfy=None)
     d.update(_OUT0)
     d.update(kw)
@@ -88,10 +89,10 @@ PRESET_TABLE = {
     'setup': _pre(),
     'run': _pre(nav='rail', sw=340, ch=330, outMode='split'),
     'results': _pre(nav='rail', sheet='float', sw=350, con=False, ch=230,
-                    pins={'top': False, 'bot': False, 'right': False, 'disp': False},
+                    pins={'top': True, 'bot': False, 'right': True, 'disp': False},
                     outMode='tiles'),
     'focus': _pre(nav='hidden', sheet='min', con=False, ch=230,
-                  pins={'top': False, 'bot': False, 'right': False, 'disp': False}),
+                  pins={'top': True, 'bot': False, 'right': True, 'disp': False}),
 }
 
 
@@ -229,11 +230,25 @@ def compute(state, w: int, h: int, noBars: tuple = (), rightBar: tuple = ()) -> 
     sheetW = sw if docked else 0
     outR = cw if (band and place == 'right') else 0
 
-    # ---- rule 2 (horizontal): shrink right output -> sheet -> outline ----
+    # ---- rule 2 (horizontal): outline -> right output -> sheet -----------
+    # a floating sheet lies over the viewport: what it covers is not free
+    floatW = sw + FLOAT_MARGIN if floatSheet else 0
+
     def deficit():
-        return I.VIEWPORT_MIN_W - (W - navW - sheetW - outR)
+        return I.VIEWPORT_MIN_W - (W - navW - sheetW - floatW - outR)
 
     d = deficit()
+    if d > 0 and navMode == 'tree' and navW > I.SNAP_OUTLINE:
+        dec = min(d, navW - I.SNAP_OUTLINE)
+        adjusted.append('outline: %d -> %d to keep the viewport at %d'
+                        % (navW, navW - dec, I.VIEWPORT_MIN_W))
+        navW -= dec
+        d = deficit()
+    if d > 0 and navMode == 'tree':
+        adjusted.append('outline: tree -> rail to keep the viewport at %d' % I.VIEWPORT_MIN_W)
+        minimised.append('outline')
+        navMode, navW = 'rail', I.OUTLINE_RAIL_W
+        d = deficit()
     if d > 0 and outR > I.SNAP_RIGHT_OUTPUT:
         dec = min(d, outR - I.SNAP_RIGHT_OUTPUT)
         adjusted.append('outputRight: %d -> %d to keep the viewport at %d'
@@ -246,11 +261,8 @@ def compute(state, w: int, h: int, noBars: tuple = (), rightBar: tuple = ()) -> 
                         % (sheetW, sheetW - dec, I.VIEWPORT_MIN_W))
         sheetW -= dec
         d = deficit()
-    if d > 0 and navMode == 'tree' and navW > I.SNAP_OUTLINE:
-        dec = min(d, navW - I.SNAP_OUTLINE)
-        adjusted.append('outline: %d -> %d to keep the viewport at %d'
-                        % (navW, navW - dec, I.VIEWPORT_MIN_W))
-        navW -= dec
+    if d > 0 and floatSheet and floatW - FLOAT_MARGIN > I.SNAP_SHEET:
+        floatW -= min(d, floatW - FLOAT_MARGIN - I.SNAP_SHEET)
         d = deficit()
     if d > 0 and outR > 0:
         adjusted.append('outputRight: minimised to keep the viewport at %d' % I.VIEWPORT_MIN_W)
@@ -262,11 +274,6 @@ def compute(state, w: int, h: int, noBars: tuple = (), rightBar: tuple = ()) -> 
         minimised.append('sheet')
         sheetShown = docked = False
         sheetW = 0
-        d = deficit()
-    if d > 0 and navMode == 'tree':
-        adjusted.append('outline: tree -> rail to keep the viewport at %d' % I.VIEWPORT_MIN_W)
-        minimised.append('outline')
-        navMode, navW = 'rail', I.OUTLINE_RAIL_W
         d = deficit()
     navW = min(navW, W)
     sheetW = min(sheetW, max(0, W - navW))
@@ -306,10 +313,10 @@ def compute(state, w: int, h: int, noBars: tuple = (), rightBar: tuple = ()) -> 
     if sheetShown:
         if floatSheet:
             maxw = max(0, min(W, rightEdge) - vpX - 2 * FLOAT_MARGIN)
-            fw = min(sw, maxw)
+            fw = min(floatW - FLOAT_MARGIN, maxw)
             if fw != sw:
                 shAdj = True
-                adjusted.append('sheet(float): %d -> %d to stay inside the viewport' % (sw, fw))
+                adjusted.append('sheet(float): %d -> %d to keep the viewport at %d' % (sw, fw, I.VIEWPORT_MIN_W))
             x = vpX + FLOAT_MARGIN if L else min(W, rightEdge) - fw - FLOAT_MARGIN
             sh = _rect(x, oy + FLOAT_MARGIN, fw, _floatSheetH(state, H))
         else:

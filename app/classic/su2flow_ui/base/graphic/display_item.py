@@ -92,10 +92,14 @@ class DisplayItem:
                            itemType=itemType,
                            properties=properties)
         vector_options.pinStoredSampling(item)   # GH RV V-P2: a stored item keeps its sampling
+        from su2flow_ui.base.render import representation
+        representation.pinSavedLic(item.properties)
         return item
 
     def toElement(self):
         vector_options.setSavedDefault(self)
+        from su2flow_ui.base.render import representation
+        representation.startLic(self.properties)
         return E('displayItem',
                  E('scaffoldUuid', str(self.scaffoldUuid)),
                  E('visibility', self.visibility),

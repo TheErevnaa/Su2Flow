@@ -2,8 +2,8 @@
 
 import numpy as np
 
-XYZ = "SU2 tensor DG coordinates"
-SAMPLES = "SU2 tensor DG field "
+XYZ = "Tensor DG coordinates"
+SAMPLES = "Tensor DG field "
 
 
 def side(count, cells, dim):

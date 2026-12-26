@@ -31,6 +31,7 @@ from su2flow_ui.base.render.plot_math import (arcLength, cumulativeAlong, fftAmp
 from su2flow_ui.services.results import result_files
 from su2flow_ui.case_io.post_file_reader import readOutputSeries
 from su2flow_ui.app import app
+from su2flow_ui.view.results.plots.wall_walls import AlsoWalls
 
 logger = logging.getLogger(__name__)
 
@@ -392,7 +393,8 @@ class XyTab(QWidget):
         #
         #
         #
-        data = pd.DataFrame(columns, index=pd.Index(x, name=xLabel))[valid]
+        from su2flow_ui.base.plot import line_gaps
+        data = line_gaps.outsideEmpty(columns, x, xLabel, valid)
         if self._cumulative.isChecked():
             for c in data.columns:
                 xs, cum = cumulativeAlong(data.index.to_numpy(), data[c].to_numpy())
@@ -1027,6 +1029,8 @@ class WallTab(QWidget):
         self._patch.setObjectName('results.plots.wall.patch')
         self._patch.setEditable(True)
         form.addRow(self.tr('Boundary'), self._patch)
+        self._also = AlsoWalls(self._patch)
+        form.addRow(self.tr('Also cut'), self._also)
         self._normal = QComboBox()
         self._normal.setObjectName('results.plots.wall.normal')
         for label, value in (('x', 0), ('y', 1), ('z', 2)):
@@ -1058,6 +1062,9 @@ class WallTab(QWidget):
                              ('x', 'x'), (self.tr('x / chord'), 'xc')):
             self._xAxis.addItem(label, value)
         form.addRow(self.tr('X axis'), self._xAxis)
+        self._negativeUp = QCheckBox(self.tr('Negative values at the top'))
+        self._negativeUp.setObjectName('results.plots.wall.negativeUp')
+        form.addRow(self.tr('Value axis'), self._negativeUp)
         self._fields = QLineEdit('')
         self._fields.setObjectName('results.plots.wall.fields')
         self._fields.setPlaceholderText(self.tr('field names, comma separated (empty = all)'))
@@ -1126,7 +1133,7 @@ class WallTab(QWidget):
 
     async def _probe(self):
         from su2flow_ui.services.results_api import _plot_frames   # G9: the patch's region
-        patch = self._patch.currentText().strip()
+        patch = self._also.allNames()
         if not patch:
             raise ValueError(self.tr('Choose a boundary.'))
         region = ''.join(_regionArg(self))   # FF-1116l: plot.frame 'wall' where the volume is held (G9)
@@ -1592,6 +1599,7 @@ class PlotEditor(PlotBuilderMixin, QWidget):
                    'fontSize': self._fontSize.value(), 'logY': logY,
                    'yLabel': self._yLabel.text().strip(), 'xLabel': self._xLabelText(),
                    'reverseX': self._reverseX.isChecked(),
+                   'reverseY': kind == 'wall' and self._tabs['wall']._negativeUp.isChecked(),
                    'legendLoc': self._legendLoc.currentData(), 'grid': self._grid.isChecked(),
                    'styles': [] if kind in ('time', 'fft', 'hist') else self._series.styles(),
                    'scatter': kind == 'scatter', 'overlays': self._overlays(),
@@ -1688,7 +1696,7 @@ class PlotEditor(PlotBuilderMixin, QWidget):
                        'points': tab.pointsText(),
                        'fields': tab._fields.text(), 'xAxis': str(tab._xAxis.currentData())}
         elif kind == 'wall':
-            options = {'patch': tab._patch.currentText(), 'normal': str(tab._normal.currentData()),
+            options = {'patch': tab._also.allNames(), 'revy': str(tab._negativeUp.isChecked()).lower(), 'normal': str(tab._normal.currentData()),
                        'origin': tab._origin.text(), 'start': str(tab._start.currentData()),
                        'startPoint': tab._startPoint.text(), 'direction': str(tab._dir.currentData()),
                        'xAxis': str(tab._xAxis.currentData()), 'fields': tab._fields.text()}
@@ -1750,7 +1758,8 @@ class PlotEditor(PlotBuilderMixin, QWidget):
             tab._fields.setText(options.get('fields', ''))
             tab._xAxis.setCurrentIndex(max(0, tab._xAxis.findData(options.get('xAxis', 's'))))
         elif kind == 'wall':
-            tab._patch.setEditText(options.get('patch', ''))
+            tab._also.setAllNames(options.get('patch', ''))
+            tab._negativeUp.setChecked(options.get('revy', 'false') == 'true')
             tab._normal.setCurrentIndex(max(0, tab._normal.findData(int(options.get('normal', 2)))))
             tab._origin.setText(options.get('origin', tab._origin.text()))
             tab._start.setCurrentIndex(max(0, tab._start.findData(options.get('start', 'front'))))
@@ -1797,7 +1806,7 @@ def _oldParticleSource(definition, options) -> None:
     opens as a histogram of its field, and the log says so once per plot."""
     if options.get('source') == 'particles' and str(definition.uuid) not in _TOLD:
         _TOLD.add(str(definition.uuid))
-        logger.warning('Plot %s: the stored particle settings are not used. SU2 writes no particles, '
+        logger.warning('Plot %s: the stored particle settings are not used. The solver writes no particles, '
                     'so the plot shows the field %s.', definition.name, options.get('field', ''))
 
 
@@ -1905,6 +1914,7 @@ def _linkEditorChart(editor, dock):
     try:
         plotItem = chart._chart.getPlotItem()
         plotItem.invertX(bool(extra.get('reverseX')))
+        plotItem.invertY(bool(extra.get('reverseY')))
         plotItem.showGrid(x=bool(extra.get('grid')), y=bool(extra.get('grid')))
     except Exception:   # noqa: BLE001 - a chart without a plot item keeps its defaults
         logger.debug('plots: reverse X / grid not applied to the chart', exc_info=True)
@@ -1937,6 +1947,8 @@ def _plotBad(field, code, message, **extra):
 
 def _controlValue(widget):
     from PySide6.QtWidgets import QAbstractButton, QAbstractSpinBox, QTableWidget
+    if isinstance(widget, AlsoWalls):
+        return widget.ticked()
     if isinstance(widget, QAbstractButton):
         return widget.isChecked() if widget.isCheckable() else None
     if isinstance(widget, QComboBox):
@@ -1956,6 +1968,8 @@ def _controlValue(widget):
 
 def _controlType(widget) -> str:
     from PySide6.QtWidgets import QAbstractButton, QAbstractSpinBox, QTableWidget
+    if isinstance(widget, AlsoWalls):
+        return 'list'
     if isinstance(widget, QAbstractButton):
         return 'toggle' if widget.isCheckable() else 'button'
     for cls, name in ((QComboBox, 'choice'), (QAbstractSpinBox, 'number'), (QTableWidget, 'table'),
@@ -2004,7 +2018,7 @@ class PlotEditorCommandHost:
                 continue
             if isinstance(w, QLineEdit) and isinstance(w.parentWidget(), (QAbstractSpinBox, QComboBox)):
                 continue
-            if isinstance(w, (QAbstractButton, QComboBox, QAbstractSpinBox, QTableWidget, QLineEdit)):
+            if isinstance(w, (QAbstractButton, QComboBox, QAbstractSpinBox, QTableWidget, QLineEdit, AlsoWalls)):
                 out.append(w)
         return out
 
@@ -2151,7 +2165,11 @@ class PlotEditorCommandHost:
         self._depth += 1
         try:
             w = self._find(control, kind)
-            if isinstance(w, QAbstractButton):
+            if isinstance(w, AlsoWalls):
+                if not isinstance(value, list) or not all(isinstance(n, str) for n in value):
+                    raise _plotBad('value', 'wrong_type', 'a list of boundary names')
+                w.setTicked(value)
+            elif isinstance(w, QAbstractButton):
                 if not w.isCheckable():
                     raise errors.NotApplicable(f'{control} is a button: workspace.plot_editor.control.trigger',
                                                reason='button')

@@ -81,7 +81,7 @@ def _contour_alias(dataset, name, alias):
     components = 3 if name == 'Displacement' else 1
     if (field is None or field.GetNumberOfTuples() != dataset.GetNumberOfPoints()
             or field.GetNumberOfComponents() != components or not np.isfinite(vtk_to_numpy(field)).all()):
-        raise ValueError(f'Load finite SU2 {name} point values for the selected time.')
+        raise ValueError(f'Load finite {name} point values for the selected time.')
     own = data.GetArray(alias)      # the prepared mesh can carry the same values under this name
     if (own is not None and dataset.GetCellData().HasArray(alias) and own.GetNumberOfComponents() == components
             and np.array_equal(vtk_to_numpy(own), vtk_to_numpy(field))):
@@ -213,21 +213,21 @@ def install():
             return make_graphic(preset, times, fields)
         from .desktop_cells import frames
         from . import desktop_snapshot_context as snapshot
-        from .graphic_vectors import _run_case, pressure_problem
+        from .graphic_vectors import _run_case, has_velocity, pressure_problem
         window = _window()
         frame, region = selected
         if not times and not snapshot.standalone(window):
             return make_graphic(preset, times, fields)
         stamp, blocks = frames(window, frame)[0]
         if region not in blocks:
-            raise ValueError('Choose a saved selection in an available SU2 zone.')
+            raise ValueError('Choose a saved selection in an available zone.')
         arrays = blocks[region]['internalMesh'].dataSet.GetPointData()
         options = []
         displacement = arrays.GetArray('Displacement')
         if (stamp is not None and displacement is not None and displacement.GetNumberOfComponents() == 3
                 and not arrays.HasArray('Pressure') and not arrays.HasArray('Density')):
             options.append(DISPLACEMENT)
-        elif arrays.HasArray('Velocity'):
+        elif has_velocity({arrays.GetArrayName(i) for i in range(arrays.GetNumberOfArrays())}):
             options.append(VELOCITY)
         if arrays.HasArray('Pressure') and not pressure_problem(_run_case(window, region)):
             options.append(PRESSURE)
@@ -382,7 +382,7 @@ def install():
             if entry.kind == 'field':
                 source = editor.sourceFor('field', entry.name)
                 if source is None:
-                    editor._setError(editor.tr('Choose an imported SU2 field for this zone and time.'))
+                    editor._setError(editor.tr('Choose an imported field for this zone and time.'))
                     return None
                 if entry.component and source.valueKind != 'vector':
                     editor._setError(editor.tr('Choose a vector field for a component or magnitude.'))

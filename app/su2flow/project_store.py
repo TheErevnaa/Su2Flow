@@ -126,15 +126,15 @@ def read(path,*,with_cgns=False,cancelled=None,say=None,staged=False):
         if ROOT not in db:
             return None
         if not isinstance(db.get(ROOT,getlink=True),h5py.HardLink):
-            raise ValueError('Invalid SU2 project link')
+            raise ValueError('Invalid project link')
         group=db[ROOT]
         def get(key,suffix=None):
             check_cancel(cancelled)
             if not isinstance(group.get(key,getlink=True),h5py.HardLink):
-                raise ValueError(f'Missing embedded SU2 data for {key}')
+                raise ValueError(f'Missing embedded data for {key}')
             ds=group[key]
             if ds.dtype!='u1' or ds.ndim!=1 or ds.is_virtual or ds.external:
-                raise ValueError(f'Invalid SU2 dataset {key}')
+                raise ValueError(f'Invalid dataset {key}')
             size,expected=ds.shape[0],ds.attrs['sha256']
             if staged and suffix and size:
                 if say:
@@ -142,14 +142,14 @@ def read(path,*,with_cgns=False,cancelled=None,say=None,staged=False):
                 try:
                     return receive(_pieces(ds,cancelled),key+suffix,size,expected,cancelled)
                 except ValueError as exc:
-                    raise ValueError(f'SU2 checksum failed for {key}') from exc
+                    raise ValueError(f'Checksum failed for {key}') from exc
             raw,value,start=np.empty(size,dtype='u1'),sha256(),0
             for part in _pieces(ds,cancelled):
                 value.update(part)
                 raw[start:start+len(part)]=part
                 start+=len(part)
             if value.hexdigest()!=expected:
-                raise ValueError(f'SU2 checksum failed for {key}')
+                raise ValueError(f'Checksum failed for {key}')
             return HashedBytes(raw,expected)
         meta=json.loads(get('manifest'))
         suffix=meta['suffix']

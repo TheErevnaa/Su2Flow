@@ -27,7 +27,7 @@ class ParallelEnvironmentDialog(QDialog):
         self._last = min(max(2, environment.np()), self._maxProcesses)
 
         mode = QGroupBox(self.tr('Execution Mode'), self)
-        self._serial = QRadioButton(self.tr('Serial \u2014 one SU2 process'), mode)
+        self._serial = QRadioButton(self.tr('Serial \u2014 one process'), mode)
         self._serial.setObjectName('typeSerial')
         self._local = QRadioButton(self.tr('Local MPI \u2014 multiple processes on this workstation'), mode)
         self._local.setObjectName('typeLocalMachine')
@@ -41,7 +41,7 @@ class ParallelEnvironmentDialog(QDialog):
         self._countRow = QWidget(mode)
         row = QHBoxLayout(self._countRow)
         row.setContentsMargins(24, 0, 0, 0)
-        row.addWidget(QLabel(self.tr('MPI Processes'), self._countRow))
+        row.addWidget(QLabel(self.tr('MPI processes (parts of the mesh solved at once)'), self._countRow))
         self._count = QLineEdit(self._countRow)
         self._count.setObjectName('numberOfCores')
         self._count.setValidator(QIntValidator(1, self._maxProcesses, self))
@@ -51,7 +51,7 @@ class ParallelEnvironmentDialog(QDialog):
         self._coreLimitLabel.setVisible(limit is not None)
         row.addWidget(self._coreLimitLabel)
 
-        scope = QLabel(self.tr('SU2 partitions the mesh with ParMETIS when a run starts. On Windows, SU2 and mpirun '
+        scope = QLabel(self.tr('The solver partitions the mesh with ParMETIS when a run starts. On Windows, the solver and mpirun '
                                'run inside the WSL distribution.'), mode)
         scope.setWordWrap(True)
         modeLayout = QVBoxLayout(mode)
@@ -83,7 +83,7 @@ class ParallelEnvironmentDialog(QDialog):
 
     def _sync(self, _checked=False):
         self._countRow.setVisible(self._local.isChecked())
-        self._message.setText(self.tr('Apply stores the process count for SU2 runs.'))
+        self._message.setText(self.tr('Apply stores the process count for runs.'))
 
     def processCount(self) -> int:
         return int(self._count.text()) if self._local.isChecked() else 1

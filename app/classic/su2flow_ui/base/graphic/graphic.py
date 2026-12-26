@@ -20,6 +20,7 @@ from su2flow_ui.coredb.libdb import E, nsmap
 from su2flow_ui.base.graphic.color_scheme import DEFAULT_COLORMAP, ColormapScheme
 from su2flow_ui.base.graphic.props_xml import propsToElement, propsFromElement
 from su2flow_ui.base.graphic import stream_scale
+from su2flow import graphic_units
 from su2flow_ui.case_io.file_system import FileSystem
 from su2flow_ui.case_io.solver_field import getSolverFieldName
 from su2flow_core.async_signal import AsyncSignal
@@ -90,7 +91,7 @@ class Graphic:
     vectorField: Field = VELOCITY
     vectorScaleFactor: str = '1.0'
     vectorNumMax: int = 100   # GH RV V-P5: the same default as an item's arrow budget
-    vectorFixedLength: bool = False
+    vectorFixedLength: bool = True    # new arrows have one length; scaling by value is a choice
 
     # GH RS S-P1: a new graphic's streamline lengths are scaled to the model
     # (renderOptions['stream.units'] = 'model': step in cell lengths, maximum
@@ -119,6 +120,7 @@ class Graphic:
         if not self.fieldDisplayName:  # this means empty string ('')
             self.fieldDisplayName = self.getDefaultFieldDisplayName()
         stream_scale.markNew(self.renderOptions)     # GH RS S-P1
+        graphic_units.mark_new(self.renderOptions)
 
     @classmethod
     def fromElement(cls, e):
@@ -163,6 +165,7 @@ class Graphic:
         lineWidth = e.find('lineWidth', namespaces=nsmap).text
 
         renderOptions = stream_scale.markLegacy(propsFromElement(e, 'renderOptions'))   # GH RS S-P1
+        graphic_units.mark_saved(renderOptions)
 
         displayItemsElement = e.find('displayItems', namespaces=nsmap)
 

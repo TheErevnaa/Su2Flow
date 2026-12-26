@@ -2,7 +2,8 @@
 
 HARD: SU2 stops, divides by zero, wraps the number or replaces it without using it. An edit with such a
 value is refused at its box and preflight reports an error. ADVISED: the SU2 template documents a range
-but the solver accepts other values. That is a warning and never blocks.
+but the solver accepts other values. That is a warning and never blocks. What can never be right is in
+possible_values.py: an edit is refused, an opened file keeps its value and gets a warning.
 
 A limit that depends on another setting applies only while SU2 reads the value. Number syntax, finite
 numbers and integer sizes are checked by the generator and are not repeated here. Limits that other
@@ -14,10 +15,10 @@ from math import fsum
 from typing import Callable
 from core.su2model.check import INT_RANGES
 from core.su2model.codecs._common import MarkerRecord
-from . import ffd_boxes
+from . import ffd_boxes,possible_values
 from .config_rules import COMPRESSIBLE,CONFIG,INC,NEMO,_Values,_line
 from .design_variables import param_count
-from .field_errors import NUMBER
+from .field_errors import NUMBER,state
 
 HARD,ADVISED='hard','advised'
 START=re.compile(r'[+-]?\.?\d')          # the beginning of a number
@@ -116,7 +117,7 @@ class Finding:
 
     @property
     def message(self):
-        return f'{self.text} ({self.source} {self.lines})'
+        return f'{self.text} ({self.source} {self.lines})' if self.source else self.text
 
     @property
     def line(self):
@@ -173,7 +174,7 @@ def _wall(*kinds):
     return lambda get:any(getattr(row,'kind',None) in kinds for row in get.rows('MARKER_WALL_FUNCTIONS'))
 
 
-ZERO='SU2 divides by this value.'
+ZERO='The solver divides by this value.'
 NONPHYSICAL='The value has no physical meaning.'
 POINT='The optimization driver writes each value into the configuration of its design point. '
 P1=_all(_is('SOLVER','INC_EULER','INC_NAVIER_STOKES','INC_RANS'),_is('RADIATION_MODEL','P1'))
@@ -183,38 +184,38 @@ STANDARD_WALLS=_all(_is('SOLVER','RANS','INC_RANS'),_wall('STANDARD_WALL_FUNCTIO
 # CConfig.cpp 5963-5964: a DEFORMING surface sets DEFORM_MESH.
 MESH_SOLVER=lambda get:get.yes('DEFORM_MESH') or 'DEFORMING' in get.rows('SURFACE_MOVEMENT')
 AEROELASTIC=lambda get:any(kind in ('AEROELASTIC','AEROELASTIC_RIGID_MOTION') for kind in get.rows('SURFACE_MOVEMENT'))
-COUNTER='SU2 uses it as an iteration counter and divides by it.'
+COUNTER='The solver uses it as an iteration counter and divides by it.'
 _solver=lambda *names:_is('SOLVER',*names)
 _nondim=lambda name:_all(_solver(*INC),_is('INC_NONDIM',name))
 
 RANGES=(
     # Stops in CConfig.cpp.
-    Range('REYNOLDS_NUMBER','CConfig.cpp 4635-4638','SU2 stops.',low=0,open_low=True,
+    Range('REYNOLDS_NUMBER','CConfig.cpp 4635-4638','The solver stops.',low=0,open_low=True,
           when=_all(_is('INIT_OPTION','REYNOLDS'),_solver('NAVIER_STOKES','RANS')),
           condition='INIT_OPTION= REYNOLDS with NAVIER_STOKES or RANS'),
-    Range('TIME_STEP','CConfig.cpp 4178','SU2 stops unless UNST_CFL_NUMBER sets the step.',low=0,open_low=True,
+    Range('TIME_STEP','CConfig.cpp 4178','The solver stops unless UNST_CFL_NUMBER sets the step.',low=0,open_low=True,
           when=lambda get:get.yes('TIME_DOMAIN') and get.number('UNST_CFL_NUMBER')==0,
           condition='TIME_DOMAIN= YES and UNST_CFL_NUMBER= 0'),
-    Range('HB_PERIOD','CConfig.cpp 4784','SU2 stops.',low=0,when=_is('TIME_MARCHING','HARMONIC_BALANCE'),
+    Range('HB_PERIOD','CConfig.cpp 4784','The solver stops.',low=0,when=_is('TIME_MARCHING','HARMONIC_BALANCE'),
           condition='TIME_MARCHING= HARMONIC_BALANCE'),
-    Range('UPDATE_AOA_ITER_LIMIT','CConfig.cpp 5172','SU2 stops.',low=1,when=_yes('FIXED_CL_MODE'),
+    Range('UPDATE_AOA_ITER_LIMIT','CConfig.cpp 5172','The solver stops.',low=1,when=_yes('FIXED_CL_MODE'),
           condition='FIXED_CL_MODE= YES'),
-    Range('CHT_INTERFACE_CONTACT_RESISTANCE','CConfig.cpp 3954-3956','SU2 stops.',low=0,
+    Range('CHT_INTERFACE_CONTACT_RESISTANCE','CConfig.cpp 3954-3956','The solver stops.',low=0,
           when=_markers('MARKER_CHT_INTERFACE'),condition='with MARKER_CHT_INTERFACE'),
-    Range('TRANSIENT_TERM_REMOVAL_FACTOR','CConfig.cpp 4291','SIMPLEC needs 0. SU2 stops.',low=0,high=0,
+    Range('TRANSIENT_TERM_REMOVAL_FACTOR','CConfig.cpp 4291','SIMPLEC needs 0. The solver stops.',low=0,high=0,
           when=_all(_solver(*INC),_is('KIND_INCOMP_SYSTEM','PRESSURE_BASED'),_is('KIND_PB_ITER','SIMPLEC')),
           condition='pressure-based solver with KIND_PB_ITER= SIMPLEC'),
     # Numbers SU2 replaces without a stop.
-    Range('GILES_EXTRA_RELAXFACTOR','CConfig.cpp 4893','SU2 replaces a larger value with 0.5.',high=.5,part=1,
+    Range('GILES_EXTRA_RELAXFACTOR','CConfig.cpp 4893','The solver replaces a larger value with 0.5.',high=.5,part=1,
           when=_markers('MARKER_GILES'),condition='with MARKER_GILES'),
-    Range('LEVELS_TIME_ACCURATE_LTS','CConfig.cpp 5199-5200','SU2 replaces other values with the nearest limit.',
+    Range('LEVELS_TIME_ACCURATE_LTS','CConfig.cpp 5199-5200','The solver replaces other values with the nearest limit.',
           low=1,high=15,when=_is('TIME_DISCRE_FEM_FLOW','ADER_DG'),condition='TIME_DISCRE_FEM_FLOW= ADER_DG'),
-    Range('PREDICTOR_ORDER','CFEASolver.cpp 2600','SU2 uses order 0 for any larger value.',high=2,
+    Range('PREDICTOR_ORDER','CFEASolver.cpp 2600','The solver uses order 0 for any larger value.',high=2,
           when=_solver('ELASTICITY'),condition='SOLVER= ELASTICITY'),
-    Range('NUM_NEAREST_NEIGHBORS','CNearestNeighbor.cpp 46','SU2 replaces 0 with 1.',low=1,
+    Range('NUM_NEAREST_NEIGHBORS','CNearestNeighbor.cpp 46','The solver replaces 0 with 1.',low=1,
           when=_is('KIND_INTERPOLATION','NEAREST_NEIGHBOR','WEIGHTED_AVERAGE'),
           condition='KIND_INTERPOLATION= NEAREST_NEIGHBOR or WEIGHTED_AVERAGE'),
-    Range('RCM_NUM_SEEDS','CPhysicalGeometry.cpp 4510','SU2 replaces 0 with 1.',low=1),
+    Range('RCM_NUM_SEEDS','CPhysicalGeometry.cpp 4510','The solver replaces 0 with 1.',low=1),
     # Integer division or remainder by zero.
     Range('SCREEN_WRT_FREQ_INNER','CFVMFlowSolverBase.inl 537',COUNTER,low=1,
           when=_all(_solver(*FVM),_is('TIME_DISCRE_FLOW','EULER_IMPLICIT')),
@@ -238,34 +239,34 @@ RANGES=(
     Range('ROM_SAVE_FREQ','CSolver.cpp 4573',COUNTER,low=1,when=_all(_yes('SAVE_LIBROM'),_yes('TIME_DOMAIN')),
           condition='SAVE_LIBROM= YES in time'),
     # Counts and sizes.
-    Range('TIME_INSTANCES','CDriver.cpp 125','SU2 creates no solution instance for 0.',low=1,
+    Range('TIME_INSTANCES','CDriver.cpp 125','The solver creates no solution instance for 0.',low=1,
           when=_is('TIME_MARCHING','HARMONIC_BALANCE'),condition='TIME_MARCHING= HARMONIC_BALANCE'),
-    Range('TIME_DOFS_ADER_DG','CConfig.cpp 5230-5240','SU2 needs one time point.',low=1,
+    Range('TIME_DOFS_ADER_DG','CConfig.cpp 5230-5240','The solver needs one time point.',low=1,
           when=_is('TIME_DISCRE_FEM_FLOW','ADER_DG'),condition='TIME_DISCRE_FEM_FLOW= ADER_DG'),
-    *(Range(key,'fem_geometry_structure.cpp 446','SU2 converts the result to an unsigned number.',low=0,
+    *(Range(key,'fem_geometry_structure.cpp 446','The solver converts the result to an unsigned number.',low=0,
             when=_solver(*FEM),condition='FEM flow solvers')
       for key in ('QUADRATURE_FACTOR_STRAIGHT_FEM','QUADRATURE_FACTOR_CURVED_FEM')),
-    Range('QUADRATURE_FACTOR_TIME_ADER_DG','CConfig.cpp 5240','SU2 converts the result to an unsigned number.',low=0,
+    Range('QUADRATURE_FACTOR_TIME_ADER_DG','CConfig.cpp 5240','The solver converts the result to an unsigned number.',low=0,
           when=_is('TIME_DISCRE_FEM_FLOW','ADER_DG'),condition='TIME_DISCRE_FEM_FLOW= ADER_DG'),
-    Range('FFD_BSPLINE_ORDER','CBSplineBlending.cpp 107','SU2 reads outside its array for order 0.',low=1,
+    Range('FFD_BSPLINE_ORDER','CBSplineBlending.cpp 107','The solver reads outside its array for order 0.',low=1,
           when=_is('FFD_BLENDING','BSPLINE_UNIFORM'),condition='FFD_BLENDING= BSPLINE_UNIFORM'),
     Range('FFD_DEGREE','CFreeFormDefBox.cpp 260-263',ZERO,low=1,part='ij',condition='first two degrees of each box'),
     Range('FFD_DEGREE','CFreeFormDefBox.cpp 264-265',ZERO,low=1,part='k',when=lambda get:_dimension(get)==3,
           condition='third degree of each box with a 3D mesh'),
     Range('DEFORM_NONLINEAR_ITER','CLinearElasticity.cpp 1287',ZERO+' With 0 the mesh is not deformed.',low=1),
-    Range('NUMBER_INCREMENTS','CFEAIteration.cpp 175-179','With 0 SU2 applies no load step.',low=1,
+    Range('NUMBER_INCREMENTS','CFEAIteration.cpp 175-179','With 0 the solver applies no load step.',low=1,
           when=_all(_solver('ELASTICITY'),_yes('INCREMENTAL_LOAD')),condition='INCREMENTAL_LOAD= YES'),
-    Range('GEO_NUMBER_STATIONS','CPhysicalGeometry.cpp 9301,9617','SU2 divides by the number of stations minus one.',
+    Range('GEO_NUMBER_STATIONS','CPhysicalGeometry.cpp 9301,9617','The solver divides by the number of stations minus one.',
           low=2,when=_is('GEO_DESCRIPTION','WING','FUSELAGE','NACELLE'),modes=('optimization',),
-          condition='SU2_GEO for a wing, fuselage or nacelle'),
+          condition='The geometry evaluation for a wing, fuselage or nacelle'),
     # Division by zero, logarithm and square root.
-    Range('GAMMA_VALUE','CIdealGas.cpp 34','SU2 divides by GAMMA_VALUE minus 1.',exclude=(1,),
+    Range('GAMMA_VALUE','CIdealGas.cpp 34','The solver divides by GAMMA_VALUE minus 1.',exclude=(1,),
           when=_all(_solver(*COMPRESSIBLE),_is('FLUID_MODEL',*IDEAL)),condition='FLUID_MODEL= IDEAL_GAS, VW_GAS or PR_GAS'),
     Range('GAS_CONSTANT','CIdealGas.cpp 38',ZERO,exclude=(0,),
           when=_all(_solver(*COMPRESSIBLE),_is('FLUID_MODEL',*IDEAL)),condition='FLUID_MODEL= IDEAL_GAS, VW_GAS or PR_GAS'),
     Range('CRITICAL_PRESSURE','CVanDerWaalsGas.cpp 31-32',ZERO,exclude=(0,),
           when=_all(_solver(*COMPRESSIBLE),_is('FLUID_MODEL','VW_GAS','PR_GAS')),condition='FLUID_MODEL= VW_GAS or PR_GAS'),
-    Range('CRITICAL_TEMPERATURE','CPengRobinson.cpp 44,58','SU2 divides by its square root.',low=0,open_low=True,
+    Range('CRITICAL_TEMPERATURE','CPengRobinson.cpp 44,58','The solver divides by its square root.',low=0,open_low=True,
           when=_all(_solver(*COMPRESSIBLE),_is('FLUID_MODEL','PR_GAS')),condition='FLUID_MODEL= PR_GAS'),
     Range('FREESTREAM_TEMPERATURE','CIdealGas.cpp 57',ZERO,low=0,open_low=True,
           when=_all(_solver(*COMPRESSIBLE),_is('FLUID_MODEL','STANDARD_AIR','IDEAL_GAS'),
@@ -284,7 +285,7 @@ RANGES=(
     Range('MOLECULAR_WEIGHT','CIncEulerSolver.cpp 321',ZERO,exclude=(0,),
           when=lambda get:get('SOLVER') in INC and get('FLUID_MODEL') in ('INC_IDEAL_GAS','INC_IDEAL_GAS_POLY','FLUID_MIXTURE'),
           condition='incompressible gas models'),
-    Range('BULK_MODULUS','CIncEulerSolver.cpp 471','SU2 divides by its square root.',low=0,open_low=True,
+    Range('BULK_MODULUS','CIncEulerSolver.cpp 471','The solver divides by its square root.',low=0,open_low=True,
           when=_all(_solver(*INC),_is('FLUID_MODEL','CONSTANT_DENSITY')),
           condition='incompressible solver with FLUID_MODEL= CONSTANT_DENSITY'),
     Range('INC_DENSITY_REF','CIncEulerSolver.cpp 438,481',ZERO,exclude=(0,),when=_nondim('REFERENCE_VALUES'),
@@ -326,22 +327,22 @@ RANGES=(
           condition='radial basis interpolation or mesh deformation'),
     Range('NEWMARK_BETA','CFEASolver.cpp 1545-1550',ZERO,exclude=(0,),
           when=_all(_solver('ELASTICITY'),_yes('TIME_DOMAIN')),condition='structural solver in time'),
-    Range('POISSON_RATIO','CFEAElasticity.hpp 217-218','SU2 divides by 1 + value and by 1 - 2 value.',exclude=(-1,.5),
+    Range('POISSON_RATIO','CFEAElasticity.hpp 217-218','The solver divides by 1 + value and by 1 - 2 value.',exclude=(-1,.5),
           when=_all(_solver('ELASTICITY'),lambda get:not _plane_stress(get)),condition='SOLVER= ELASTICITY'),
     # The 2D stiffness is E/(1 - value^2) here, so 0.5 (incompressible) is valid.
-    Range('POISSON_RATIO','CFEALinearElasticity.cpp 158-164','SU2 divides by 1 - value squared.',exclude=(-1,1),
+    Range('POISSON_RATIO','CFEALinearElasticity.cpp 158-164','The solver divides by 1 - value squared.',exclude=(-1,1),
           when=_all(_solver('ELASTICITY'),_plane_stress),condition='linear plane stress'),
     Range('KNOWLES_N','nonlinear_models.cpp 192-194',ZERO,exclude=(0,),
           when=_all(_solver('ELASTICITY'),_is('MATERIAL_MODEL','KNOWLES')),condition='MATERIAL_MODEL= KNOWLES'),
-    Range('DEFORM_POISSONS_RATIO','CFEALinearElasticity.cpp 292','SU2 divides by 1 + value and by 1 - 2 value.',
+    Range('DEFORM_POISSONS_RATIO','CFEALinearElasticity.cpp 292','The solver divides by 1 + value and by 1 - 2 value.',
           exclude=(-1,.5),when=MESH_SOLVER,condition='DEFORM_MESH= YES or a DEFORMING surface'),
     Range('DEFORM_ELASTICITY_MODULUS','CMeshSolver.cpp 451',ZERO,exclude=(0,),
           when=lambda get:MESH_SOLVER(get) and get('DEFORM_STIFFNESS_TYPE')=='WALL_DISTANCE'
           and bool(get.number('DEFORM_STIFF_LAYER_SIZE')),condition='a deforming mesh with a stiff layer'),
     # Stops with CFL_ADAPT= YES.
-    Range('CFL_ADAPT_PARAM','CConfig.cpp 5948-5950','The factor down reduces the CFL number. SU2 stops.',high=1,part=0,
+    Range('CFL_ADAPT_PARAM','CConfig.cpp 5948-5950','The factor down reduces the CFL number. The solver stops.',high=1,part=0,
           when=_yes('CFL_ADAPT'),condition='CFL_ADAPT= YES'),
-    Range('CFL_ADAPT_PARAM','CConfig.cpp 5952-5954','The factor up raises the CFL number. SU2 stops.',low=1,part=1,
+    Range('CFL_ADAPT_PARAM','CConfig.cpp 5952-5954','The factor up raises the CFL number. The solver stops.',low=1,part=1,
           when=_yes('CFL_ADAPT'),condition='CFL_ADAPT= YES'),
     # Radiation, species, aeroelastic motion and wall functions.
     Range('HEAT_SOURCE_AXES','CRadSolver.cpp 71','Heat source radii are divisors.',exclude=(0,),part=(0,1),when=HEAT_SOURCE,
@@ -358,10 +359,10 @@ RANGES=(
           when=lambda get:get('SOLVER') in ('RANS','INC_RANS') and get('KIND_TURB_MODEL')=='SST'
           and get('KIND_ROUGHSST_MODEL')=='LIMITER_KNOPP' and bool(get.rows('WALL_ROUGHNESS')),
           condition='rough walls with KIND_ROUGHSST_MODEL= LIMITER_KNOPP'),
-    Range('WALLMODEL_KAPPA','wall_model.cpp 372-379','SU2 uses its logarithm and divides by it.',low=0,open_low=True,
+    Range('WALLMODEL_KAPPA','wall_model.cpp 372-379','The solver uses its logarithm and divides by it.',low=0,open_low=True,
           when=_wall('LOGARITHMIC_WALL_MODEL'),condition='LOGARITHMIC_WALL_MODEL'),
     # Values the optimization driver writes into the configuration of a design point.
-    Range('MULTIPOINT_REYNOLDS_NUMBER','CConfig.cpp 4635-4638',POINT+'SU2 stops.',low=0,open_low=True,modes=('optimization',),
+    Range('MULTIPOINT_REYNOLDS_NUMBER','CConfig.cpp 4635-4638',POINT+'The solver stops.',low=0,open_low=True,modes=('optimization',),
           when=_all(_is('INIT_OPTION','REYNOLDS'),_solver('NAVIER_STOKES','RANS')),
           condition='INIT_OPTION= REYNOLDS with NAVIER_STOKES or RANS'),
     Range('MULTIPOINT_FREESTREAM_TEMPERATURE','CIdealGas.cpp 57',POINT+ZERO,low=0,open_low=True,modes=('optimization',),
@@ -374,12 +375,12 @@ RANGES=(
     Range('MULTIPOINT_OUTLET_VALUE','CEulerSolver.cpp 7539-7548',POINT+NONPHYSICAL,low=0,open_low=True,kind=ADVISED,
           modes=('optimization',),when=_solver(*COMPRESSIBLE),condition='compressible solvers'),
     # Accepted by SU2, with a warning.
-    Range('HEAT_SOURCE_AXES','CRadSolver.cpp 71','SU2 uses the square, so the sign has no effect.',low=0,kind=ADVISED,
+    Range('HEAT_SOURCE_AXES','CRadSolver.cpp 71','The solver uses the square, so the sign has no effect.',low=0,kind=ADVISED,
           when=HEAT_SOURCE,condition='P1 radiation with HEAT_SOURCE= YES'),
     Range('SCATTERING_COEFF','radiation.cpp 76',NONPHYSICAL,low=0,kind=ADVISED,when=P1,condition='RADIATION_MODEL= P1'),
     Range('CFL_NUMBER_RAD','CRadP1Solver.cpp 523-530','With 0 the radiation field does not change.',low=0,open_low=True,
           kind=ADVISED,when=P1,condition='RADIATION_MODEL= P1'),
-    Range('SPECIES_INIT','CConfig.cpp 6046-6048','SU2 prints a warning.',low=0,high=1,kind=ADVISED,when=SPECIES,
+    Range('SPECIES_INIT','CConfig.cpp 6046-6048','The solver prints a warning.',low=0,high=1,kind=ADVISED,when=SPECIES,
           condition='SPECIES_TRANSPORT'),
     Range('DIFFUSIVITY_CONSTANT','CSpeciesSolver.cpp 63-68',NONPHYSICAL,low=0,open_low=True,kind=ADVISED,
           when=_all(SPECIES,_is('DIFFUSIVITY_MODEL','CONSTANT_DIFFUSIVITY')),condition='species with CONSTANT_DIFFUSIVITY'),
@@ -391,9 +392,9 @@ RANGES=(
             condition='aeroelastic motion') for key in ('PLUNGE_NATURAL_FREQUENCY','PITCH_NATURAL_FREQUENCY')),
     Range('WALLMODEL_KAPPA','CNSSolver.cpp 976-984',NONPHYSICAL,low=0,open_low=True,kind=ADVISED,when=STANDARD_WALLS,
           condition='STANDARD_WALL_FUNCTION'),
-    Range('WALLMODEL_RELFAC','CNSSolver.cpp 1003-1012','The wall iteration does not move, and SU2 uses y+ = 30.',low=0,
+    Range('WALLMODEL_RELFAC','CNSSolver.cpp 1003-1012','The wall iteration does not move, and the solver uses y+ = 30.',low=0,
           open_low=True,kind=ADVISED,when=STANDARD_WALLS,condition='STANDARD_WALL_FUNCTION'),
-    Range('WALLMODEL_MAXITER','CNSSolver.cpp 1005-1012','The wall iteration stops after one step, and SU2 uses y+ = 30.',low=1,
+    Range('WALLMODEL_MAXITER','CNSSolver.cpp 1005-1012','The wall iteration stops after one step, and the solver uses y+ = 30.',low=1,
           kind=ADVISED,when=STANDARD_WALLS,condition='STANDARD_WALL_FUNCTION'),
     # Reported at preflight by other modules. Here for the boxes and the edits.
     Range('MACH_NUMBER','CFlowOutput.cpp 2103','The equivalent area needs supersonic flow.',low=1,open_low=True,quiet=True,
@@ -402,12 +403,21 @@ RANGES=(
           exclude=(0,),kind=ADVISED,quiet=True,condition='shape optimization'),
     Range('FIN_DIFF_STEP','gradients.py 963',ZERO,exclude=(0,),modes=('optimization',),gradient='FINDIFF',
           condition='finite difference gradients'),
+    # Unusual, but possible.
+    *(Range(key,'CConfig.cpp 2827-2833','With 0 the solver calculates nothing.',low=1,kind=ADVISED)
+      for key in ('ITER','INNER_ITER','OUTER_ITER','TIME_ITER')),
+    Range('LINEAR_SOLVER_ITER','CConfig.cpp 2009','With 0 the linear equations are not solved.',low=1,kind=ADVISED),
+    Range('LINEAR_SOLVER_ERROR','CConfig.cpp 2007','The linear solver stops before its first step.',high=1,open_high=True,kind=ADVISED),
+    Range('FREESTREAM_TURBULENCEINTENSITY','CConfig.cpp 1552','It is a share: 0.05 stands for 5 %.',high=1,kind=ADVISED),
+    Range('OUTPUT_PRECISION','CConfig.cpp 2365-2368','A number holds 17 digits.',high=17,kind=ADVISED),
+    *(Range(key,'CConfig.cpp 2035-2047','A factor above 1 can make the run unstable.',high=1,kind=ADVISED)
+      for key in ('RELAXATION_FACTOR_PRESSURE','RELAXATION_FACTOR_ADJOINT','RELAXATION_FACTOR_CHT')),
     # Ranges the SU2 template documents. The solver accepts other values.
-    Range('TRANSIENT_TERM_REMOVAL_FACTOR',TEMPLATE+' 374','Range in the SU2 template.',low=0,high=1,kind=ADVISED),
-    Range('ENTROPY_FIX_COEFF',TEMPLATE+' 1907','Range in the SU2 template.',low=0,high=1,kind=ADVISED),
-    Range('UQ_COMPONENT',TEMPLATE+' 2499','Values in the SU2 template.',low=1,high=3,kind=ADVISED),
-    Range('UQ_URLX',TEMPLATE+' 2505','Range in the SU2 template.',low=0,high=1,kind=ADVISED),
-    Range('UQ_DELTA_B',TEMPLATE+' 2508','Range in the SU2 template.',low=0,high=1,kind=ADVISED),
+    Range('TRANSIENT_TERM_REMOVAL_FACTOR',TEMPLATE+' 374','Range in the template.',low=0,high=1,kind=ADVISED),
+    Range('ENTROPY_FIX_COEFF',TEMPLATE+' 1907','Range in the template.',low=0,high=1,kind=ADVISED),
+    Range('UQ_COMPONENT',TEMPLATE+' 2499','Values in the template.',low=1,high=3,kind=ADVISED),
+    Range('UQ_URLX',TEMPLATE+' 2505','Range in the template.',low=0,high=1,kind=ADVISED),
+    Range('UQ_DELTA_B',TEMPLATE+' 2508','Range in the template.',low=0,high=1,kind=ADVISED),
 )
 
 
@@ -432,7 +442,7 @@ def _nonzero_sum(key,wanted,option):
     def test(get):
         values=get.rows(key)
         if get('SOLVER') in INC and get(option)==wanted and sum(float(v) for v in values)==0:
-            return 'The coefficients add up to 0. SU2 treats them as not set and stops.'
+            return 'The coefficients add up to 0. The solver treats them as not set and stops.'
         return ''
     return test
 
@@ -480,20 +490,20 @@ def _motion(key,size):
     def test(get):
         markers,values=len(get.rows('MARKER_MOVING')),get.rows(key)
         if markers and values and get.rows('SURFACE_MOVEMENT') and len(values)//size!=markers:
-            return f'{len(values)} values for {markers} moving boundaries. SU2 needs {size} per boundary.'
+            return f'{len(values)} values for {markers} moving boundaries. The solver needs {size} per boundary.'
         return ''
     return test
 
 
 def _movement(get):
     kinds,markers=len(get.rows('SURFACE_MOVEMENT')),len(get.rows('MARKER_MOVING'))
-    return f'{kinds} movement types for {markers} moving boundaries. SU2 needs one per boundary.' if kinds!=markers else ''
+    return f'{kinds} movement types for {markers} moving boundaries. The solver needs one per boundary.' if kinds!=markers else ''
 
 
 def _at_least(key,count,used):
     def test(get):
         values=get.rows(key)
-        return f'SU2 reads {count} values and found {len(values)}.' if used(get) and len(values)<count else ''
+        return f'The solver reads {count} values and found {len(values)}.' if used(get) and len(values)<count else ''
     return test
 
 
@@ -529,7 +539,7 @@ def _records(key,used,check,custom=False):
 def _direction(start,name='direction'):
     def check(get,kind,values):
         part=values[start:start+3]
-        return f'The {name} is 0 0 0. SU2 divides by its length.' if len(part)==3 and not any(part) else ''
+        return f'The {name} is 0 0 0. The solver divides by its length.' if len(part)==3 and not any(part) else ''
     return check
 
 
@@ -538,8 +548,8 @@ def _positive(*pairs,kinds=None):
     def check(get,kind,values):
         for index,name in pairs if kinds is None or kind in kinds else ():
             if len(values)>index and values[index]<=0:
-                return (f'{name} is 0. SU2 needs a value above 0.' if values[index]==0 else
-                        f'{name} {values[index]:g} is negative. SU2 needs the absolute value.'),index
+                return (f'{name} is 0. The solver needs a value above 0.' if values[index]==0 else
+                        f'{name} {values[index]:g} is negative. The solver needs the absolute value.'),index
         return ''
     return check
 
@@ -556,7 +566,7 @@ def _inlet_state(get,kind,values):
 
 
 def _outlet(get,kind,values):
-    return (f'Pressure {values[0]:g} is not positive. A subsonic exit then has no valid density. SU2 accepts it and ignores it '
+    return (f'Pressure {values[0]:g} is not positive. A subsonic exit then has no valid density. The solver accepts it and ignores it '
             'only while the exit is supersonic.') if values and values[0]<=0 else ''
 
 
@@ -565,10 +575,10 @@ def _engine_inflow(get,kind,values):
     if not values:
         return ''
     if way=='FAN_FACE_PRESSURE':
-        return f'Pressure {values[0]:g} is not positive. SU2 uses its logarithm and divides by it.' if values[0]<=0 else ''
+        return f'Pressure {values[0]:g} is not positive. The solver uses its logarithm and divides by it.' if values[0]<=0 else ''
     if way=='FAN_FACE_MDOT' and get.yes('ENGINE_EXHAUST_TO_INLET'):
         return ''                                 # SU2 takes the exhaust mass flow instead
-    return 'The target is 0. SU2 divides by it.' if values[0]==0 else ''
+    return 'The target is 0. The solver divides by it.' if values[0]==0 else ''
 
 
 def _disk_jump(get,kind,values):
@@ -577,12 +587,12 @@ def _disk_jump(get,kind,values):
     start=0 if mach is not None and mach<.5 else 3
     for index,name in ((start,'pressure'),(start+1,'temperature')):
         if len(values)>index and values[index]<0:
-            return f'The {name} difference {values[index]:g} is negative. SU2 uses 0.'
+            return f'The {name} difference {values[index]:g} is negative. The solver uses 0.'
     return ''
 
 
 def _turbulent_ratio(get,kind,values):
-    return 'The viscosity ratio is 0. SU2 divides by it.' if len(values)==2 and values[1]==0 else ''
+    return 'The viscosity ratio is 0. The solver divides by it.' if len(values)==2 and values[1]==0 else ''
 
 
 def _turbulent_count(get,kind,values):
@@ -596,33 +606,33 @@ def _streamwise(get):
         return ''
     shift=tuple(getattr(rows[0],'values',()))[6:9]
     shift=shift[:2] if _dimension(get)==2 else shift
-    return f'{rows[0].marker}: The translation is 0. SU2 divides by its length for streamwise periodic flow.' \
+    return f'{rows[0].marker}: The translation is 0. The solver divides by its length for streamwise periodic flow.' \
         if shift and not any(shift) else ''
 
 
 def _emissivity(get,kind,values):
-    return 'Emissivity 2 makes SU2 divide by zero.' if values and values[0]==2 else ''
+    return 'Emissivity 2 makes the solver divide by zero.' if values and values[0]==2 else ''
 
 
 def _emissivity_range(get,kind,values):
-    return f'Emissivity {values[0]:g} is outside 0 to 1. SU2 accepts it.' if values and values[0]!=2 and not 0<=values[0]<=1 else ''
+    return f'Emissivity {values[0]:g} is outside 0 to 1. The solver accepts it.' if values and values[0]!=2 and not 0<=values[0]<=1 else ''
 
 
 def _composition(get,kind,values):
     if any(not 0<=v<=1 for v in values):
-        return 'A mass fraction is outside 0 to 1. SU2 prints a warning and continues.'
-    return 'The mass fractions add up to more than 1. SU2 prints a warning and continues.' if fsum(values)>1 else ''
+        return 'A mass fraction is outside 0 to 1. The solver prints a warning and continues.'
+    return 'The mass fractions add up to more than 1. The solver prints a warning and continues.' if fsum(values)>1 else ''
 
 
 def _species_sum(get):
     values=get.rows('SPECIES_INIT')
-    return 'The mass fractions add up to more than 1. SU2 prints a warning and continues.' \
+    return 'The mass fractions add up to more than 1. The solver prints a warning and continues.' \
         if SPECIES(get) and all(0<=v<=1 for v in values) and fsum(values)>1 else ''
 
 
 def _extinction(get):
     a,s=get.number('ABSORPTION_COEFF'),get.number('SCATTERING_COEFF')
-    return 'Absorption plus scattering is 0. SU2 divides by the sum.' \
+    return 'Absorption plus scattering is 0. The solver divides by the sum.' \
         if P1(get) and None not in (a,s) and max(a,.001)+s==0 else ''
 
 
@@ -631,7 +641,7 @@ def _cfl_limits(get):
     if not get.yes('CFL_ADAPT') or len(values)<3:
         return ''
     low,high=values[2],values[3] if len(values)>3 else 100.
-    return (f'The minimum {low:g} is larger than the maximum {high:g}'+('' if len(values)>3 else ', the SU2 default')+'. SU2 stops.',2) \
+    return (f'The minimum {low:g} is larger than the maximum {high:g}'+('' if len(values)>3 else ', the default')+'. The solver stops.',2) \
         if low>high else ''
 
 
@@ -651,9 +661,9 @@ def _design(get,kind,p):
     for place in range(1,min(len(ffd_boxes.AXES.get(kind,''))+1,len(p))):
         every=ffd_boxes.every(kind,place,is_polar)
         if p[place]%1:
-            return HARD,f'Index {p[place]:g} is no whole number. SU2 cuts the fraction and moves another control point.',place
+            return HARD,f'Index {p[place]:g} is no whole number. The solver cuts the fraction and moves another control point.',place
         if int(p[place])==-1 and not every and kind=='FFD_CONTROL_POINT_2D':
-            return HARD,'Index k takes no -1 with FFD_COORD_SYSTEM= POLAR. SU2 would move points outside the box. Add one variable for each k.',place
+            return HARD,'Index k takes no -1 with FFD_COORD_SYSTEM= POLAR. The solver would move points outside the box. Add one variable for each k.',place
         if int(p[place])<(-1 if every else 0):
             return HARD,f'Index {p[place]:g} does not exist. Use 0 or more'+(', or -1 for all.' if every else '.'),place
     if kind in ('HICKS_HENNE','HICKS_HENNE_CAMBER') and len(p)==(2 if kind=='HICKS_HENNE' else 1):
@@ -661,9 +671,9 @@ def _design(get,kind,p):
             return HARD,f'Surface {p[0]:g} does not exist. Use 0 lower, 1 upper or 2 only one surface.',0
         x=p[-1]
         if x<=0 or x==1:
-            return HARD,f'Bump location {x:g} gives no valid bump. SU2 uses its logarithm as a divisor. Use a value between 0 and 1.',len(p)-1
+            return HARD,f'Bump location {x:g} gives no valid bump. The solver uses its logarithm as a divisor. Use a value between 0 and 1.',len(p)-1
         if x>1:
-            return ADVISED,f'Bump location {x:g} is behind the trailing edge. SU2 accepts it.',len(p)-1
+            return ADVISED,f'Bump location {x:g} is behind the trailing edge. The solver accepts it.',len(p)-1
     if kind=='SURFACE_BUMP' and len(p)==3:
         start,end,at=p
         if end<=start:
@@ -671,22 +681,22 @@ def _design(get,kind,p):
         if at<start or at==end:
             return HARD,f'Bump location {at:g} gives no valid bump. Use a value from {start:g} to below {end:g}.',2
         if at>end:
-            return ADVISED,f'Bump location {at:g} is behind the end {end:g}. SU2 accepts it.',2
+            return ADVISED,f'Bump location {at:g} is behind the end {end:g}. The solver accepts it.',2
     if kind=='CST' and len(p)==3:
         if p[0] not in (0,1):
             return HARD,f'Surface {p[0]:g} does not exist. Use 0 lower or 1 upper.',0
         if p[1]<1 or p[1]>p[2]:
-            return ADVISED,f'Coefficient {p[1]:g} is outside 1 to {p[2]:g}. SU2 prints a warning and continues.',1
+            return ADVISED,f'Coefficient {p[1]:g} is outside 1 to {p[2]:g}. The solver prints a warning and continues.',1
     if kind=='NACA_4DIGITS' and len(p)==3 and p[1]==10:
-        return ADVISED,'Camber position 10 is the trailing edge. SU2 divides by zero for points behind it.',1
+        return ADVISED,'Camber position 10 is the trailing edge. The solver divides by zero for points behind it.',1
     if kind=='PARABOLIC' and p and p[0] in (0,1):
-        return HARD,f'Position {p[0]:g} makes SU2 divide by zero.',0
+        return HARD,f'Position {p[0]:g} makes the solver divide by zero.',0
     if kind in ('ROTATION','ROTATE_GRID') and len(p)==6 and _dimension(get)==3 and p[:3]==p[3:]:
-        return HARD,'Both points of the rotation axis are equal. SU2 divides by their distance.',3
+        return HARD,'Both points of the rotation axis are equal. The solver divides by their distance.',3
     if kind in ('FFD_ROTATION','FFD_CONTROL_SURFACE') and len(p)==7 and p[1:4]==p[4:]:
-        return HARD,'Both points of the rotation axis are equal. SU2 divides by their distance.',4
+        return HARD,'Both points of the rotation axis are equal. The solver divides by their distance.',4
     if kind=='FFD_TWIST' and len(p)==8 and p[3]==p[6]:
-        return ADVISED,'Both points of the twist axis have the same y. SU2 finds no section to twist.',6
+        return ADVISED,'Both points of the twist axis have the same y. The solver finds no section to twist.',6
     return None
 
 
@@ -752,7 +762,7 @@ def _held_plane(axis):
         polar=ffd_boxes.polar(get.case,get.scope)
         for index,number in enumerate(get.rows('FFD_FIX_'+axis)):
             texts=[ffd_boxes.plane(boxes,axis,number,polar) for boxes in ffd_boxes.sources(get.case,get.scope)] or [
-                f'Plane {number:g} is negative. SU2 ignores it.' if number<0 else '']
+                f'Plane {number:g} is negative. The solver ignores it.' if number<0 else '']
             if all(texts):
                 return texts[0],index
         return ''
@@ -770,7 +780,7 @@ def _spline_order(get):
 
 def _box_count(get):
     count=len(get.rows('FFD_DEFINITION')) if ffd_boxes.creates(get.case,get.scope) else 0
-    return f'{count} boxes are set. SU2 has room for {ffd_boxes.MAXIMUM}.' if count>ffd_boxes.MAXIMUM else ''
+    return f'{count} boxes are set. The solver has room for {ffd_boxes.MAXIMUM}.' if count>ffd_boxes.MAXIMUM else ''
 
 
 DEFORMING=('deformation','optimization')
@@ -813,7 +823,7 @@ RELATIONS=(
                        ('MARKER_SMOLUCHOWSKI_MAXWELL','CNEMONSSolver.cpp 878,948'))),
     Relation('WALL_ROUGHNESS','CConfig.cpp 10060',
              _records('WALL_ROUGHNESS',lambda get:True,lambda get,kind,values:
-                      'A negative height has no effect. SU2 treats the wall as smooth.' if values and values[0]<0 else ''),
+                      ('A negative height has no effect. The solver treats the wall as smooth.',0) if values and values[0]<0 else ''),
              'height ≥ 0',single=True),
     Relation('MARKER_LOAD','CFEASolver.cpp 1993-1999',_records('MARKER_LOAD',_solver('ELASTICITY'),_direction(2)),
              'direction not 0 0 0',single=True,condition='SOLVER= ELASTICITY'),
@@ -855,11 +865,11 @@ RELATIONS=(
              'sum not 0',single=True,condition='FLUID_MODEL= INC_IDEAL_GAS_POLY'),
     Relation('INC_VELOCITY_INIT','CIncEulerSolver.cpp 433,451',
              _zero_vector('INC_VELOCITY_INIT',(0,1,2),_nondim('INITIAL_VALUES'),
-                          'All components are 0. SU2 divides by the speed. Set a velocity or INC_NONDIM= DIMENSIONAL.'),
+                          'All components are 0. The solver divides by the speed. Set a velocity or INC_NONDIM= DIMENSIONAL.'),
              'not all 0',single=True,condition='INC_NONDIM= INITIAL_VALUES'),
     Relation('FLAME_INIT','CSpeciesFlameletSolver.cpp 276',
              _zero_vector('FLAME_INIT',(3,4,5),_is('FLAME_INIT_METHOD','FLAME_FRONT'),
-                          'The flame normal is 0. SU2 divides by its length.'),
+                          'The flame normal is 0. The solver divides by its length.'),
              'normal not 0',single=True,condition='FLAME_INIT_METHOD= FLAME_FRONT'),
     Relation('REFERENCE_NODE_DISPLACEMENT','CFEASolver.cpp 2935',
              _at_least('REFERENCE_NODE_DISPLACEMENT',2,lambda get:'REFERENCE_NODE' in get.rows('OBJECTIVE_FUNCTION')),
@@ -881,7 +891,7 @@ RELATIONS=(
     Relation('FFD_DEFINITION','CSurfaceMovement.cpp 81,4687',_box_count,'at most 15 boxes',single=True,
              modes=('deformation',),condition='DV_KIND= FFD_SETTING'),
     # SU2 accepts these.
-    *(Relation(key,'CSurfaceMovement.cpp 262-268,1777-1784,1922-1930,2684-2686',_designs(key,ADVISED,_boxed),'box level read by SU2, point not held by FFD_FIX',ADVISED,True,
+    *(Relation(key,'CSurfaceMovement.cpp 262-268,1777-1784,1922-1930,2684-2686',_designs(key,ADVISED,_boxed),'box level read by the solver, point not held by FFD_FIX',ADVISED,True,
                modes=modes,quiet=True,condition='FFD kinds, boxes of the mesh or of FFD_SETTING')
       for key,modes in (('DV_PARAM',DEFORMING),('DEFINITION_DV',('optimization',)))),
     *(Relation('FFD_FIX_'+axis,'CSurfaceMovement.cpp 1412-1423',_held_plane(axis),'0 to degree',ADVISED,True,modes=DEFORMING,
@@ -912,7 +922,7 @@ RELATIONS=(
     Relation('MIN_ROE_TURKEL_PREC','roe.cpp 452-453',_pair('MIN_ROE_TURKEL_PREC','MAX_ROE_TURKEL_PREC'),
              'minimum ≤ maximum',ADVISED),
 )
-KEYS=frozenset(rule.key for rule in (*RANGES,*RELATIONS))
+KEYS=frozenset(rule.key for rule in (*RANGES,*RELATIONS))|possible_values.KEYS
 
 
 def _part(rule,index,row=None):
@@ -943,8 +953,8 @@ def _shown(rule,value):
     if rule.kind==HARD:
         return f'{value:g} is outside the allowed range ({rule.text}). {rule.why}'
     if rule.evidence.startswith(TEMPLATE):
-        return f'{value:g} is outside the documented range ({rule.text}). SU2 accepts it.'
-    return f'{value:g} is outside the usual range ({rule.text}). {rule.why} SU2 accepts it.'
+        return f'{value:g} is outside the documented range ({rule.text}). The solver accepts it.'
+    return f'{value:g} is outside the usual range ({rule.text}). {rule.why} the solver accepts it.'
 
 
 def _whole(get,key,spec):
@@ -959,7 +969,7 @@ def _whole(get,key,spec):
         except ValueError:
             continue
         if meant!=value:
-            yield Finding(key,index,HARD,f'{text} is no whole number. SU2 reads {value:g}.','73-95,311','option_structure.inl',True)
+            yield Finding(key,index,HARD,f'{text} is no whole number. The solver reads {value:g}.','73-95,311','option_structure.inl',True)
 
 
 def check_whole(case,key,scope='master'):
@@ -1007,7 +1017,7 @@ def check_numbers(case,key,scope='master',before=None):
             stays=True
             if text not in held:
                 place=_where(case,Finding(key,index,HARD,'','','',True),scope)
-                refuse(f'{place}{text} is not one number. SU2 would read only {read:g}.',index)
+                refuse(f'{place}{text} is not one number. The solver would read only {read:g}.',index)
     if key=='DV_PARAM':                   # only the first entry of a design variable may be a name
         held={x for row in before or () for x in row}
         for text in (x for row in value or () for x in row[1:] if isinstance(x,str) and x not in held):
@@ -1015,13 +1025,28 @@ def check_numbers(case,key,scope='master',before=None):
     held=set(_bare(before))
     for text,marker in _bare(value):
         if (text,marker) not in held:
-            refuse(f'{text} is not one number. SU2 would read it as another boundary and use 0 for {marker}.')
+            refuse(f'{text} is not one number. The solver would read it as another boundary and use 0 for {marker}.')
     return stays
+
+
+def _impossible(get,keys):
+    """(key, index, text, place, cell) of the numbers that can never be right, see possible_values.py."""
+    for key in keys:
+        if key in possible_values.BY_KEY:
+            for index,_,value,_ in _entries(get,key):
+                if text:=possible_values.problem(key,index,value):
+                    yield key,index,text,None,value
+        elif key in possible_values.RECORDS:
+            free=set(map(str,get.rows('MARKER_PYTHON_CUSTOM')))
+            for row in get.rows(key):
+                cell=_record(row)
+                if cell[0] not in free and (found:=possible_values.record_problem(get,key,*cell[1:])):
+                    yield key,None,f'{cell[0]}: {found[0]}',found[1],cell
 
 
 def findings(case,scope='master',keys=None,mode=None,gradient=None):
     """Every violated limit of one scope. ``keys`` limits the scan, ``mode`` skips limits of other runs."""
-    get=_Settings(case,scope)
+    get,told=_Settings(case,scope),set()
     for rule in RANGES:
         if (keys is not None and rule.key not in keys) or (mode and rule.modes and mode not in rule.modes):
             continue
@@ -1030,6 +1055,7 @@ def findings(case,scope='master',keys=None,mode=None,gradient=None):
         for index,column,value,_ in _entries(get,rule.key):
             if _part(rule,index,column) and not rule.accepts(value):
                 yield Finding(rule.key,index,rule.kind,_shown(rule,value),*rule.source,rule.modes is None,rule.quiet,rule.modes)
+                told.add(rule.key)
     for rule in RELATIONS:
         if (keys is not None and rule.key not in keys) or (mode and rule.modes and mode not in rule.modes):
             continue
@@ -1038,6 +1064,10 @@ def findings(case,scope='master',keys=None,mode=None,gradient=None):
             text,index=one if isinstance(one,tuple) else (one,None)
             yield Finding(rule.key,index,rule.kind,text,*rule.source,rule.single,rule.quiet,rule.modes,getattr(one,'cell',None),
                           getattr(one,'place',None))
+            told.add(rule.key)
+    for key,index,text,place,cell in _impossible(get,keys if keys is not None else case.keys(scope)):
+        if key not in told:
+            yield Finding(key,index,ADVISED,text,'','',False,cell=cell if isinstance(cell,tuple) else None,place=place)
     for key in (keys if keys is not None else case.keys(scope)):
         try:
             spec=case.table.get(key)
@@ -1046,7 +1076,7 @@ def findings(case,scope='master',keys=None,mode=None,gradient=None):
         yield from _whole(get,key,spec)
         for index,(text,read) in enumerate(_numbers(get(key))):
             if not NUMBER.fullmatch(text):
-                yield Finding(key,index,ADVISED,f'{text} is not one number. SU2 reads only {read:g}.','73-95,311','option_structure.inl',False)
+                yield Finding(key,index,ADVISED,f'{text} is not one number. The solver reads only {read:g}.','73-95,311','option_structure.inl',False)
 
 
 def _cells(case,key,scope):
@@ -1075,7 +1105,7 @@ def _surplus(case,key,scope,before):
         need=max(1,param_count(kind))             # a kind without parameters keeps one placeholder
         if len(params)>need and (kind,params) not in held and (number<len(cells) or
                 kind!='FFD_SETTING' and any(map(_nonzero,params[need:]))):
-            error=ValueError(f'{key} / Row {number} {kind}: {len(params)} parameters are given. SU2 reads {need}.')
+            error=ValueError(f'{key} / Row {number} {kind}: {len(params)} parameters are given. The solver reads {need}.')
             error.key,error.scope,error.index=key,scope,None
             raise error
 
@@ -1101,6 +1131,13 @@ def check_edits(case,rows,before=None):
                     continue
                 error=ValueError(f'{found.key} / {_where(case,found,scope)}{found.message}')
                 error.key,error.scope,error.index,error.place=found.key,scope,found.index,found.place
+                raise error
+        held=[(key,index,cell) for key,index,_,_,cell in _impossible(_Settings(before,scope),keys)] \
+            if before is not None and scope in before.scopes() else ()
+        for key,index,text,place,cell in _impossible(_Settings(case,scope),keys):
+            if (key,index,cell) not in held:              # what the opened file holds may stay
+                error=ValueError(f"{key} / {_where(case,Finding(key,index,HARD,text,'','',True),scope)}{text}")
+                error.key,error.scope,error.index,error.place=key,scope,index,place
                 raise error
 
 
@@ -1132,7 +1169,7 @@ def audit(case,scope='master',mode='direct',gradient=None):
                 found.key not in ('DEFORM_NONLINEAR_ITER','FFD_BSPLINE_ORDER','FFD_DEGREE','RCM_NUM_SEEDS',
                                   'RADIAL_BASIS_FUNCTION_PARAMETER','DV_PARAM','FFD_DEFINITION'):
             continue                              # SU2_DEF does not run the solver
-        (errors if found.kind==HARD else notes).append(_line(found.key,_where(case,found,scope)+found.text,found.lines,found.source))
+        (errors if found.kind==HARD else notes).append(f'{found.key} / {_where(case,found,scope)}{found.text}' if not found.source else _line(found.key,_where(case,found,scope)+found.text,found.lines,found.source))
     return errors,notes
 
 
@@ -1182,6 +1219,7 @@ def guidance(case,key,scope='master'):
     for rule in RANGES:
         if rule.key==key and rule.applies(get):
             lines.append(f"{'Allowed' if rule.kind==HARD else 'Usual'} {rule.text}. {rule.why} ({rule.evidence})")
+    lines.extend(rule.text for rule in possible_values.BY_KEY.get(key,()) if rule.part is None)
     return ''.join('\n'+line for line in dict.fromkeys(lines))
 
 
@@ -1202,7 +1240,7 @@ def box_problem(case,key,scope,index,text,integer=False,column=None):
             error=error or _shown(rule,value)
         else:
             warning=warning or _shown(rule,value)
-    return error,warning
+    return error or possible_values.problem(key,index,value),warning
 
 
 class _Draft(_Settings):
@@ -1242,12 +1280,8 @@ def mark_boxes(fields,case,key,scope,integer=False):
         if group and group[2]==index:
             error=error or (group[1] if group[0]==HARD else '')
             warning=warning or (group[1] if group[0]==ADVISED else '')
-        field.setProperty('su2_warning',warning)
         if error or warning:
-            field.setProperty('su2_error',error)
-            field.setStyleSheet('border: 1px solid '+('#d9534f' if error else '#f0ad4e'))
-            field.setToolTip(field.toolTip()+'\n'+(error or warning))
-            field.setAccessibleDescription(error or warning)
+            state(field,error,warning)
         first=first or error
     return first
 

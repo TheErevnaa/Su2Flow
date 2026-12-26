@@ -157,7 +157,7 @@ def check_type(node: ASTNode, resolve_field: Callable[[str], FType | None], *, f
 
     res_type = infer(node)
     if not has_field_ref[0] and not allow_constant:
-        raise ExpressionTypeError("Expression must reference at least one loaded SU2 field.", (node.col_offset, node.end_col_offset))
+        raise ExpressionTypeError("Expression must reference at least one loaded field.", (node.col_offset, node.end_col_offset))
     
     return res_type
 

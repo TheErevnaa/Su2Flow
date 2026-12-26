@@ -9,7 +9,7 @@ from app_properties import flowAppProperties
 from widgets.new_project_widget import NewProjectWidget
 
 from su2flow_ui.coredb.app_settings import AppSettings
-from su2flow_ui.core_utils.project_path_check import projectPathError
+from su2flow_ui.core_utils.project_path_check import insideProjectError, projectPathError
 from su2flow_ui.view.theming.live import setTone
 
 
@@ -20,8 +20,6 @@ class WorkspacePage(QWizardPage):
         self._widget = None
         self._projectPath = QLineEdit()
         self._projectPath.setObjectName('projectPath')
-
-        self._complete = False
 
         if path is None:
             self._widget = NewProjectWidget(self, Path(AppSettings.getRecentLocation()).resolve(),
@@ -52,19 +50,14 @@ class WorkspacePage(QWizardPage):
         self._connectSignalsSlots()
 
     def isComplete(self):
-        complete = len(self._projectPath.text()) > 0
-
-        if complete != self._complete:
-            self._complete = complete
-            self.completeChanged.emit()
-
-        return complete
+        # The registered field tells the wizard about each change.
+        return len(self._projectPath.text()) > 0
 
     def _connectSignalsSlots(self):
         self._widget.pathChanged.connect(self._updateProjectPath)
 
     def _updateProjectPath(self, path):
-        problem = projectPathError(path) if path is not None else None
+        problem = (projectPathError(path) or insideProjectError(path)) if path is not None else None
         if path is None or problem is not None:
             self._projectPath.clear()
         else:

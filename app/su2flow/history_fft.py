@@ -81,7 +81,7 @@ def commands(window):
 class HistoryFFT(QDialog):
     def __init__(self, page):
         super().__init__(page)
-        self.setWindowTitle("SU2 history FFT")
+        self.setWindowTitle("History FFT")
         self.resize(480, 510)
         self.root, self.name = page.root, page.files.currentText()
         form = QFormLayout(self)
@@ -209,7 +209,7 @@ def install():
         dialog = HistoryFFT(page)
         if dialog.exec():
             if (dialog.root, dialog.name) != (page.root, page.files.currentText()):
-                QMessageBox.warning(page, "SU2 history FFT", "The selected run changed. Reopen the FFT.")
+                QMessageBox.warning(page, "History FFT", "The selected run changed. Reopen the FFT.")
                 return
             display(page, dialog.result_data)
 

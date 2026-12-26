@@ -90,8 +90,27 @@ def _defaultFraming():
         return None
 
 
-def _contextFor(framing, window, spec):
+def _fitted(spec, bounds) -> bool:
+    return bool(spec.extra.get('fit')) and bounds is not None
+
+
+def _boundsOf(source, spec):
+    """What the picture of a view has to fit; None: the view as it is."""
+    bounds = getattr(source, 'modelBounds', None)
+    try:
+        if spec.extra.get('fitShown') and _isWindow(_unwrap(source)):
+            from su2flow_ui.view.results.graphics import picture_fit
+            return picture_fit.shownBounds(_firstRenderer(_unwrap(source)))
+        return bounds() if callable(bounds) else None
+    except Exception:
+        logger.debug('export: size of the model unknown', exc_info=True)
+        return None
+
+
+def _contextFor(framing, window, spec, bounds=None):
     """Reset the camera window centre for export unless the user wants the view as seen."""
+    if _fitted(spec, bounds):
+        return _defaultFraming().fitForExport(_firstRenderer(window), bounds)
     if spec.asSeen:
         return nullcontext()
     if framing is None:
@@ -101,16 +120,21 @@ def _contextFor(framing, window, spec):
     return framing.resetForExport(_firstRenderer(window))
 
 
-def _captureWindow(window, spec, framing, wantAlpha: bool, scene=None):
+def _captureWindow(window, spec, framing, wantAlpha: bool, scene=None, bounds=None):
     from PIL import Image
     width = max(1, int(window.GetSize()[0]))
     mag = _magnification(spec, width)
+
+    box = []
 
     def shot(mag):
         fd, tmp = tempfile.mkstemp(suffix='.png', prefix='ffexport_')
         os.close(fd)
         try:
-            with _contextFor(framing, window, spec), _exportScene(window, spec, scene):
+            with _exportScene(window, spec, scene, wantAlpha), _contextFor(framing, window, spec, bounds):
+                if _fitted(spec, bounds):
+                    from su2flow_ui.view.results.graphics import picture_fit
+                    box[:] = picture_fit.box(_firstRenderer(window), bounds)
                 saveScreenshot(window, Path(tmp), magnification=mag,
                                transparentBackground=wantAlpha, whole=True)
                 worldPerPx = _worldPerPixel(window, mag)
@@ -130,6 +154,8 @@ def _captureWindow(window, spec, framing, wantAlpha: bool, scene=None):
         mag = finer
         img, worldPerPx = shot(mag)
     img.info['ffCaptured'] = True
+    if box and spec.crop == 'none':
+        img.info['ffFit'] = tuple(box)
     if worldPerPx:
         img.info['ffWorldPerPx'] = worldPerPx
     return img, mag
@@ -189,16 +215,20 @@ def _exportBackground(spec):
         return None
 
 
+_WHITE = (1.0, 1.0, 1.0)
+
+
 @contextmanager
-def _exportScene(window, spec, scene=None):
+def _exportScene(window, spec, scene=None, clear=False):
     """Background (SCN-09) and Include options (SCN-10) on the 3D view for the
     capture only; everything is put back afterwards."""
-    from su2flow_ui.base.render import export_overlays as eo
+    from su2flow_ui.base.render import export_ink, export_overlays as eo
     undo = []
     try:
-        rgb = _exportBackground(spec)
+        rgb = _exportBackground(spec) or (_WHITE if clear else None)
         if rgb is not None:
             undo.append(eo.setWindowBackground(window, rgb))
+            undo.append(export_ink.dressed(window, rgb))
         undo.append(eo.hideWindowOverlays(
             window, legend=bool(spec.legend), axes=bool(spec.extra.get('axes', True)),
             stamp=bool(spec.extra.get('stamp', True)), annotations=bool(spec.annotations),
@@ -251,7 +281,7 @@ def _figureToImage(fig, dpi: int):
     return img
 
 
-def _rasterise(src, spec, framing, warnings, scene=None):
+def _rasterise(src, spec, framing, warnings, scene=None, bounds=None):
     from PIL import Image
     if isinstance(src, Image.Image):
         return src.convert('RGBA'), 1
@@ -268,7 +298,7 @@ def _rasterise(src, spec, framing, warnings, scene=None):
         if spec.transparent and not alpha:
             warnings.append(f'{fmt.upper()} cannot store transparency; '
                             f'exporting with an opaque background')
-        return _captureWindow(src, spec, framing, alpha, scene)
+        return _captureWindow(src, spec, framing, alpha, scene, bounds)
     raise TypeError(f'Cannot export a {type(src).__name__}: expected a render '
                     f'window, matplotlib figure, PIL image or image path')
 
@@ -298,6 +328,10 @@ def processImage(img, spec, mag: int = 1, warnings: Optional[list] = None):
             if spec.cropRegion is None:
                 raise ip.ImagePostError('Region crop selected but no region given')
             img = ip.crop_region(img, tuple(int(v) * mag for v in spec.cropRegion))
+        elif img.info.get('ffFit'):
+            from su2flow_ui.view.results.graphics import picture_fit
+            fixed = spec.extra.get('sizeMode') == 'pixels'
+            img = picture_fit.crop(img, img.info['ffFit'], tw / th if fixed else None)
     except ip.ImagePostError as exc:
         warnings.append(f'Crop skipped: {exc}')
     if spec.removeWhite:
@@ -501,7 +535,7 @@ def _resizeVector(path: Path, fmt: str, spec, warnings: list) -> None:
         os.replace(tmp, path)
 
 
-def _gl2ps(window, path: Path, fmt: str, spec, framing, scene=None) -> bool:
+def _gl2ps(window, path: Path, fmt: str, spec, framing, scene=None, bounds=None) -> bool:
     """3D vector file via vtkGL2PSExporter. True when a non-empty file exists."""
     try:
         from vtkmodules.vtkIOExportGL2PS import vtkGL2PSExporter
@@ -523,7 +557,7 @@ def _gl2ps(window, path: Path, fmt: str, spec, framing, scene=None) -> bool:
     try:
         if produced.exists():
             produced.unlink()
-        with _contextFor(framing, window, spec), _exportScene(window, spec, scene):
+        with _exportScene(window, spec, scene, spec.transparent), _contextFor(framing, window, spec, bounds):
             settleBeforeCapture()      # GH S11: off-thread overlays in place
             window.Render()
             ex.Write()
@@ -557,7 +591,7 @@ def _plotNote(spec, fmt: str) -> list:
 
 
 def _writeVector(src, spec, path: Path, fmt: str, framing, result: ExportResult, imgFn,
-                 scene=None):
+                 scene=None, bounds=None):
     if _isFigure(src):
         src.savefig(str(path), format=fmt, dpi=max(1, int(spec.dpi)),
                     transparent=bool(spec.transparent))
@@ -572,7 +606,7 @@ def _writeVector(src, spec, path: Path, fmt: str, framing, result: ExportResult,
         result.warnings.append(_opaqueNote(fmt))
     if embed and targetSize(spec)[0] > 1.02 * src.GetSize()[0]:
         why.append('Size')              # the exporter embeds the view at its size on screen
-    if not why and _isWindow(src) and _gl2ps(src, path, fmt, spec, framing, scene):
+    if not why and _isWindow(src) and _gl2ps(src, path, fmt, spec, framing, scene, bounds):
         result.backend = 'gl2ps'
         if pixelChoices(spec):
             result.warnings.append(f'A 3D model written as polygons shows the whole view, without: '
@@ -616,6 +650,7 @@ def export(spec, source, framing=None) -> ExportResult:
     given = list(source if isinstance(source, (list, tuple)) else [source])
     sources = [_unwrap(s) for s in given]
     scenes = {id(_unwrap(s)): _sceneOf(s) for s in given}
+    sizes = {id(_unwrap(s)): _boundsOf(s, spec) for s in given} if spec.extra.get('fit') else {}
     if not sources:
         raise ValueError('Nothing to export')
     fmt = (spec.fmt or 'png').lower().lstrip('.')
@@ -631,7 +666,7 @@ def export(spec, source, framing=None) -> ExportResult:
     written = []
 
     def raster(src, spec=spec):
-        img, mag = _rasterise(src, spec, framing, result.warnings, scenes.get(id(src)))
+        img, mag = _rasterise(src, spec, framing, result.warnings, scenes.get(id(src)), sizes.get(id(src)))
         return processImage(img, spec, mag, result.warnings)
 
     if spec.multiPagePdf:
@@ -662,7 +697,7 @@ def export(spec, source, framing=None) -> ExportResult:
             if isVector:
                 with atomic_path(target) as _tmp:
                     _writeVector(src, spec, Path(_tmp), fmt, framing, result,
-                                 lambda s=src: raster(s), scenes.get(id(src)))
+                                 lambda s=src: raster(s), scenes.get(id(src)), sizes.get(id(src)))
             else:
                 img = raster(src)
                 result.backend = 'raster'

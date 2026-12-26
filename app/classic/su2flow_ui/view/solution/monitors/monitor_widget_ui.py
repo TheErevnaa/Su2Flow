@@ -26,29 +26,6 @@ class Ui_MonitorWidget(object):
         self.horizontalLayout_2 = QHBoxLayout(MonitorWidget)
         self.horizontalLayout_2.setObjectName(u"horizontalLayout_2")
         self.horizontalLayout_2.setContentsMargins(-1, 4, -1, 4)
-        self.widget_2 = QWidget(MonitorWidget)
-        self.widget_2.setObjectName(u"widget_2")
-        self.widget_2.setMinimumSize(QSize(40, 40))
-        self.widget_2.setMaximumSize(QSize(40, 40))
-        self.horizontalLayout_3 = QHBoxLayout(self.widget_2)
-        self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
-        self.horizontalLayout_3.setContentsMargins(0, 0, 0, 0)
-        self.tag = QLabel(self.widget_2)
-        self.tag.setObjectName(u"tag")
-        sizePolicy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        sizePolicy.setHorizontalStretch(0)
-        sizePolicy.setVerticalStretch(0)
-        sizePolicy.setHeightForWidth(self.tag.sizePolicy().hasHeightForWidth())
-        self.tag.setSizePolicy(sizePolicy)
-        self.tag.setMinimumSize(QSize(32, 32))
-        self.tag.setMaximumSize(QSize(32, 32))
-        self.tag.setProperty(u"role", u"chip")
-
-        self.horizontalLayout_3.addWidget(self.tag)
-
-
-        self.horizontalLayout_2.addWidget(self.widget_2)
-
         self.widget = QWidget(MonitorWidget)
         self.widget.setObjectName(u"widget")
         self.verticalLayout = QVBoxLayout(self.widget)
@@ -77,7 +54,6 @@ class Ui_MonitorWidget(object):
 
     def retranslateUi(self, MonitorWidget):
         MonitorWidget.setWindowTitle(QCoreApplication.translate("MonitorWidget", u"Form", None))
-        self.tag.setText("")
         self.name.setProperty(u"role", QCoreApplication.translate("MonitorWidget", u"heading", None))
         self.name.setText(QCoreApplication.translate("MonitorWidget", u"TextLabel", None))
         self.type.setText(QCoreApplication.translate("MonitorWidget", u"TextLabel", None))

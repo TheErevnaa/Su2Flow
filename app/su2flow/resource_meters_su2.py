@@ -20,12 +20,17 @@ def install():
     """Call before the main window is built: a meter reads these names when it is made."""
     from su2flow_core import resource_meter as meter
 
-    def environment():
+    def prepare(self):
+        self.su2_distribution=local_runtime.distribution() if sys.platform=='win32' else None
+        self._environment=lambda:environment(self.su2_distribution)
+
+    def environment(name=None):
         if sys.platform=='win32':
-            return meter.Environment('wsl',local_runtime.distribution(),'')
+            return meter.Environment('wsl',name or local_runtime.distribution(),'')
         return meter.Environment('native')
 
     meter.solver_environment=environment
+    meter.ResourceMeter.prepare=prepare
     # The base counts any wsl.exe child. Only an SU2 run may open the inside reader.
     meter.wsl_jobs_running=lambda exclude=():_job_active()
 

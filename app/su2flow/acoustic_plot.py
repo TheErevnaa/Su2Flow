@@ -27,7 +27,7 @@ def choices(result):
         raise ValueError("Expected one uniformly spaced Welch frequency axis within the sampled band.")
     labels = list(data)
     if not count or labels[0]!=FREQUENCY or len(labels)!=1+3*count:
-        raise ValueError("Incomplete SU2 pressure spectrum.")
+        raise ValueError("Incomplete pressure spectrum.")
     # SU2 normalizes signal names and adds suffixes on collisions. Use its exact output headers.
     groups = {}
     singles = {}
@@ -35,12 +35,12 @@ def choices(result):
     for i,(suffix,label,unit) in enumerate(QUANTITIES):
         names = labels[1+i::3]
         if any(not key.endswith(suffix) or len(data[key])!=len(frequency) for key in names):
-            raise ValueError("Mismatched SU2 spectral columns.")
+            raise ValueError("Mismatched spectral columns.")
         ids = [key[:-len(suffix)] for key in names]
         if prefixes is None:
             prefixes = ids
         if ids!=prefixes or not all(ids):
-            raise ValueError("Inconsistent SU2 spectral probe identifiers.")
+            raise ValueError("Inconsistent spectral probe identifiers.")
         axis = unit.format(ref=f"{ref:g}")
         info = dict(axis=axis, sampling=f"{rate:g} Hz · Δf {step:g} Hz")
         for key in names:

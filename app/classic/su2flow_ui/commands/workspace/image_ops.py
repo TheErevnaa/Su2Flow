@@ -73,6 +73,7 @@ FIELDS = {
     'mmw': ('number', (10.0, 2000.0)),
     'dpi': ('integer', (72, 2400)),
     'aa': ('choice', (0, 2, 4, 8)),
+    'frame': ('choice', ('fit', 'screen')),
     'crop': ('choice', ('none', 'tight', 'aspect', 'custom')),
     'margin': ('integer', (0, 500)),
     'aspect': ('choice', ('16:9', '4:3', '3:2', '1:1', 'A4')),
@@ -246,6 +247,7 @@ def operations_c1() -> list:
 #: Select (the page's menu, the All shown box, Clear, Ctrl+A, Esc): key -> what it does
 SELECT_KEYS = {'all': 'every shown item', 'none': 'nothing (hidden items too)', 'inv': 'invert the shown items',
                'gfx': 'graphics on the model', 'chart': 'plots and monitor charts', 'scene': 'scenes',
+               'su2point': 'Point fields', 'su2cell': 'Cell fields',
                'file': 'saved files', 'same': 'same kind as the last clicked',
                'none_shown': 'the shown items off (the All shown box when all are selected)'}
 _SELECTION = '{selected: [string], filter: string, anchor: string|null}'
@@ -366,6 +368,9 @@ def operations_c2() -> list:
         kit.live('workspace.images.show_in_folder', PART, 'showWrittenFolder', result='{shown: boolean}',
                  description='Show in folder (under the export, once files were written): the folder of the '
                              'files just written in the file manager; nothing written yet: shown false.'),
+        kit.live('workspace.images.draw', PART, 'drawPictures', result='{pictures: integer}',
+                 description='Draw pictures: the graphics that were never shown are drawn one after another and '
+                             'the view is put back. Result: how many.'),
         kit.live('workspace.images.copy', PART, 'copy', (item,),
                  result='{status: string}', check=check_item, errors=('not_found',),
                  description='Copy: the item as a PNG on the clipboard, with the form\'s look.'),

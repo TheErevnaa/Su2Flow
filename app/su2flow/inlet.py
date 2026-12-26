@@ -64,7 +64,7 @@ def validate(case,rows,dimension=None):
         if direction and not matching[0]['direction_active']:
             raise ValueError(f'{name} uses the mesh normal. Review INLET_USE_NORMAL.')
         if kind=='PRESSURE_INLET' and get('KIND_INCOMP_SYSTEM')=='PRESSURE_BASED':
-            raise ValueError('SU2 8.6.0 does not support a pressure inlet with the pressure-based solver.')
+            raise ValueError('The solver does not support a pressure inlet with the pressure-based solver.')
     return bindings
 
 
@@ -101,12 +101,12 @@ def stage(case,mode,ranks,files,errors,warnings,argv):
             warnings.append('Inlet formulas are sampled only in direct runs with pysu2.')
             return argv
         if mode!='direct':
-            raise ValueError('Use Direct and the SU2 8.6.0 Python wrapper for inlet formulas.')
+            raise ValueError('Use Direct and the Python wrapper for inlet formulas.')
         for name in ('inlet_driver.py','thermal_driver.py'):
             if name in files:
                 raise ValueError('Reserved formula driver filename.')
             files[name]=Path(__file__).with_name(name).read_bytes()
-        warnings.append('Inlet formulas require SU2 8.6.0 pysu2 in SU2_RUN.')
+        warnings.append('Inlet formulas require pysu2 in SU2_RUN.')
         if ranks>1:
             warnings.append('Several ranks need pysu2 built with MPI, and mpi4py for the same MPI.')
         if int(case.get('MGLEVEL').value or 0):

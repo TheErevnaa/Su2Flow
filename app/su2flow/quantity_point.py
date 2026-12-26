@@ -39,7 +39,7 @@ def field_token(options):
 def _field_parts(dataset, token, *, cell):
     """Decode display tokens and aliases before applying component selection."""
     if not isinstance(token, str) or not token:
-        raise ValueError('Select an SU2 field.')
+        raise ValueError('Select a field.')
     data = dataset.GetCellData() if cell else dataset.GetPointData()
     category = 'SU2Cell' if cell else 'SU2'
     association = 'cell' if cell else 'point'
@@ -47,7 +47,7 @@ def _field_parts(dataset, token, *, cell):
     if token.startswith(category+':'):
         parts = token.split(':')
         if len(parts) != 3:
-            raise ValueError('Select an SU2 field and component.')
+            raise ValueError('Select a field and component.')
         name, component = unquote(parts[1]), parts[2]
     elif token.startswith('su2:'+association+':'):
         name = unquote(token.split(':', 2)[-1])
@@ -68,10 +68,10 @@ def resolve_field(dataset, token, *, cell=False):
     if array is None:
         if not cell and name.startswith('DG element '):
             raise ValueError('Choose a DG vertex summary or use an element-specific probe.')
-        raise ValueError(f'No SU2 {association} field named {name}.')
+        raise ValueError(f'No {association} field named {name}.')
     count = dataset.GetNumberOfCells() if cell else dataset.GetNumberOfPoints()
     if array.GetNumberOfTuples() != count:
-        raise ValueError(f'Incomplete SU2 {association} field {name}.')
+        raise ValueError(f'Incomplete {association} field {name}.')
     n = array.GetNumberOfComponents()
     if n == 1 and not component:
         return array, None, name
@@ -101,7 +101,7 @@ def _locate(data, target, *, snap=False):
     else:
         index = locator.FindCell(pos)
     if index < 0:
-        raise ValueError('The requested point is outside the selected SU2 mesh.')
+        raise ValueError('The requested point is outside the selected mesh.')
     cell = data.GetCell(index)
     weights = [0.] * cell.GetNumberOfPoints()
     inside = cell.EvaluatePosition(pos, [0.]*3, sub, [0.]*3, distance, weights)
@@ -111,7 +111,7 @@ def _locate(data, target, *, snap=False):
     if (inside != 1 or not 0 <= float(distance) <= tol**2
             or not all(math.isfinite(v) and -1e-12 <= v <= 1+1e-12 for v in weights)
             or not math.isclose(sum(weights), 1., rel_tol=1e-10)):
-        raise ValueError('Cannot interpolate this location inside the selected SU2 mesh.')
+        raise ValueError('Cannot interpolate this location inside the selected mesh.')
     return index, pos, [(cell.GetPointId(i), weight) for i, weight in enumerate(weights) if weight]
 
 
@@ -123,7 +123,7 @@ def _weights(data, target, *, snap=False):
 def graphics_probe(window, point, field, *, time='latest', region='', rctx=None):
     """Sample an SU2 coordinate without moving the active frame or opening a dialog."""
     if rctx is not None:
-        raise ValueError('Render contexts are unavailable over HTTP. Choose a loaded SU2 frame.')
+        raise ValueError('Render contexts are unavailable over HTTP. Choose a loaded frame.')
     if (not isinstance(point, (list, tuple)) or len(point) != 3
             or any(type(x) not in (float, int) for x in point)):
         raise ValueError('Supply three finite XYZ coordinates in mesh units.')
@@ -138,7 +138,7 @@ def graphics_probe(window, point, field, *, time='latest', region='', rctx=None)
     component = None
     if isinstance(field, dict):
         if field.keys() - {'name', 'component', 'region'}:
-            raise ValueError('Use an SU2 field name, optional component and zone.')
+            raise ValueError('Use a field name, optional component and zone.')
         if 'region' in field:
             if not isinstance(field['region'], str) or (region and region != field['region']):
                 raise ValueError('Choose one matching zone.')
@@ -146,7 +146,7 @@ def graphics_probe(window, point, field, *, time='latest', region='', rctx=None)
         component = field.get('component')
         field = field.get('name')
     if not isinstance(field, str) or not field.strip():
-        raise ValueError('Choose an SU2 field.')
+        raise ValueError('Choose a field.')
     name = quantity_times.region(window, {'region':region})
     if time in ('latest', 'current'):
         options = {'timeMode':time}
@@ -212,10 +212,10 @@ def _sample(data, tokens, weights):
             value = interpolate(selector or 0)
         if not math.isfinite(value):
             from .pressure_level import NOT_HERE, blank
-            raise ValueError(NOT_HERE if blank(arr.GetName()) else f'Non-finite SU2 sample for {label}.')
+            raise ValueError(NOT_HERE if blank(arr.GetName()) else f'Non-finite sample for {label}.')
         values.append([label, value])
     if len({key for key, _ in values}) != len(values):
-        raise ValueError('Choose distinct SU2 fields and components.')
+        raise ValueError('Choose distinct fields and components.')
     return values
 
 
@@ -226,16 +226,16 @@ def _coordinates(options):
             return xyz
     except (KeyError, ValueError, TypeError, OverflowError):
         pass
-    raise ValueError('Enter finite X, Y and Z in SU2 mesh coordinates.')
+    raise ValueError('Enter finite X, Y and Z in mesh coordinates.')
 
 
 def _compute(qc, window, options, over_time):
     xyz = _coordinates(options)
     tokens = qc.words(options.get('fields')) or [field_token(options)]
     if not all(tokens):
-        raise ValueError('Select at least one SU2 point field.')
+        raise ValueError('Select at least one point field.')
     if str(options.get('displayUnit') or '').strip():
-        raise ValueError('Clear the display unit. SU2 arrays do not specify a verified unit conversion.')
+        raise ValueError('Clear the display unit. Arrays do not specify a verified unit conversion.')
     name = quantity_times.region(window, options)
     boundary = str(options.get('snapBoundary') or '')
     if boundary not in window.su2_blocks[name].get('boundary', {}):
@@ -244,13 +244,13 @@ def _compute(qc, window, options, over_time):
     if snap and not boundary:
         raise ValueError('Pick a boundary to snap onto.')
     selected = quantity_times.frames(window, options, overTime=over_time)
-    notes = ['Values use the units of the loaded SU2 arrays. Vector magnitudes follow interpolation.']
+    notes = ['Values use the units of the loaded arrays. Vector magnitudes follow interpolation.']
     series = []
     labels = None
     for stamp, blocks in selected:
         frame = f'{name} at {stamp} s' if stamp is not None else name
         if name not in blocks:
-            raise ValueError(f'No SU2 data for {frame}.')
+            raise ValueError(f'No data for {frame}.')
         parts = blocks[name]
         grid = parts['internalMesh'].dataSet
         try:
@@ -282,7 +282,8 @@ def _compute(qc, window, options, over_time):
     if series and (over_time or result.computedOverTime):
         result.seriesHeaders = ['Time', *labels]
         result.seriesUnits = ['s'] + row_units(result)
-        result.series = series
+        from .quantity_field_units import scaled
+        result.series = scaled(result, series)
     return result
 
 

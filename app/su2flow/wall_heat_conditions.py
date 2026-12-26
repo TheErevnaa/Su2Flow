@@ -5,13 +5,13 @@ ISOTHERMAL = 'MARKER_ISOTHERMAL'
 EXTRA = 'EXTRA_HEAT_ZONE_OUTPUT'
 NEMO = 'NEMO_NAVIER_STOKES'
 FIELDS = frozenset((WALL,))
-HEAT_NOTE = ('SU2 8.6.0 accepts this setting, but no additional screen output was observed. '
+HEAT_NOTE = ('The solver accepts this setting, but no additional screen output was observed. '
              'Use SCREEN_OUTPUT for zone variables or WRT_ZONE_HIST for zone histories.')
 
 
 def guidance(key):
     if key == WALL:
-        return ('\nUse non-ionized NEMO_NAVIER_STOKES. SU2 8.6.0 uses a single temperature for '
+        return ('\nUse non-ionized NEMO_NAVIER_STOKES. The solver uses a single temperature for '
                 'all Maxwell walls. MARKER_ISOTHERMAL shares the same temperature storage.')
     if key == EXTRA:
         return '\n' + HEAT_NOTE
@@ -44,22 +44,22 @@ def audit(case, scope, mode):
     if solver != NEMO:
         issue = 'Only NEMO_NAVIER_STOKES implements this wall. Choose a supported wall for the current solver.'
     elif case.get('IONIZATION', scope).value:
-        issue = 'The SU2 8.6.0 Maxwell wall rejects ionization. Choose a compatible wall or physical model.'
+        issue = 'The Maxwell wall rejects ionization. Choose a compatible wall or physical model.'
     else:
         # Both options register Isothermal_Temperature. GetIsothermal_Temperature
         # searches only the isothermal marker names, then falls back to slot 0.
         temps = {float(row.values[0]) for row in wall.value}
         other = case.get(ISOTHERMAL, scope)
         if len(temps) > 1:
-            issue = ('SU2 8.6.0 uses one temperature for all Maxwell walls. '
+            issue = ('The solver uses one temperature for all Maxwell walls. '
                      'Use equal temperatures or change the wall model.')
         elif other.value and not other.read_only:
             if float(other.value[0].values[0]) not in temps:
                 issue = ('Maxwell walls and the first MARKER_ISOTHERMAL share the same temperature '
-                         'in SU2 8.6.0. Different settings can overwrite each other. Review both wall models.')
+                         'in the solver. Different settings can overwrite each other. Review both wall models.')
             else:
                 notes.append(WALL + ' / Review mixed walls. MARKER_ISOTHERMAL and Maxwell share '
-                             'temperature storage in SU2 8.6.0. Verify the individual wall temperatures.')
+                             'temperature storage in the solver. Verify the individual wall temperatures.')
     if issue:
         # A shared master marker can belong to a different physical zone. Its
         # presence in an unrelated zone's mesh cannot be inferred from a CFG.

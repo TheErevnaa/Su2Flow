@@ -92,6 +92,24 @@ def install(se, derived) -> None:
             self._setVec('bmax', *box[1])
 
     # ----------------------------------------------------------- start values
+    def _startInside(self):
+        from .surface_bounds import fromBounds
+        from .surface_geometry import meshBounds
+        try:
+            placed = fromBounds(self._scaffold, self._kind, meshBounds())
+        except Exception:       # noqa: BLE001 - no readable mesh: the plain start values stay
+            logger.debug('new surface: no mesh bounds', exc_info=True)
+            return
+        if placed is not self._scaffold:
+            self._scaffold, self._loading = placed, True
+            try:
+                self._fill(placed)
+            finally:
+                self._loading = False
+            self._changed()
+
+    Editor._startInside = _startInside
+
     plainLoad = Editor.load
 
     def load(self, ref):
@@ -99,6 +117,8 @@ def install(se, derived) -> None:
         self._boxFollower = BoxFollower()
         self._startTexts = None
         done = plainLoad(self, ref)
+        if done and self._isNew and isinstance(ref, str):     # a saved or handed-over surface keeps its values
+            self._startInside()
         for button in self.findChildren(QPushButton):
             button.setProperty('autoDefault', False)
         if done and self._isNew and self._kind in RANGE_KINDS:

@@ -113,6 +113,12 @@ class ChartViewer(QFrame):
                                   self.tr('Float as its own window'), self.popOut)
         self._expBtn = self._push('shell.viewer.export', self.tr('Export Data'),
                                   self.tr('Export the chart data'), self.exportData)
+        self._gone = QLabel(self.tr('Comparison closed'), self)
+        self._gone.setObjectName('shell.viewer.comparisonClosed')
+        self._backBtn = self._push('shell.viewer.back', self.tr('Back'),
+                                   self.tr('Show the compared charts again'), self.restoreComparison)
+        self._before = []
+        self._showBack(False)
         self._closeBtn = self._tool('shell.viewer.close', '✕ ' + self.tr('Back to the 3D view'),
                                     self.tr('Close the chart and show the model again (Esc)'), self.close)
 
@@ -122,6 +128,8 @@ class ChartViewer(QFrame):
         head.addWidget(self._title)
         head.addWidget(self._index)
         head.addStretch(1)
+        head.addWidget(self._gone)
+        head.addWidget(self._backBtn)
         for w in (self._prevBtn, self._nextBtn, self._cmpBtn, self._ovBtn, self._clearBtn,
                   self._popBtn, self._expBtn, self._closeBtn):
             head.addWidget(w)
@@ -231,9 +239,29 @@ class ChartViewer(QFrame):
     def close(self) -> bool:
         was = self.isVisible()
         self.hide()
+        self._showBack(False)
         if was:
             self.closed.emit()
         return was
+
+    def _showBack(self, on) -> None:
+        self._gone.setVisible(on)
+        self._backBtn.setVisible(on)
+
+    def endComparison(self) -> list:
+        """Leave Compare; the charts that were compared (none: [])."""
+        compared, self._cmp, self._overlay = (self._cmp if len(self._cmp) > 1 else []), [], False
+        self._showBack(False)
+        return compared
+
+    def offerComparison(self, compared) -> None:
+        self._before = list(compared)
+        self._showBack(True)
+
+    def restoreComparison(self) -> None:
+        self._cmp = [s for s in self._before if any(s is t for t in self._sources)]
+        self._showBack(False)
+        self._render()
 
     def sources(self) -> List[Any]:
         return list(self._sources)

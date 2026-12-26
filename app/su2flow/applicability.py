@@ -23,12 +23,27 @@ def forced(case,scope,key):
     CConfig.cpp 3638-3639 turns MULTIZONE on for MULTIPHYSICS. 5495-5500 decide the energy equation for a density or species model.
     """
     if key=='MULTIZONE' and case.get('SOLVER',scope).value=='MULTIPHYSICS':
-        return True,'SU2 turns this on itself for MULTIPHYSICS.'
+        return True,'The solver turns this on itself for MULTIPHYSICS.'
     if key=='INC_ENERGY_EQUATION' and case.get('SOLVER',scope).value in ('INC_NAVIER_STOKES','INC_RANS'):
         from .operating import energy
         on,reason=energy(case,scope)
         return (on,reason) if reason and on is not None else None
     return None
+
+
+def in_use(case,scope,key):
+    """(text, reason) of the value that SU2 takes now: what SU2 forces, else the value of the case, else the default.
+    Every box, list and grey text shows this value. Showing it writes nothing."""
+    fixed=forced(case,scope,key)
+    if fixed:
+        return ('YES' if fixed[0] else 'NO'),fixed[1]
+    value=case.get(key,scope)
+    if not value.is_set:
+        from .generator_overlay import solver_default
+        found=solver_default(case,scope,key)
+        if found:
+            return found
+    return value.raw or '',''
 
 
 def _enabled(case,scope):

@@ -84,16 +84,17 @@ def marked_files(case):
     return {s:case.zone_filename(s) if s!='master' else Path(case.path).name if case.path else s
             for s in case.scopes() if case.document(s).has_bom}
 
-def box_fields(case,kind,scope,fields=None):
+def box_fields(case,kind,scope,fields=None,adding=False):
     """SU2 reads 24 coordinates of an FFD box and skips more of them in the last box. The generator refuses such a
     box, so an edit writes only what SU2 reads. Returns the fields without the same surplus."""
     boxes=case.get('FFD_DEFINITION',scope).value if kind=='FFDBox' else None
     surplus=[tuple(box.coords) for box in boxes or () if len(box.coords)>24]
     if surplus:
         case.set('FFD_DEFINITION',tuple(replace(box,coords=tuple(box.coords)[:24]) for box in boxes),scope)
-        coords=(fields or {}).get('coords')
-        if isinstance(coords,(list,tuple)) and tuple(coords[24:]) in [row[24:] for row in surplus]:
-            fields=dict(fields,coords=coords[:24])
+    coords=(fields or {}).get('coords') if kind=='FFDBox' else None
+    # A new box, too: SU2 ignores a 25th number, which the generator refuses.
+    if isinstance(coords,(list,tuple)) and (adding and len(coords)==25 or tuple(coords[24:]) in [row[24:] for row in surplus]):
+        fields=dict(fields,coords=coords[:24])
     return fields
 
 
@@ -130,8 +131,9 @@ def step_scope(case,step):
 
 def saved_state(case):
     """What Undo restores: the place and the text of every file."""
+    from .plot_choice import state
     return case.path,[(s,'' if s=='master' else (case.zone_filename(s),case.zone_missing(s)),case.to_bytes(s))
-                      for s in case.scopes()]
+                      for s in case.scopes()],state(case)
 
 
 def add_variables(case,steps):
@@ -159,7 +161,7 @@ def apply_step(case,step):
         box_fields(case,kind,scope)
         case.reorder(kind,scope,step['list'],step['order'])
         return
-    fields=box_fields(case,kind,scope,{k:typed(v) for k,v in step['fields'].items()})
+    fields=box_fields(case,kind,scope,{k:typed(v) for k,v in step['fields'].items()},action=='add')
     if action=='add':
         case.add(kind,scope,**fields)
     elif action=='edit':
@@ -211,9 +213,11 @@ class Session:
             'thermal.apply':self.thermal_apply,
             'catalogue.get':self.catalogue, 'fields.get':self.field,'fields.components':self.components,'fields.apply':self.apply_fields, 'fields.set':self.set_field,
             'plan.apply':self.apply_plan,'zones.list':self.zones,'zones.add':self.add_zone,'zones.remove':self.remove_zone,
-            'design.targets.schema':self.design_targets,'design.variables.schema':self.design_variables, 'objects.list':self.objects, 'objects.put':self.put, 'objects.delete':self.delete,
+            'design.targets.schema':self.design_targets,'design.variables.schema':self.design_variables,
+            'design.variables.series':self.design_series,'design.variables.import':self.design_import,
+            'design.boxes.mesh':self.mesh_ffd_boxes, 'objects.list':self.objects, 'objects.put':self.put, 'objects.delete':self.delete,
             'config.open':self.open, 'config.save':self.save, 'config.preview':self.preview,
-            'fields.unset':self.unset,'history.undo':lambda:self.history(),'history.redo':lambda:self.history(True), 'history.capacity':self.history_capacity, 'changes.list':lambda:self.events, 'config.validate':self.check_case,
+            'fields.unset':self.unset,'history.undo':lambda:self.history(),'history.redo':lambda:self.history(True), 'history.capacity':self.history_capacity, 'changes.list':lambda:self.events, 'config.validate':lambda:self.check_case(),
             'objects.reorder':self.reorder,
             'materials.liquid.list':liquid_properties.catalogue,
             'materials.liquid.preview':self.liquid_preview,'materials.liquid.apply':self.apply_liquid,
@@ -351,7 +355,8 @@ class Session:
                 try:
                     apply_step(draft,steps[i-1])
                 except Exception as exc:
-                    raise ValueError(f'Step {i} failed. {clearer(exc)}') from exc
+                    text=clearer(exc) if len(steps)==1 else f'Step {i} failed. {clearer(exc)}'
+                    raise ValueError(text) from exc
         self.edit('plan',change)
         return len(steps)
 
@@ -560,6 +565,18 @@ class Session:
         self.edit('zone remove',lambda c:c.remove_zone(scope))
         return self.zones()
 
+    def design_series(self,side,kind,values,markers=(),scale=1.0,value=None,scope='master'):
+        from .design_series import series
+        return series(self,side,kind,values,markers,scale,value,scope)
+
+    def mesh_ffd_boxes(self,scope='master'):
+        from .ffd_boxes import mesh_boxes
+        return mesh_boxes(self.case,scope)
+
+    def design_import(self,text,scope='master'):
+        from .design_series import from_text
+        return from_text(text,scope)
+
     def design_targets(self,kind,side='optimizer',scope='master'):
         from .design_targets import schema
         return schema(self,kind,side,scope)
@@ -573,7 +590,7 @@ class Session:
 
     def object_edit(self,kind,fields=None,index=None,scope='master',remove=False):
         def change(c):
-            given=box_fields(c,kind,scope,fields)
+            given=box_fields(c,kind,scope,fields,index is None and not remove)
             if index is None and not remove:
                 c.add(kind,scope,**given)
                 return
@@ -591,7 +608,10 @@ class Session:
                 from .species import check_edits
                 check_edits(c,[dict(key='MARKER_INLET_SPECIES',scope=scope)])
         self.edit(kind,checked)
-        return self.objects(kind,scope)
+        records=self.objects(kind,scope)
+        if kind=='FFDBox' and index is None and not remove and len((fields or {}).get('coords') or ())==25:
+            records[-1]['note']='The solver reads 24 coordinates of a box. The 25th number was not used.'
+        return records
 
     def preview(self,scope='master'):
         return self.case.to_bytes(scope).decode('utf8',errors='replace')
@@ -630,12 +650,12 @@ class Session:
                 and issue['code'] == 'key_inapplicable' and issue['severity'] == 'warning')]
         return issues
 
-    def check_case(self):
+    def check_case(self,refused=None):
         """validate_case, and the errors for which only the run check refuses the case."""
         from .setup_check import refusals
         issues=self.validate_case()
         told=[(i['scope'],i['message']) for i in issues]
-        return issues+[row for row in refusals(self)
+        return issues+[row for row in (refusals(self) if refused is None else refused)
                        if not any(text in row['message'] and row['scope'] in (None,scope) for scope,text in told)]
 
     def save(self,path,confirm=False,remove_mark=False):
@@ -652,7 +672,7 @@ class Session:
         marked=marked_files(self.case)
         if marked:
             if remove_mark is not True:
-                raise ValueError('SU2 stops on the UTF-8 byte-order mark at the start of '+', '.join(marked.values())+
+                raise ValueError('The solver stops on the UTF-8 byte-order mark at the start of '+', '.join(marked.values())+
                                  '. Save with remove_mark=true to remove it.')
             self.remove_marks()
         before=copy(self.case)          # write() moves the case to the new path
@@ -710,13 +730,15 @@ class Session:
     def apply_material(self,material,minimum,maximum,tolerance,scope='master',confirm=False):
         return materials.apply(self,material,minimum,maximum,tolerance,scope,confirm)
 
-    def preflight(self,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='SLSQP',extras=None,launch=None):
+    def preflight(self,mode='check',ranks=1,gradient=None,optimizer='SLSQP',extras=None,launch=None):
         from .staging import prepare
         return prepare(self,mode,ranks,gradient,optimizer,extras,launch)[0]
 
-    def export_package(self,path,root,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='SLSQP',extras=None,launch=None):
+    def export_package(self,path,root,mode='check',ranks=1,gradient=None,optimizer='SLSQP',extras=None,launch=None,
+                       project=None,start_from=None):
         from .staging import export
-        return export(self,path,root,mode=mode,ranks=ranks,gradient=gradient,optimizer=optimizer,extras=extras,launch=launch)
+        return export(self,path,root,mode=mode,ranks=ranks,gradient=gradient,optimizer=optimizer,extras=extras,launch=launch,
+                      project=project,start_from=start_from)
 
     def reorder(self,kind,name,order,scope='master'):
         def change(c):

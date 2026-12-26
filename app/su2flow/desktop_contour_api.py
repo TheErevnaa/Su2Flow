@@ -8,9 +8,12 @@ from .contour_values import display_patch, stored_state, commit, create_contour
 
 
 def validate(patch, old_range, schemes):
-    if not isinstance(patch, dict) or not patch or patch.keys() - {"levels", "node_values", "range", "colors", "explicit_levels", "contour_mode", "ticks", "opacity"}:
-        raise ValueError("Supply levels, node_values, range, colors, explicit_levels, contour_mode, ticks or opacity.")
+    if not isinstance(patch, dict) or not patch or patch.keys() - {"levels", "node_values", "range", "colors", "explicit_levels", "contour_mode", "ticks", "opacity", "deformed_factor"}:
+        raise ValueError("Supply levels, node_values, range, colors, explicit_levels, contour_mode, ticks, opacity or deformed_factor.")
     display_patch(patch)
+    factor = patch.get("deformed_factor", 0)
+    if type(factor) not in (int, float) or not 0 <= factor <= 1e9:
+        raise ValueError("Use a deformed_factor from 0 to 1e9. 0 shows the shape without displacement.")
     if "levels" in patch and (type(patch["levels"]) is not int or not 1 <= patch["levels"] <= 256):
         raise ValueError("Choose 1 through 256 color levels.")
     if "node_values" in patch and type(patch["node_values"]) is not bool:
@@ -88,7 +91,7 @@ def creation(name, field, scaffold_ids, settings, schemes):
     if settings is not None:
         validate(settings, {"mode":"auto", "min":None, "max":None}, schemes)
         if display_patch(settings)[1].keys() - set(ids):
-            raise ValueError("Only selected scaffold UUIDs may have contour settings.")
+            raise ValueError("Only selected surface UUIDs may have contour settings.")
     return ids
 
 
@@ -104,10 +107,12 @@ def commands(window, active):
         from su2flow_ui.base.constants import FieldType
         from su2flow_ui.case_io.solver_field import getSolverFieldName
         from .result_fields import SOURCE
-        from .run_units import unit_of
+        from .scaled_results import shown
         name = getSolverFieldName(graphic.field)
-        unit, reason = unit_of(window, name, (graphic.renderOptions or {}).get("region"))
-        units = dict(configured_unit=unit, unit_basis=reason or "Settings of the SU2 run that wrote this result.",
+        found = shown(window, name, (graphic.renderOptions or {}).get("region"))
+        units = dict(configured_unit=found.unit,
+                     unit_basis=found.note or "Settings of the run that wrote this result.",
+                     unit_factor=found.factor,
                      field_name=SOURCE.get(name, name),
                      component=graphic.fieldComponent.name.lower() if graphic.field.type == FieldType.VECTOR else None)
         return dict(**units, graphic_id=state.id, etag=state.etag, kind=state.kind, field=state.field_display_name,
@@ -123,6 +128,10 @@ def commands(window, active):
         if if_match is not None and not isinstance(if_match, str):
             raise ValueError("Expected a graphic revision string.")
         validate(patch, get()["range"], schemes)
+        if patch.get("deformed_factor"):
+            from . import deformed
+            if not all(deformed.field_name(c.displayItem.dataSet) for c in view._controls.values()):
+                raise ValueError("These surfaces have no displacement field.")
         updated = asyncio.Event()
 
         async def ready(uid):
@@ -157,13 +166,13 @@ def commands(window, active):
         ids = creation(name, field, scaffold_ids, settings, schemes)
         snapshot = getattr(window, "su2_snapshot", None)
         if snapshot is None or getattr(window, "su2_solution", None) is None:
-            raise ValueError("Load recorded SU2 results first.")
+            raise ValueError("Load recorded results first.")
         shown = {key: found for found, key, _ in _available_fields()}
         if drawn(field) not in shown:
             from .pressure_level import FIELD, why
             if field == FIELD and why(window):
                 raise ValueError(why(window))
-            raise ValueError(f"{field} is not in the loaded SU2 result. "
+            raise ValueError(f"{field} is not in the loaded result. "
                              "results.graphics.contour.snapshot_status and results.fields list its fields.")
         field, model = drawn(field), shown[drawn(field)]
         source = source_of(window, field)
@@ -186,7 +195,7 @@ def commands(window, active):
                 await require(window, None, field)
             for uid in ids:
                 if not await _reaches(window, sample, uid, None if source == COORDINATE else source):
-                    raise ValueError("Choose a nonempty surface for the latest SU2 frame.")
+                    raise ValueError("Choose a nonempty surface for the latest frame.")
             if _page(window) is not page or window.su2_snapshot is not snapshot:
                 raise ValueError("The active results changed. Review the selected surfaces.")
             wanted = field if component is None else dict(name=field, component=component)

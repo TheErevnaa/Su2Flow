@@ -15,6 +15,8 @@ from PySide6.QtGui import QImage, QImageReader
 logger = logging.getLogger(__name__)
 
 GALLERY_SIZE = QSize(168, 100)
+PICTURE_SIZE = QSize(336, 200)          # twice a card: sharp in the preview too
+STATE_KEY = 'su2flow.state'             # what the picture shows (thumb_follow.stateOf)
 TREE_ICON_PX = 48
 
 
@@ -61,13 +63,15 @@ def thumbPath(key: str, create: bool = False) -> Optional[Path]:
     return None if folder is None else folder / (_safe(key) + '.png')
 
 
-def storeThumb(key: str, image: QImage, size: QSize = GALLERY_SIZE) -> bool:
-    """Scale `image` to fit `size` and store it under `key`."""
+def storeThumb(key: str, image: QImage, size: QSize = PICTURE_SIZE, state: str = '') -> bool:
+    """Scale `image` to fit `size` and store it under `key`, with the `state` it shows."""
     path = thumbPath(key, create=True)
     if path is None or image is None or image.isNull():
         return False
     scaled = image.scaled(size, Qt.AspectRatioMode.KeepAspectRatio,
                           Qt.TransformationMode.SmoothTransformation)
+    if state:
+        scaled.setText(STATE_KEY, state)
     return bool(scaled.save(str(path), 'PNG'))
 
 
@@ -75,7 +79,13 @@ def loadThumb(key: str) -> Optional[QImage]:
     path = thumbPath(key)
     if path is None or not path.is_file():
         return None
-    return decodeScaled(path)
+    return decodeScaled(path, PICTURE_SIZE)
+
+
+def loadState(key: str) -> str:
+    """The state a stored picture shows; '' for an older picture or none."""
+    path = thumbPath(key)
+    return QImageReader(str(path)).text(STATE_KEY) if path is not None and path.is_file() else ''
 
 
 def dropThumb(key: str) -> None:
@@ -115,9 +125,9 @@ def grabRenderWindow(renderWindow) -> Optional[QImage]:
         return None
 
 
-def storeFromRenderWindow(key: str, renderWindow) -> bool:
+def storeFromRenderWindow(key: str, renderWindow, state: str = '') -> bool:
     img = grabRenderWindow(renderWindow)
-    return img is not None and storeThumb(key, img)
+    return img is not None and storeThumb(key, img, state=state)
 
 
 def animationKey(path) -> str:

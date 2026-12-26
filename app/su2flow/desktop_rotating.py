@@ -146,7 +146,7 @@ def _switch(window, setting, enabled):
         raise ValueError('Use true or false.')
     if not su2_results.active(window) or getattr(window, 'su2_solution', None) is None:
         if enabled:
-            raise ValueError('Load an SU2 solution first.')
+            raise ValueError('Load a result first.')
         setattr(window, setting, False)     # a setting that refuses new files can always be turned off
         return False
     before = getattr(window, setting, False)

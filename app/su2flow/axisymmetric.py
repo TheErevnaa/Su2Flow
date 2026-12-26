@@ -13,11 +13,11 @@ def euler_notice(case, scope):
         return None
     if get('BODY_FORCE') or get('GRID_MOVEMENT') == 'ROTATING_FRAME':
         return ('Axisymmetric Euler with body force or a rotating frame uses a different '
-                'source selection in SU2 8.6.0. Verify the source terms for this combination.')
+                'source selection in the solver. Verify the source terms for this combination.')
     if not uses_ideal_source(case, scope):
-        return ('Axisymmetric Euler failed for standard air and ideal gas in SU2 8.6.0. '
+        return ('Axisymmetric Euler failed for standard air and ideal gas in the solver. '
                 'This fluid uses a different source calculation. Verify it on your solver build.')
-    return ('Axisymmetric Euler with standard air or ideal gas crashed in the SU2 8.6.0 '
+    return ('Axisymmetric Euler with standard air or ideal gas crashed in the '
             'radial velocity gradient calculation. A dry check can pass before this failure. '
             'Verify a corrected solver build before relying on iterations. '
             'Changing to planar or viscous flow changes the physics.')

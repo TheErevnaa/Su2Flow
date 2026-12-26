@@ -3,6 +3,8 @@
 CFlowOutput::SetAerodynamicCoefficients writes CF*, CM* and RefForce.
 CFlowOutput::WriteForcesBreakdown writes the pressure, friction and momentum
 parts, rounded to six places. Never assign iteration indices as physical time.
+The report belongs to the run of the loaded result and reads the settings of that run. A run without
+coefficients in its history gets them from the wall values of the result, see force_scale.py.
 """
 from dataclasses import dataclass
 from decimal import Decimal
@@ -16,11 +18,16 @@ from urllib.parse import quote, unquote
 
 import numpy as np
 from core.result_data import columns
+from .job_files import is_mesh_of
+from . import force_scale
 from .run_status import successful_status
 from .series import time_key
 
 
 SOLVERS = ('EULER', 'NAVIER_STOKES', 'RANS')
+FLOWS = {'compressible', 'incompressible', 'nemo', 'dg'}
+ADDED = 'SU2Flow adds them to the history of the next run when boundaries are monitored.'
+DIFFERS = 'The settings of the open project differ from those of this run. The report uses those of the run.'
 
 
 @dataclass
@@ -31,40 +38,87 @@ class Run:
     origins: dict
     dimension: int
     length: float
+    differs: bool = False       # the open project has other settings
+
+    @property
+    def folder(self):
+        return self.path
+
+    @property
+    def config(self):
+        return self.path/'case.cfg'
 
 
 def _file(root, name):
     if not name or Path(name).name != name or any(c in name for c in '/\\:'):
-        raise ValueError('Use local force report files in the matching SU2 run.')
+        raise ValueError('Use local force report files in the matching run.')
     file = root / name
     if file.is_symlink() or file.resolve().parent != root or not file.is_file():
-        raise ValueError(f'Missing or invalid SU2 run file {name}.')
+        raise ValueError(f'Missing or invalid run file {name}.')
     return file
 
 
-def _verified_inputs(w):
+def run_folder(window):
+    """The run that wrote the loaded result, else the last run."""
+    from .run_units import Unknown, run_of
+    try:
+        folder = run_of(window).folder
+        if folder.parent == Path(window._project.path).resolve()/'SU2Runs':
+            return folder
+    except (Unknown, AttributeError, OSError, TypeError):
+        pass
+    return getattr(getattr(window, 'su2_job', None), 'folder', None)
+
+
+def _opened(raw, path, _known={}):
+    """The settings in the configuration of a run."""
+    key = sha256(raw).hexdigest()
+    if key not in _known:
+        from .model import Session
+        session = Session()
+        session.open(path)
+        while len(_known) > 7:
+            _known.pop(next(iter(_known)))
+        _known[key] = session.case
+    return _known[key]
+
+
+def _same(ours, theirs):
+    """Equal settings. The list of history columns has no influence on a result."""
+    held = [{k: case.get(k).raw for k in case.keys('master') if k != 'HISTORY_OUTPUT'} for case in (ours, theirs)]
+    return held[0] == held[1]
+
+
+def _verified_inputs(w, folder=None):
+    """The folder and the settings of a finished run. With ``folder`` the open project may have other settings."""
     project = Path(w._project.path).resolve()
-    folder = Path(w.su2_job.folder).resolve()
+    own = folder is not None
+    folder = Path(folder or w.su2_job.folder).resolve()
     if folder.parent != project/'SU2Runs':
         raise ValueError('Select a direct run from this project.')
     manifest = json.loads(_file(folder, 'manifest.json').read_text(encoding='utf8'))
     status = json.loads(_file(folder, 'run-status.json').read_text(encoding='utf8'))
     if (manifest['mode'] != 'direct' or manifest['version'] != '8.6.0'
             or not successful_status(folder, status)):
-        raise ValueError('Select a completed SU2 8.6.0 direct run.')
+        raise ValueError('Select a completed direct run.')
     case = w.su2_document.session.case
     if len(w.su2_geometry[1].zones) != 1:
-        raise ValueError('Select a single-zone SU2 run for the force report.')
+        raise ValueError('Select a single-zone run for the force report.')
     if Path(w.su2_geometry[0]).resolve() != project:
         raise ValueError('The selected mesh does not belong to the current project.')
     mesh = manifest['mesh']
     hashes = manifest['sha256']
-    if (digest_of(w.su2_raw_mesh) != hashes[mesh]
+    if (not is_mesh_of(manifest, digest_of(w.su2_raw_mesh))
             or sha256(_file(folder, mesh).read_bytes()).hexdigest() != hashes[mesh]):
-        raise ValueError('The loaded mesh does not match the saved SU2 run.')
+        raise ValueError('The loaded mesh does not match the saved run.')
     saved = _file(folder, 'case.cfg').read_bytes()
+    if own:
+        if sha256(saved).hexdigest() != hashes['case.cfg']:
+            raise ValueError('The configuration in the run folder has changed since the run.')
+        return folder, _opened(saved, folder/'case.cfg')
     if (sha256(saved).hexdigest() != hashes['case.cfg']
             or saved.replace(b'\r\n', b'\n') != case.to_bytes('master').replace(b'\r\n', b'\n')
+            and not (manifest.get('added_outputs') and _same(_opened(saved, folder/'case.cfg'), case))
             or getattr(w.su2_document, 'pending', {})):
         raise ValueError('Load the matching run configuration and resolve pending edits.')
     return folder, case
@@ -73,11 +127,23 @@ def _verified_inputs(w):
 def refusal(case):
     """Why SU2Flow gives no force report for this setup, or ''. The Rotating zone box follows the same rule.
 
-    A steady rotating frame moves no node. SU2 keeps absolute velocities, the same wall forces and the
-    same RefForce, which already holds MACH_MOTION (CEulerSolver.cpp 1452-1479)."""
-    from .motion_inputs import moves
+    SU2 writes the same coefficients in every flow solver, in scaled numbers and with rotation symmetry too. A steady
+    rotating frame moves no node. SU2 keeps absolute velocities, the same wall forces and the same RefForce, which already holds MACH_MOTION (CEulerSolver.cpp 1452-1479)."""
+    from .output_choices import family
     if case.zone_scopes():
-        return 'Select a single-zone SU2 run for the force report.'
+        return 'Select a single-zone run for the force report.'
+    if case.get('MATH_PROBLEM').value != 'DIRECT' or family(case, 'master') not in FLOWS:
+        return 'The force report needs a direct run of a flow solver.'
+    if case.get('GRID_MOVEMENT').value == 'ROTATING_FRAME' and case.get('RAMP_MOTION_FRAME').value:
+        return 'The force report does not support a ramped frame (RAMP_MOTION_FRAME= YES).'
+    return ''
+
+
+def _strict(case):
+    """Why other reports cannot take their reference pressure from this run, or ''."""
+    from .motion_inputs import moves
+    if refusal(case):
+        return refusal(case)
     if (case.get('MATH_PROBLEM').value != 'DIRECT' or case.get('SYSTEM_MEASUREMENTS').value != 'SI'
             or case.get('SOLVER').value not in SOLVERS
             or case.get('REF_DIMENSIONALIZATION').value != 'DIMENSIONAL'
@@ -86,77 +152,155 @@ def refusal(case):
             or case.get('AXISYMMETRIC').value):
         return ('Use a dimensional SI compressible flow case that is stationary or has a rotating frame '
                 'for verified force units.')
-    if case.get('GRID_MOVEMENT').value == 'ROTATING_FRAME' and case.get('RAMP_MOTION_FRAME').value:
-        return 'The force report does not support a ramped frame (RAMP_MOTION_FRAME= YES).'
     return ''
 
 
-def _checked_run(w):
-    folder, case = _verified_inputs(w)
-    if refusal(case):
-        raise ValueError(refusal(case))
+def _checked_run(w, chosen=None):
+    folder, case = _verified_inputs(w, chosen)
+    problem = _strict(case) if chosen is None else refusal(case)
+    if problem:
+        raise ValueError(problem)
     markers = tuple(case.get('MARKER_MONITORING').value or ())
     zone = w.su2_geometry[1].zones[0]
+    if not markers and chosen is not None:      # the walls of the result are still there
+        markers = force_scale.walls(case, zone)
     if not markers or len(set(markers)) != len(markers) or not set(markers) <= set(zone.marker_names()):
         raise ValueError('Select distinct mesh boundaries for MARKER_MONITORING.')
-    length = float(case.get('REF_LENGTH').value)
+    length = force_scale.length(case)
     if not math.isfinite(length) or length <= 0:
         raise ValueError('Use a positive REF_LENGTH for moment scaling.')
-    coords = []
-    for key in 'XYZ':
-        origin = case.get('REF_ORIGIN_MOMENT_'+key).value or (0.,)
-        if len(origin) not in (1, len(markers)):
-            raise ValueError('Specify one moment origin or one per monitored boundary.')
-        coords.append([float(x) for x in origin] * (len(markers) if len(origin) == 1 else 1))
-    origins = dict(zip(markers, np.array(coords).T))
-    if not np.isfinite(coords).all():
-        raise ValueError('Use finite moment origins.')
-    return Run(folder, case, markers, origins, zone.ndime, length)
+    return Run(folder, case, markers, origins(case, markers), zone.ndime, length,
+               chosen is not None and bool(getattr(w.su2_document, 'pending', {})
+                                           or not _same(case, w.su2_document.session.case)))
 
 
 def _run(window):
-    if not getattr(getattr(window, 'su2_job', None), 'folder', None):
-        raise ValueError('Select a completed SU2 8.6.0 run with aerodynamic history.')
+    """The last run, for reports that need the settings of the open project to be those of the run."""
+    return _any_run(window, False)
+
+
+def force_run(window):
+    """The run of the loaded result with its own settings."""
+    return _any_run(window, True)
+
+
+def _any_run(window, own):
+    folder = run_folder(window) if own else getattr(getattr(window, 'su2_job', None), 'folder', None)
+    if not folder:
+        raise ValueError('Select a completed run with aerodynamic history.')
     try:
-        return _checked_run(window)
+        return _checked_run(window, folder) if own else _checked_run(window)
     except (AttributeError, OSError, KeyError, TypeError, IndexError, json.JSONDecodeError) as exc:
-        raise ValueError('Load the original configuration and mesh for a verified SU2 run.') from exc
+        raise ValueError('Load the original configuration and mesh for a verified run.') from exc
 
 
 def boundary_choices(window):
-    return [('boundary:'+quote(name, safe=''), name) for name in _run(window).markers]
+    return [('boundary:'+quote(name, safe=''), name) for name in force_run(window).markers]
 
 
 def reference_text(window):
     try:
-        run = _run(window)
-        return f'SU2 {run.path.name} · RefForce from history · REF_LENGTH {run.length:g} m'
-    except ValueError as exc:
+        run = force_run(window)
+        own, m = case_center(run.case), _metre(run)
+        data = _table(run)
+        source = ('coefficients from the history of the run' if data is not None else
+                  'the history of the run holds no force coefficients, so they come from the walls of the loaded '
+                  f'result. {ADDED}')
+        force = _reference(run, data, -1)[1]
+        return (f'{run.path.name} · {source} · '
+                + (f'{force} · ' if force else '')
+                + f'reference length {run.length:g} {m} · moment centre '
+                + ('of its own for each boundary' if own is None else f'{_point(own)} {m}')
+                + (f'. {DIFFERS}' if run.differs else ''))
+    except (ValueError, OSError) as exc:
         return str(exc)
 
 
-def _history(run):
+def _metre(run):
+    return 'ft' if run.case.get('SYSTEM_MEASUREMENTS').value == 'US' else 'm'
+
+
+def _read(run):
     from .output_names import history_name, output_path
     from .run_tables import positioned_history
     path = output_path(run.path,history_name(run.case))
-    data = positioned_history(path) if path.suffix=='.dat' else columns(path)
+    data = positioned_history(path) or columns(path)
+    for key in list(data):      # AoA and the time can come twice. The values are the same.
+        data.setdefault(key.split(' · column ')[0], data[key])
+    return data
+
+
+def _table(run):
+    """The history of the run, or None when it holds no forces of the walls."""
+    if not run.case.get('MARKER_MONITORING').value:
+        return None                     # SU2 writes zeros then
+    try:
+        data = _read(run)
+    except FileNotFoundError:
+        return None
+    return data if any(key.startswith('CFx') for key in data) else None
+
+
+def run_case(folder):
+    return _opened(_file(Path(folder).resolve(), 'case.cfg').read_bytes(), Path(folder)/'case.cfg')
+
+
+def on_walls(folder, case, _known={}):
+    """Whether the report of this run comes from the walls of the result."""
+    from .output_names import history_name, output_path
+    path = output_path(Path(folder), history_name(case))
+    key = path, (path.stat().st_size, path.stat().st_mtime_ns) if path.exists() else None
+    if key not in _known:
+        _known.clear()
+        _known[key] = _table(Run(Path(folder), case, (), {}, 0, 0.)) is None
+    return _known[key]
+
+
+def _reference(run, data, i):
+    """((RefForce in the numbers of the run, the same in real units), why there is none)."""
+    try:
+        if data is not None and 'RefForce' in data:
+            raw = float(data['RefForce'][i])
+            if not 0 < raw < math.inf:
+                raise ValueError('the run wrote no valid reference force')
+        else:
+            raw = force_scale.worked_out(run.case, run.dimension)
+        scale = force_scale.pressure_scale(run, run.dimension)
+        if scale is None:
+            return (raw, None), 'Coefficients only: the run used scaled numbers and does not state its reference values'
+        return (raw, raw*scale), ''
+    except (ValueError, TypeError) as exc:
+        return (None, None), f'Coefficients only, because the reference force is not known: {str(exc).rstrip(".")}'
+
+
+def _history(run):
+    data = _read(run)
     if 'RefForce' not in data or not np.all(np.isfinite(data['RefForce']) & (data['RefForce'] > 0)):
-        raise ValueError('Include AERO_COEFF with positive RefForce in the SU2 CSV history.')
+        raise ValueError('Include AERO_COEFF with positive RefForce in the CSV history.')
+    return data, _stamps(run, data)
+
+
+def _stamps(run, data):
     if not run.case.get('TIME_DOMAIN').value:
-        return data, [(None, len(data['RefForce'])-1)]
+        return [(None, len(next(iter(data.values())))-1)]
     times, steps = data.get('Cur_Time'), data.get('Time_Iter')
     if (times is None or steps is None or not np.isfinite(times).all() or not np.isfinite(steps).all()
             or np.any(np.diff(times) <= 0) or np.any(np.diff(steps) <= 0)
             or np.any(steps < 0) or np.any(steps != np.floor(steps))):
-        raise ValueError('Include a unique, increasing Cur_Time and Time_Iter per SU2 output frame.')
-    return data, [(time_key(t), i) for i, t in enumerate(times)]
+        raise ValueError('Include a unique, increasing Cur_Time and Time_Iter per output frame.')
+    return [(time_key(t), i) for i, t in enumerate(times)]
 
 
 def seconds(window):
     try:
-        return [stamp for stamp, _ in _history(_run(window))[1] if stamp is not None]
+        run = force_run(window)
+        data = _table(run)
+        if data is None:
+            from .quantity_times import seconds as loaded
+            return loaded(window)
+        return [stamp for stamp, _ in _stamps(run, data) if stamp is not None]
     except OSError as exc:
-        raise ValueError('Cannot read this run’s SU2 history.') from exc
+        raise ValueError('Cannot read this run’s history.') from exc
 
 
 def _selected(window, options, series, over_time):
@@ -186,7 +330,7 @@ def _selected(window, options, series, over_time):
 _COMPONENTS = ('CFx','CFy','CFz','CMx','CMy','CMz')
 
 
-def _breakdown(run, step, reference):
+def _breakdown(run, step, reference, scale=1.):
     if not run.case.get('WRT_FORCES_BREAKDOWN').value:
         return {}
     name = str(run.case.get('BREAKDOWN_FILENAME').value)
@@ -196,8 +340,10 @@ def _breakdown(run, step, reference):
         return {}
     text = _file(run.path, name).read_text(encoding='utf8')
     factors = re.search(r'non-dimensional factor:\s*([^,]+), and the reference factor:\s*(\S+)', text)
-    if ('Release 8.6.0' not in text or not factors or float(factors[2]) != 1
-            or not math.isclose(float(factors[1]), reference, abs_tol=5.1e-7, rel_tol=1e-9)):
+    if ('Release 8.6.0' not in text or not factors
+            or scale is not None and not math.isclose(float(factors[2]), scale, abs_tol=5.1e-7, rel_tol=1e-5)
+            or reference is not None
+            and not math.isclose(float(factors[1]), reference, abs_tol=5.1e-7, rel_tol=1e-9)):
         raise ValueError(f'Force scale mismatch in {name}.')
     marker = None
     records = {}
@@ -232,8 +378,62 @@ def turns(options, dimension):
     return dict(options, AoS='0') if dimension == 2 else options
 
 
+def origins(case, markers):
+    """The moment centre of each monitored boundary, in the unit of the mesh. SU2 reads inches in US units."""
+    scale = 12. if case.get('SYSTEM_MEASUREMENTS').value == 'US' else 1.
+    coords = []
+    for key in 'XYZ':
+        origin = case.get('REF_ORIGIN_MOMENT_'+key).value or (0.,)
+        if len(origin) not in (1, len(markers)):
+            raise ValueError('Specify one moment origin or one per monitored boundary.')
+        coords.append([float(x)/scale for x in origin] * (len(markers) if len(origin) == 1 else 1))
+    if not np.isfinite(coords).all():
+        raise ValueError('Use finite moment origins.')
+    return dict(zip(markers, np.array(coords).T))
+
+
+def case_center(case):
+    """The one moment centre of the case, or None when it is not valid or differs between the boundaries."""
+    markers = tuple(case.get('MARKER_MONITORING').value or ()) or ('',)
+    try:
+        found = list(origins(case, markers).values())
+    except (ValueError, TypeError):
+        return None
+    return found[0] if all(np.array_equal(found[0], item) for item in found) else None
+
+
+def _point(values):
+    return '(' + ', '.join(f'{v:.6g}' for v in values) + ')'
+
+
+def _settings(window):
+    """The settings of the run of the loaded result. Before there is a run, those of the open project."""
+    try:
+        return force_run(window).case
+    except ValueError:
+        document = getattr(window, 'su2_document', None)
+        return document.session.case if document is not None else None
+
+
+def _angles(case, dimension):
+    """Angle of attack and sideslip that SU2 uses for CD and CL, or None without a flow."""
+    from .output_choices import family
+    kind = family(case, 'master')
+    if kind not in FLOWS:
+        return None
+    if kind != 'incompressible':
+        return tuple(float(case.get(key).value or 0) for key in ('AOA', 'SIDESLIP_ANGLE'))
+    # CConfig.cpp 3915-3930: the direction of the initial velocity.
+    x, y, z = ([float(v) for v in case.get('INC_VELOCITY_INIT').value or ()] + [0., 0., 0.])[:3]
+    x = x or 1e-10
+    if dimension == 2:
+        return math.degrees(math.atan(y/x)), 0.
+    return math.degrees(math.atan(z/x)), math.degrees(math.atan(y/x))
+
+
 def defaults(window, given={}):
-    """Directions of a new report. They give CD, CL and CMy (CMz in 2D) of the SU2 history for the loaded case.
+    """Directions and moment centre of a new report. They give CD, CL and CMy (CMz in 2D) of the SU2 history for
+    the loaded case.
 
     ``given`` are the options a caller sets itself: its own directions or angles are never mixed with
     the angles of the case."""
@@ -243,13 +443,13 @@ def defaults(window, given={}):
     axes = {name + axis for name in ('drag', 'lift', 'pitch') for axis in 'XYZ'}
     data = dict(liftX='0', liftY='1', liftZ='0') if dim == 2 else dict(liftX='0', liftY='0', liftZ='1')
     turn = 0.
-    document = getattr(window, 'su2_document', None)
+    case = _settings(window)
     if given.get('specificationMethod') == 'AoA_AoS':
         turn = float(given.get('AoS') or 0)
-    elif document is not None and not (axes | {'specificationMethod', 'AoA', 'AoS'}) & set(given):
-        case = document.session.case
-        if case.get('SOLVER').value in SOLVERS:
-            alpha, beta = (float(case.get(key).value or 0) for key in ('AOA', 'SIDESLIP_ANGLE'))
+    elif case is not None and not (axes | {'specificationMethod', 'AoA', 'AoS'}) & set(given):
+        angles = _angles(case, dim)
+        if angles:
+            alpha, beta = angles
             turn = beta if dim == 3 else 0.
             if alpha or turn:
                 data.update(specificationMethod='AoA_AoS', AoA=f'{alpha:.12g}', AoS=f'{turn:.12g}')
@@ -257,6 +457,10 @@ def defaults(window, given={}):
         # SU2 takes CMy about the y axis of the mesh. The report turns the entered axis with the sideslip.
         b = math.radians(turn)
         data.update(pitchX=f'{math.sin(b):.12g}', pitchY=f'{math.cos(b):.12g}', pitchZ='0')
+    if case is not None and not {'centerX', 'centerY', 'centerZ'} & set(given):
+        center = case_center(case)
+        if center is not None:
+            data.update({'center'+axis: f'{value:.12g}' for axis, value in zip('XYZ', center)})
     return data
 
 
@@ -325,38 +529,122 @@ def _loads(run, data, i, selected, center, parts):
     return loads, momentum
 
 
+def _wall_frames(window, options, run, over_time):
+    """The loaded frames of this run: (time key, blocks)."""
+    from . import quantity_times
+    from .run_units import Unknown, run_of
+    try:
+        found = run_of(window).folder
+    except Unknown:
+        found = None
+    if found != run.path:
+        raise ValueError('The history of this run holds no force coefficients. Load its result to get them from the walls. '
+                         + ADDED)
+    try:
+        return quantity_times.frames(window, {'timeMode': 'latest', **options}, overTime=over_time)
+    except KeyError as exc:
+        raise ValueError('The loaded result has no walls for this report.') from exc
+
+
+def _notes(run, selected, axes, center, walls, missing):
+    notes = [f'SU2 8.6.0 · {run.path.name} · {", ".join(selected)}',
+             f'Pitch axis {axes[2].tolist()} · reference length {run.length:g} {_metre(run)}.',
+             _center_note(run, selected, center),
+             'Total coefficients use the selected directions and moment centre.']
+    if run.differs:
+        notes.append(DIFFERS)
+    if walls:
+        notes.append('The history of this run has no force coefficients. They were added up from the pressure and skin '
+                     'friction coefficients on the walls of the loaded result, which can differ slightly from those '
+                     f'writes. {ADDED}')
+        if set(selected) & _open_boundaries(run.case):
+            notes.append('The momentum of the flow through an open boundary is not part of these values.')
+    if missing:
+        notes.append(missing)
+    if run.case.get('AXISYMMETRIC').value:
+        notes.append('Rotation symmetry: the values cover the full turn about the x axis.')
+    if run.case.get('GRID_MOVEMENT').value not in ('NONE', 'ROTATING_FRAME'):
+        notes.append('Moving mesh: the moment centre moves along with the centre that the solver uses.')
+    return notes
+
+
+def _coefficients(qc, run, selected, axes, center, projected, coeff, parts, series, time, why, missing, walls, over_time):
+    """The report of a run whose reference force is not known: the same coefficients, no forces."""
+    names = ['Cd', 'Cl', 'Cm']
+    labels = [*names, *_COMPONENTS]
+    rows = [[label, *(row.tolist() if parts else [float(row[0]), 'unavailable', 'unavailable'])]
+            for label, row in zip(labels, [*projected.T, *coeff.T])]
+    summary = ' · '.join(f'{name} {qc.fmt(value, 4)}' for name, value in zip(names, projected[0]))
+    result = qc.QuantityResult('force', ['', 'Total', 'Pressure', 'Viscous'], ['']*4, rows, time=time, lastValue=summary,
+                               summary=summary, notes=[*_notes(run, selected, axes, center, walls, missing), why + '.'],
+                               prefixRows=[[key, float(val), '', ''] for key, val in zip(names, projected[0])])
+    result.computedOverTime = len(series) > 1
+    if series and (over_time or result.computedOverTime):
+        result.seriesHeaders, result.seriesUnits = ['Time', *names], ['s', '-', '-', '-']
+        result.series = series
+    return result
+
+
+def _center_note(run, selected, center):
+    """The centre that was used, and the one of the case where it is another."""
+    m = _metre(run)
+    used = f'Moments are taken about {_point(center)} {m}, '
+    other = {name: run.origins[name] for name in selected if not np.allclose(run.origins[name], center, atol=1e-12)}
+    if not other:
+        return used + 'the centre of the case.'
+    if len({tuple(v) for v in run.origins.values()}) == 1:
+        return used + f'not about {_point(next(iter(other.values())))} {m}, the centre of the case.'
+    return used + 'not about the centre of the case for ' + ', '.join(
+        f'{name} {_point(value)} {m}' for name, value in other.items()) + '.'
+
+
 def _compute(window, options, over_time, qc):
     from su2flow_ui.services.results_api import _quantity_p4 as p4
-    run = _run(window)
+    run = force_run(window)
     selected = [unquote(token.removeprefix('boundary:'), errors='strict')
                 for token in qc.words(options.get('boundaries'))]
     if not selected or len(set(selected)) != len(selected) or not set(selected) <= set(run.markers):
-        raise ValueError('Select distinct boundaries from this run’s MARKER_MONITORING list.')
+        raise ValueError('Select distinct boundaries from the monitored boundaries of this run.')
     if str(options.get('displayUnit') or '').strip():
-        raise ValueError('Use native SI units for the SU2 force report.')
+        raise ValueError('Use native units for the force report.')
     axes, center, values = _axes(qc, options, run.dimension)
     torque, omega = p4.rotationAxis(values), p4.rotationOmega(values)
     if omega is not None and torque is None:
         raise ValueError('Enter a rotation axis for power.')
-    data, stamps = _history(run)
-    frames = _selected(window, options, stamps, over_time)
+    data, missing = _table(run), ''
+    walls = data is None
+    if walls:
+        frames = _wall_frames(window, options, run, over_time)
+    else:
+        frames = _selected(window, options, _stamps(run, data), over_time)
     series = []
     for stamp, i in frames:
         time = None if stamp is None else float(stamp)
-        ref = float(data['RefForce'][i])
-        step = None if stamp is None else data['Time_Iter'][i]
-        parts = _breakdown(run, step, ref)
-        coeff, momentum = _loads(run, data, i, selected, center, parts)
+        (raw, ref), why = _reference(run, data, None if walls else i)
+        if walls:
+            coeff, missing = force_scale.wall_loads(window, run, i, selected, center)
+            parts, momentum = True, False
+        else:
+            step = None if stamp is None else data['Time_Iter'][i]
+            parts = _breakdown(run, step, raw, None if ref is None else ref/raw)
+            coeff, momentum = _loads(run, data, i, selected, center, parts)
         projected = np.column_stack((coeff[:,:3] @ axes[:2].T, coeff[:,3:] @ axes[2]))
+        if ref is None:
+            if time is not None:
+                series.append([time, *projected[0].tolist()])
+            continue
         dimensional = projected * [ref, ref, ref*run.length]
         if not np.isfinite(dimensional).all():
             raise ValueError('The selected force scale exceeds the numeric range.')
         if time is not None:
             series.append([time, *projected[0].tolist(), *dimensional[0].tolist()])
+    if ref is None:
+        return _coefficients(qc, run, selected, axes, center, projected, coeff, parts, series, time, why, missing, walls,
+                             over_time)
     components = coeff * ref
     components[:,3:] *= run.length
     rows = []
-    force, moment = ('N','N·m') if run.dimension == 3 else ('N/m','N·m/m')
+    force, moment, power = force_scale.units(run.case, run.dimension)
     labels = ['F drag','F lift','M pitch','Fx','Fy','Fz','Mx','My','Mz']
     quantities = [*dimensional.T, *components.T]
     units = [force,force,moment,force,force,force,moment,moment,moment]
@@ -368,7 +656,7 @@ def _compute(window, options, over_time, qc):
         if omega is not None:
             labels.append('Power (torque × ω)')
             quantities.append(torque_values*omega)
-            units.append('W' if run.dimension == 3 else 'W/m')
+            units.append(power)
     for label, unit, row in zip(labels, units, quantities):
         if not np.isfinite(row).all():
             raise ValueError('Invalid force or moment value.')
@@ -376,20 +664,19 @@ def _compute(window, options, over_time, qc):
         rows.append([f'{label} [{unit}]', *cells])
     names = ['Cd','Cl','Cm']
     summary = ' · '.join(f'{name} {qc.fmt(value, 4)}' for name, value in zip(names, projected[0]))
-    notes = [f'SU2 8.6.0 · {run.path.name} · {", ".join(selected)}',
-             f'Pitch axis {axes[2].tolist()} · centre {center.tolist()} m · REF_LENGTH {run.length:g} m.',
-             'Total coefficients use the selected directions and moment centre.']
+    notes = _notes(run, selected, axes, center, walls, missing)
     if run.dimension == 2 and values.get('specificationMethod') == 'AoA_AoS' and float(values.get('AoS') or 0):
-        notes.append('SU2 ignores the sideslip angle in 2D, so this report does too.')
-    notes.append('Pressure and friction use six-decimal SU2 breakdown coefficients.' if parts
-                 else 'No matching force breakdown at this step. Only the totals are available.')
+        notes.append('The solver ignores the sideslip angle in 2D, so this report does too.')
+    if data is not None:
+        notes.append('Pressure and friction use six-decimal breakdown coefficients.' if parts
+                     else 'No matching force breakdown at this step. Only the totals are available.')
     if momentum:
-        notes.append('SU2 includes momentum flux in the total alongside pressure and friction.')
+        notes.append('The solver includes momentum flux in the total alongside pressure and friction.')
     if run.case.get('GRID_MOVEMENT').value == 'ROTATING_FRAME':
-        notes.append('Rotating frame: SU2 gives forces and moments of the absolute velocity in the fixed axes of the mesh.')
+        notes.append('Rotating frame: the solver gives forces and moments of the absolute velocity in the fixed axes of the mesh.')
         through = [name for name in selected if name in _open_boundaries(run.case)]
         if through:
-            notes.append(f'{", ".join(through)}: SU2 does not subtract the grid velocity from the mass flow in this '
+            notes.append(f'{", ".join(through)}: the solver does not subtract the grid velocity from the mass flow in this '
                          'momentum force. It is exact only where the rotation does not cross the boundary, for example '
                          'on a plane at right angles to the rotation axis.')
     result = qc.QuantityResult('force', ['', 'Total', 'Pressure', 'Viscous'], ['']*4, rows,

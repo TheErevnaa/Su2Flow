@@ -84,6 +84,7 @@ def _syncDefinitions(self) -> None:
             if cell is not None:
                 cell.setToolTip(cell.text())
     table.resizeRowsToContents()
+    self._fitDefinitions()
     self._renameButton.setEnabled(self._current is not None)            # RG-107
     self._startHint.setVisible(not self._entries)
 
@@ -108,11 +109,12 @@ def _buildDefinitionBox(self):
     table, lay = self._results, self._definitionBox.layout()
     row = table.verticalHeader().defaultSectionSize()
     table.setFixedHeight(table.horizontalHeader().sizeHint().height() + RESULT_ROWS * row + 4)
-    for widget in (self._summary, self._status):        # what Compute writes comes after the table,
-        lay.removeWidget(widget)                        # so nothing above it moves
-    at = lay.indexOf(table) + 1
+    box = getattr(self, '_messageBox', self._status)
+    for widget in (self._summary, box):                 # what Compute writes comes after the table,
+        lay.removeWidget(widget)                        # so nothing above it moves. A refusal goes
+    at = lay.indexOf(table) + 1                         # under Compute, see _showStatus
     lay.insertWidget(at, self._summary)
-    lay.insertWidget(at + 1, self._status)
+    lay.insertWidget(at + 1, box)
 
 
 # ------------------------------------------------------------------ RG-140: told at the row

@@ -42,7 +42,8 @@ def configure(report, case, restart):
 def _context(config):
     # Compare the emitted configuration, including unknown keys and continuation lines.
     allowed = {'TIME_ITER','MAX_TIME','RESTART_ITER','RESTART_SOL','SOLUTION_FILENAME',
-               'READ_BINARY_RESTART','OUTPUT_WRT_FREQ'}
+               'READ_BINARY_RESTART','OUTPUT_WRT_FREQ',
+               'HISTORY_OUTPUT'}        # a run of an older version has no force coefficients, see force_output.py
     return [line.strip() for line in config.decode('utf-8-sig').splitlines()
             if line.strip() and not line.lstrip().startswith('%')
             and line.partition('=')[0].strip().upper() not in allowed]
@@ -74,7 +75,7 @@ def _dimensions(mesh):
                 dim = int(value)
             if key.strip()==b'NPOIN' and dim in (2,3) and value.split():
                 return dim,int(value.split()[0])
-    raise ValueError('Cannot verify SU2 mesh point count.')
+    raise ValueError('Cannot verify mesh point count.')
 
 
 def _check_binary(path, dim, count, solver):
@@ -113,7 +114,7 @@ def _metadata(folder, report):
     if (not successful_status(folder, run) or report.get('mode')!='direct' or not report.get('flow_step')
             or report.get('version')!='8.6.0' or not _plain(report.get('argv'))
             or json.loads(manifest.read_text(encoding='utf8'))!=json.loads(json.dumps(report))):
-        raise ValueError('Expected a successful matching SU2 8.6.0 direct run.')
+        raise ValueError('Expected a successful matching direct run.')
     return {'manifest':digest(manifest),'status':digest(status)}
 
 
@@ -160,7 +161,7 @@ def checkpoint_hint(series):
         status=_inside(folder,'run-status.json').read_bytes()
         run=json.loads(status.decode('utf8'))
         if not successful_status(folder,run):
-            return None, 'Continue requires a successful matching SU2 8.6.0 run. Review run-status.json and any cancellation request.'
+            return None, 'Continue requires a successful matching run. Review run-status.json and any cancellation request.'
         proof=json.loads(_inside(folder,RECORD).read_text(encoding='utf8'))
         if not isinstance(proof,dict) or proof.get('status')!=sha256(status).hexdigest():
             return None, 'Continue unavailable. The run status no longer matches the recorded checkpoint.'
@@ -177,7 +178,7 @@ def checkpoint_files(folder,report):
     proof=json.loads(_inside(folder,RECORD).read_text(encoding='utf8'))
     if (not isinstance(proof,dict) or not isinstance(proof.get('files'),dict) or
             any(proof.get(k)!=v for k,v in _metadata(folder,report).items())):
-        raise ValueError('Checkpoint provenance has changed.')
+        raise ValueError('The restart file was changed after the run.')
     if set(proof['files'])!=set(_names(report).values()):
         raise ValueError('Incomplete checkpoint file set.')
     checks=dict(proof['files'])
@@ -190,7 +191,7 @@ def checkpoint_files(folder,report):
 
 def continuation(session, project, raw, series, params):
     """Prepare only the clone. A separate stage-time digest check covers each copy."""
-    from .job_files import freeze
+    from .job_files import freeze,is_mesh_of
     case=session.case
     spec,problem=checkpoint_hint(series)
     if problem:
@@ -201,7 +202,7 @@ def continuation(session, project, raw, series, params):
     folder,report,_=series
     base=Path(project).resolve()/'SU2Runs'
     if (folder.is_symlink() or base.is_symlink() or folder.resolve().parent!=base or
-            digest_of(raw)!=report['sha256'][report['mesh']]):
+            not is_mesh_of(report,digest_of(raw))):
         raise ValueError('Continue requires the same project and mesh.')
     checks=checkpoint_files(folder,report)
     mappings=_names(report)

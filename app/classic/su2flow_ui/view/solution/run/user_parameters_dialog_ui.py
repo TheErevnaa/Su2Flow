@@ -121,7 +121,7 @@ class Ui_UserParametersDialog(object):
         UserParametersDialog.setWindowTitle(QCoreApplication.translate("UserParametersDialog", u"Edit Parameters", None))
         self.label.setProperty(u"role", QCoreApplication.translate("UserParametersDialog", u"heading", None))
         self.label.setText(QCoreApplication.translate("UserParametersDialog", u"Parameter Values", None))
-        self.label_2.setText(QCoreApplication.translate("UserParametersDialog", u"Names are SU2 keys: AOA, or CFL_ADAPT_PARAM[2] for the second value of a list.", None))
+        self.label_2.setText(QCoreApplication.translate("UserParametersDialog", u"Use SU2 names, such as AOA, or CFL_ADAPT_PARAM[2] for the second value of a list.", None))
         ___qtreewidgetitem = self.parameters.headerItem()
         ___qtreewidgetitem.setText(1, QCoreApplication.translate("UserParametersDialog", u"Value", None));
         ___qtreewidgetitem.setText(0, QCoreApplication.translate("UserParametersDialog", u"Name", None));

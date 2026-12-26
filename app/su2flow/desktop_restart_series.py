@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QGridLayo
 from .boundary_names import shown
 from .restart_series import iteration, join
 
-FILTER = 'SU2 (*.dat *.csv *.vtk *.vtu *.pvtu *.szplt *.vtm *.cgns)'
+FILTER = 'Result files (*.dat *.csv *.vtk *.vtu *.pvtu *.szplt *.vtm *.cgns)'
 
 
 class Segment(QGroupBox):

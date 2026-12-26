@@ -79,7 +79,8 @@ def operations() -> list:
           source=f'{_CTL}._onPin'),
         L('shell.page.select', 'shell', 'pageSelect',
           (Param('page', 'string', description='the navigator page key: setup, setup_general, setup_models, ..., '
-                                               'solution_run, results, results_graphics, results_scenes, ... '
+                                               'solution_run, optimization_objectives, ..., optimization_history, '
+                                               'results, results_graphics, results_scenes, ... '
                                                '(shell.state pages)'),),
           check=_nonempty('page'),
           description='Show a navigator page, as a click on its row does (with Switch layout with the section '

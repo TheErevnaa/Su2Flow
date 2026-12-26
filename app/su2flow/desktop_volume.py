@@ -12,12 +12,12 @@ from functools import wraps
 import math
 import weakref
 
-from . import graphic_vectors, vortex
+from . import graphic_units, graphic_vectors, vortex
 from .held_volume import complete_block, on_worker
 from .prepared_volume import SAME, prepare, with_cell_means
 
 KEEP = 2  # each entry holds its raw frame too
-NO_VELOCITY = "needs a finite SU2 Velocity field. For flow cases request PRIMITIVE in VOLUME_OUTPUT."
+NO_VELOCITY = "needs finite Velocity: a velocity field, or momentum and density. Add them in the volume output fields and run again."
 READING = ContextVar("su2_graphic_field", default=None)  # the field of the graphic being read
 _frames = OrderedDict()
 _by_cell = OrderedDict()
@@ -143,7 +143,7 @@ async def serve_cells(window):
     from su2flow_ui.services.results.results_service import ResultsService
     from . import data_service_window
     data_service_window.sync(window)
-    ResultsService.instance().fields_written(None, "SU2 cell values")
+    ResultsService.instance().fields_written(None, "Cell values")
 
 
 def _leaves(block):
@@ -173,9 +173,9 @@ def value_range(block, name):
 
 
 def unit(window, name, region=None):
-    """The unit from the settings of the run that wrote the file, else no unit."""
-    from .run_units import unit_of
-    return unit_of(window, name, region)[0]
+    """The unit of the stored numbers, from the settings of the run that wrote the file, else no unit."""
+    from .scaled_results import shown
+    return shown(window, name, region).stored
 
 
 def _shown(time):
@@ -190,7 +190,7 @@ def _raw_at(window, time):
     for known in snapshot.frames:
         if math.isclose(known, wanted, rel_tol=1e-9, abs_tol=1e-12):
             return snapshot.frames[known]
-    raise ValueError(f"No SU2 data for time {time}.")
+    raise ValueError(f"No data for time {time}.")
 
 
 def _fields_at(window, time):
@@ -265,7 +265,7 @@ async def require(window, time, name):
     first = not (needs_q() if name == "Q" else needs_vortex())
 
     def changed():
-        ResultsService.instance().fields_written(None, f"SU2 {name} computed")
+        ResultsService.instance().fields_written(None, f"{name} computed")
 
     # An untimed solution is read in this process, never through the server.
     if client.serverActive() and getattr(window, "su2_frames", None):
@@ -299,7 +299,7 @@ async def vortex_iso(graphic, name, value=None):
     from .graphic_volume import point_fields
     window, text = _active(), str(value or "").strip()
     if window is None:
-        raise vortex_fields.Lambda2Error("Load an SU2 solution first.")
+        raise vortex_fields.Lambda2Error("Load a result first.")
     try:
         number = float(text) if text else None
         limits = await require(window, getattr(graphic, "time", None), name)
@@ -320,7 +320,7 @@ async def ensure_field(graphic, name):
     window = _active()
     try:
         if window is None:
-            raise ValueError("Load an SU2 solution first.")
+            raise ValueError("Load a result first.")
         await require(window, getattr(graphic, "time", None), name)
     except ValueError as exc:
         raise Lambda2Error(str(exc)) from exc
@@ -398,9 +398,11 @@ def _install_units():
             name = getSolverFieldName(field)
         except Exception:  # an expression without a solver name
             return units.Display()
-        from .run_units import about, unit_of
-        found, reason = unit_of(window, name, region)
-        return units.Display(unit=found, tooltip=' '.join(filter(None, (reason, about(name)))))
+        from .run_units import about
+        from .scaled_results import shown as shown_of
+        found = shown_of(window, name, region)
+        return units.Display(unit=found.unit, factor=found.factor, converted=found.factor != 1.0,
+                             tooltip=' '.join(filter(None, (found.note, about(name)))))
 
     @wraps(report)
     def by_name(fieldName, operation="", region="", *args, **kwargs):
@@ -408,13 +410,16 @@ def _install_units():
         window = _active()
         if window is None or operation or not fieldName:
             return report(fieldName, operation, region, *args, **kwargs)
-        from .run_units import about, shared_unit
-        found, reason = shared_unit(window, fieldName, region)
-        return units.Display(unit=found, tooltip=' '.join(filter(None, (reason, about(fieldName)))))
+        from .run_units import about
+        from .scaled_results import shared
+        found = shared(window, fieldName, region)
+        return units.Display(unit=found.unit, factor=found.factor, converted=found.factor != 1.0,
+                             tooltip=' '.join(filter(None, (found.note, about(fieldName)))))
 
     units.caseUnits = current
     units.displayForField = shown
     units.reportDisplay = by_name
+    graphic_units.install(units)
 
 
 def _install_fields():
@@ -485,9 +490,9 @@ def _install_fields():
 def _request(name):
     from .quantity_collateral import NAMES
     if name == "wallShearStress":
-        return "SU2 writes Skin_Friction, a coefficient, not a stress."
+        return "The result holds Skin_Friction, a coefficient, not a stress."
     array = NAMES.get(name)
-    return f"Add {array} to VOLUME_OUTPUT and run SU2 again." if array else "SU2 8.6.0 has no matching output."
+    return f"Add {array} to VOLUME_OUTPUT and run again." if array else "The solver has no matching output."
 
 
 def present(fields, block):

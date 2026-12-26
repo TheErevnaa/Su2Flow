@@ -30,7 +30,7 @@
       <item>
        <widget class="QRadioButton" name="notInclude">
         <property name="text">
-         <string>Not Include</string>
+         <string>Off</string>
         </property>
        </widget>
       </item>

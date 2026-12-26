@@ -92,24 +92,24 @@ def audit(get,add,note,mode='direct',single=True):
     time=bool(get('TIME_DOMAIN'))
     # GRID_MOVEMENT can only hold NO_MOVEMENT, RIGID_MOTION, ROTATING_FRAME, STEADY_TRANSLATION and GUST.
     if 'AEROELASTIC_RIGID_MOTION' in surface:
-        add('SURFACE_MOVEMENT','SU2 8.6.0 never applies the rigid rotation of AEROELASTIC_RIGID_MOTION. Its code tests '
+        add('SURFACE_MOVEMENT','The solver never applies the rigid rotation of AEROELASTIC_RIGID_MOTION. Its code tests '
             'GRID_MOVEMENT for a value that GRID_MOVEMENT cannot have. Use AEROELASTIC.','100',ITERATION)
     if 'EXTERNAL_ROTATION' in surface:
-        add('SURFACE_MOVEMENT','SU2 8.6.0 never applies the rotation of EXTERNAL_ROTATION. Its code tests GRID_MOVEMENT for a '
+        add('SURFACE_MOVEMENT','The solver never applies the rotation of EXTERNAL_ROTATION. Its code tests GRID_MOVEMENT for a '
             'value that GRID_MOVEMENT cannot have. Use EXTERNAL and put the rotated positions in the files.','154',ITERATION)
     if grid=='RIGID_MOTION' and str(get('SOLVER')).startswith('FEM_'):
-        add('GRID_MOVEMENT','The DG solver of SU2 8.6.0 ignores the RIGID_MOTION settings and moves the mesh with a fixed '
+        add('GRID_MOVEMENT','The DG solver 8.6.0 ignores the RIGID_MOTION settings and moves the mesh with a fixed '
             'formula in y. Use a finite volume solver, ROTATING_FRAME or STEADY_TRANSLATION.','3363-3368',
             'CFEM_DG_EulerSolver.cpp')
     if deformed and time and get('TIME_MARCHING')=='TIME_STEPPING':
-        add('TIME_MARCHING','A deforming mesh needs dual time stepping. With TIME_STEPPING SU2 sets its grid velocity to zero '
+        add('TIME_MARCHING','A deforming mesh needs dual time stepping. With TIME_STEPPING the solver sets its grid velocity to zero '
             'and never moves an aeroelastic surface.','4095-4122','CGeometry.cpp')
     if 'DEFORMING' in deformed and len(set(deformed))>1:
         add('SURFACE_MOVEMENT','Do not combine DEFORMING with AEROELASTIC or EXTERNAL. The mesh solver of DEFORMING restores '
             'its own node positions after the other motion.','556','CMeshSolver.cpp')
     solver_mesh='DEFORMING' in deformed or bool(get('DEFORM_MESH'))
     if grid=='RIGID_MOTION' and solver_mesh and time:
-        add('GRID_MOVEMENT','DEFORMING surfaces and DEFORM_MESH= YES discard RIGID_MOTION. SU2 places each node at its first '
+        add('GRID_MOVEMENT','DEFORMING surfaces and DEFORM_MESH= YES discard RIGID_MOTION. The solver places each node at its first '
             'position plus the surface deformation. Give the surfaces the same motion instead.','556','CMeshSolver.cpp')
     if grid in FRAMES and time and single and (deformed or get('DEFORM_MESH')):
         add('GRID_MOVEMENT',f'A deforming mesh replaces the {grid} velocity with the velocity of the nodes. '
@@ -131,13 +131,13 @@ def _scales(get,note,grid,surface):
     if get(key) in (None,'DIMENSIONAL') or not get('TIME_DOMAIN'):
         return
     if get('WIND_GUST'):
-        note(key,'Use DIMENSIONAL with a gust. Otherwise SU2 takes GUST_AMPL as a scaled velocity and moves the gust at the wrong speed.',
+        note(key,'Use DIMENSIONAL with a gust. Otherwise the solver takes GUST_AMPL as a scaled velocity and moves the gust at the wrong speed.',
              '493-524, 604-608','CFluidIteration.cpp')
     if grid=='RIGID_MOTION' and any(get('TRANSLATION_RATE') or ()):
-        note(key,'Use DIMENSIONAL with TRANSLATION_RATE in RIGID_MOTION. Otherwise SU2 multiplies the rate by a scaled time.',
+        note(key,'Use DIMENSIONAL with TRANSLATION_RATE in RIGID_MOTION. Otherwise the solver multiplies the rate by a scaled time.',
              '914-949','CVolumetricMovement.cpp')
     if set(surface)&set(AEROELASTIC):
-        note(key,'Use DIMENSIONAL with AEROELASTIC. Otherwise SU2 multiplies the frequencies in rad/s by a scaled time.',
+        note(key,'Use DIMENSIONAL with AEROELASTIC. Otherwise the solver multiplies the frequencies in rad/s by a scaled time.',
              '2705-2708','CSolver.cpp')
 
 
@@ -149,13 +149,13 @@ def _gust(get,add,note,grid,deformed):
         return
     if 'MOVING_WALL' in kinds(get):
         # Set before the gust: GRID_MOVEMENT= GUST clears it, and without it the gusts of all steps add up.
-        add('WIND_GUST','SU2 cannot combine a gust with MOVING_WALL. The gust clears or adds to the stored wall velocity.',
+        add('WIND_GUST','The solver cannot combine a gust with MOVING_WALL. The gust clears or adds to the stored wall velocity.',
             '526-529, 604-608',source)
     elif grid=='GUST' and set(deformed)&set(EXTERNAL):
         add('GRID_MOVEMENT','With GRID_MOVEMENT= GUST the gust clears the velocity of the EXTERNAL surface. Set GRID_MOVEMENT= NONE '
             'and keep WIND_GUST= YES.','526-529',source)
     elif grid=='NONE' and not deformed and not get('DEFORM_MESH'):
-        add('WIND_GUST','A gust acts through the grid velocity, which SU2 does not store for a mesh at rest. '
+        add('WIND_GUST','A gust acts through the grid velocity, which the solver does not store for a mesh at rest. '
             'Set GRID_MOVEMENT= GUST.','100','CPoint.cpp')
     if get('GUST_TYPE') in (None,'NONE'):
         note('GUST_TYPE','NONE gives no gust.','590-598',source)
@@ -164,14 +164,14 @@ def _gust(get,add,note,grid,deformed):
 def _aeroelastic(get,add,note,surface):
     source='CSolver.cpp'
     if get('SOLVER') not in ('EULER','NAVIER_STOKES','RANS'):
-        add('SURFACE_MOVEMENT','SU2 8.6.0 reports plunge and pitch for the compressible solvers EULER, NAVIER_STOKES and RANS only. '
+        add('SURFACE_MOVEMENT','The solver reports plunge and pitch for the compressible solvers EULER, NAVIER_STOKES and RANS only. '
             'SU2Flow does not offer AEROELASTIC with other solvers.','152-158','CFlowCompOutput.cpp')
     moving=get('MARKER_MOVING') or ()
     if len(moving)==len(surface):
         wanted={marker for marker,kind in zip(moving,surface) if kind in AEROELASTIC}
         watched={str(m) for m in get('MARKER_MONITORING') or () if m!='NONE'}
         if wanted!=watched:
-            add('MARKER_MONITORING','List exactly the AEROELASTIC boundaries: '+', '.join(sorted(wanted))+'. SU2 solves the section '
+            add('MARKER_MONITORING','List exactly the AEROELASTIC boundaries: '+', '.join(sorted(wanted))+'. The solver solves the section '
                 'model for every monitored boundary and moves only those in MARKER_MOVING.','2548-2610',source)
     every,inner=_number(get,'AEROELASTIC_ITER'),_number(get,'INNER_ITER')
     if every is not None and every<1:
@@ -182,17 +182,17 @@ def _aeroelastic(get,add,note,surface):
     plunge,pitch=_number(get,'PLUNGE_NATURAL_FREQUENCY'),_number(get,'PITCH_NATURAL_FREQUENCY')
     for key,value in (('PLUNGE_NATURAL_FREQUENCY',plunge),('PITCH_NATURAL_FREQUENCY',pitch)):
         if value==0:
-            add(key,'Must not be zero. SU2 divides by it.','2625-2651',source)
+            add(key,'Must not be zero. The solver divides by it.','2625-2651',source)
     index,mass,chord=_number(get,'FLUTTER_SPEED_INDEX'),_number(get,'AIRFOIL_MASS_RATIO'),_number(get,'REYNOLDS_LENGTH')
     mach=_number(get,'MACH_NUMBER')
     if (get('FLUID_MODEL') in (None,'STANDARD_AIR') and get('SYSTEM_MEASUREMENTS') in (None,'SI')
             and get('FREESTREAM_OPTION') in (None,'TEMPERATURE_FS') and None not in (index,mass,chord,mach,pitch) and mach>0):
         value=(index*chord/2*pitch)**2*mass/mach**2/(1.4*287.058)
-        note('FREESTREAM_TEMPERATURE',f'SU2 replaces this with {value:.6g} K, computed from FLUTTER_SPEED_INDEX, '
+        note('FREESTREAM_TEMPERATURE',f'The solver replaces this with {value:.6g} K, computed from FLUTTER_SPEED_INDEX, '
              'PITCH_NATURAL_FREQUENCY, AIRFOIL_MASS_RATIO, REYNOLDS_LENGTH and MACH_NUMBER.','842-849, 880-883','CEulerSolver.cpp')
     offset,gyration=_number(get,'CG_LOCATION'),_number(get,'RADIUS_GYRATION_SQUARED')
     if offset==0:
-        add('CG_LOCATION','Must not be zero. SU2 divides by it.','2648-2649',source)
+        add('CG_LOCATION','Must not be zero. The solver divides by it.','2648-2649',source)
     if None not in (offset,gyration) and gyration<=offset**2:
         add('RADIUS_GYRATION_SQUARED',f'Must be larger than CG_LOCATION squared ({offset**2:g}).','2653-2656',source)
 
@@ -214,7 +214,7 @@ def external_files(case,scope='master',mode='direct'):
     if not base or first<0 or stop<=first:
         return []
     if stop-first>MANY:
-        raise ValueError(f'{scope} / DV_FILENAME / SU2 needs one surface position file for each of the {stop-first} time steps. '
+        raise ValueError(f'{scope} / DV_FILENAME / the solver needs one surface position file for each of the {stop-first} time steps. '
                          f'SU2Flow stages at most {MANY}. Split the run with RESTART_ITER.')
     return [base+suffix(step) for step in range(first,stop)]
 
@@ -269,17 +269,17 @@ def read_positions(stream,points,dimension):
         if not fields:
             continue
         if ',' in text:
-            raise ValueError(f'line {number} has a comma. SU2 needs spaces between the values.')
+            raise ValueError(f'line {number} has a comma. The solver needs spaces between the values.')
         if (len(fields)<dimension+1 or not fields[0].isdigit()
                 or any(_NUMBER.fullmatch(value) is None for value in fields[1:dimension+1])):
-            raise ValueError(f'line {number} must hold a point number and {dimension} coordinates. SU2 has no header or comment lines here.')
+            raise ValueError(f'line {number} must hold a point number and {dimension} coordinates. The solver has no header or comment lines here.')
         found.add(int(fields[0]))
     missing=sorted(points-found)
     if missing:
         raise ValueError(f'{len(missing)} nodes of the moving boundaries are missing, for example node {missing[0]}. '
-                         'SU2 would move them to a wrong place.')
+                         'The solver would move them to a wrong place.')
     other=len(found-points)
-    return [f'{other} points are not on a moving boundary. SU2 ignores them.'] if other else []
+    return [f'{other} points are not on a moving boundary. The solver ignores them.'] if other else []
 
 
 def jobs(case,scope,mode,needs,mesh):

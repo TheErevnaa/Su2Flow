@@ -124,7 +124,7 @@ class Ui_DisplayItemDialog(object):
     def retranslateUi(self, DisplayItemDialog):
         DisplayItemDialog.setWindowTitle(QCoreApplication.translate("DisplayItemDialog", u"Display Control", None))
         self.label.setText(QCoreApplication.translate("DisplayItemDialog", u"Max. Number of Sampling Points\n"
-"(This limits maximum number of Vectors or Pathlines on this scaffold)", None))
+"(This limits maximum number of Vectors or Streamlines on this surface)", None))
         self.groupBox_2.setTitle(QCoreApplication.translate("DisplayItemDialog", u"Streamlines", None))
         self.label_9.setText(QCoreApplication.translate("DisplayItemDialog", u"Direction of Integration", None))
         self.streamlinesIntegrateForward.setText(QCoreApplication.translate("DisplayItemDialog", u"Forward", None))

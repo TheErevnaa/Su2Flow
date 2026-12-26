@@ -18,7 +18,7 @@ OPERATIONS = ('kinds', 'list', 'get', 'validate', 'construct_plane_from', 'creat
 def _active(window):
     import su2_results
     if not su2_results.active(window):
-        raise ValueError('Open an SU2 mesh in the current project first.')
+        raise ValueError('Open a mesh in the current project first.')
 
 
 def _route(window, op):
@@ -52,7 +52,7 @@ def _context(window, time, region):
         stamp, blocks = quantity_times.frames(window, dict(timeMode=mode, timeValue=time))[0]
     name = quantity_times.region(window, dict(region=region))
     if name not in blocks:
-        raise ValueError(f'SU2 zone {name} is unavailable at {stamp} s.')
+        raise ValueError(f'Zone {name} is unavailable at {stamp} s.')
     return stamp, name, blocks
 
 
@@ -61,7 +61,7 @@ def _ref(field):
         return sc.FieldRef(field)
     if isinstance(field, dict) and set(field) <= {'name','component'} and 'name' in field:
         return sc.FieldRef(**field)
-    raise ValueError('Specify each SU2 field by name, with an optional component.')
+    raise ValueError('Specify each field by name, with an optional component.')
 
 
 def _saved(id, region):
@@ -86,7 +86,7 @@ def _saved(id, region):
         from su2flow_ui.coredb.boundary_db import BoundaryDB
         owners = list(dict.fromkeys(BoundaryDB.getBoundaryRegion(b) for b in surface.boundaries))
         if region and owners != [region]:
-            raise ValueError('Select a boundary group belonging to the requested SU2 zone.')
+            raise ValueError('Select a boundary group belonging to the requested zone.')
     return surface, kind, owners
 
 
@@ -205,7 +205,7 @@ async def sample(window, id, time='latest', region='', fields=()):
     import su2_results
     _active(window)
     if not isinstance(fields, (tuple, list)):
-        raise ValueError('Provide a list of SU2 fields.')
+        raise ValueError('Provide a list of fields.')
     try:
         refs = [_ref(field) for field in fields]
     except ResultsApiError as exc:
@@ -288,7 +288,7 @@ def _face_values(poly, field, ids):
     else:
         array = poly.GetPointData().GetArray(field)
         if array is None or array.GetNumberOfTuples() != poly.GetNumberOfPoints():
-            raise ValueError(f'No complete SU2 field {field} on this boundary.')
+            raise ValueError(f'No complete field {field} on this boundary.')
         raw = vtk_to_numpy(array).astype(float)
         values = []
         for index in ids:
@@ -336,7 +336,7 @@ def snap(window, point, target='cell_centre', region='', time='latest',
         raise ValueError('Boundary and field options require patch_face.')
     if target == 'patch_face':
         if patch and patch not in data['boundary']:
-            raise ValueError(f'No boundary {patch} in the selected SU2 zone.')
+            raise ValueError(f'No boundary {patch} in the selected zone.')
         if which != 'nearest' and (not field or not patch):
             raise ValueError('Select a boundary and field for a face minimum or maximum.')
         if which == 'nearest' and field:

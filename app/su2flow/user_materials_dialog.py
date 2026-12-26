@@ -1,11 +1,13 @@
-"""Form for moving one saved user material into the current SU2 settings. One box per value."""
+"""Form for moving one saved user material into the settings of the case. One box per value."""
 from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QPushButton
 
 from .boundary_names import shown
 from . import fluid_models, solid_materials, user_materials_transfer as transfer
-from .desktop_fluid_materials import _Transfer
+from .desktop_fluid_materials import _Transfer, model_box
+from .desktop_materials import case_values
 from .library_names import title
 from .value_names import unit_text
+from .unit_label import with_unit
 
 # The first setting of each transfer carries the button.
 FIRST = {'INC_DENSITY_INIT': ('CONSTANT_DENSITY', 'BOUSSINESQ'), 'MOLECULAR_WEIGHT': ('INC_IDEAL_GAS', 'INC_IDEAL_GAS_POLY'),
@@ -52,13 +54,13 @@ class UserImport(_Transfer):
         self.saved = {r['model']: r for r in transfer.saved(self.session.case, scope)[0]}
         names = transfer.available(self.session, scope)
         if not names:
-            raise ValueError('The current SU2 models take no library values.')
-        self.model, self.material, self.phase = QComboBox(), QComboBox(), QComboBox()
+            raise ValueError('The current models take no library values.')
+        self.model, self.material, self.phase = model_box(), QComboBox(), QComboBox()
         self.model.addItems(names)
         self.model.setCurrentText(model or names[0])
         for item in entries():
             self.material.addItem(f'{item.name} · {item.id}', item.id)
-        self.form.addRow('SU2 model', self.model)
+        self.form.addRow('Model', self.model)
         self.form.addRow('Material', self.material)
         self.form.addRow('Phase', self.phase)
         self.sources = {}
@@ -69,19 +71,17 @@ class UserImport(_Transfer):
         self.pressure = QDoubleSpinBox()
         self.pressure.setDecimals(1)
         self.pressure.setRange(0, 1e10)
-        self.pressure.setSuffix(' Pa')
         self.pressure.setSpecialValueText('As saved')
-        self.form.addRow('Pressure', self.pressure)
+        self.form.addRow(with_unit('Pressure', 'Pa'), self.pressure)
         state = fluid_models._state(self.session.case, scope) or 300.
         self.matched = QLabel(f'{state:g} K, from the case')
         self.temperature = QDoubleSpinBox()
         self.temperature.setDecimals(4)
         self.temperature.setRange(0, 1e6)
-        self.temperature.setSuffix(' K')
         self.temperature.setValue(state)
         self.state = state
         self.form.addRow('Matched at', self.matched)
-        self.form.addRow('Solid temperature', self.temperature)
+        self.form.addRow(with_unit('Solid temperature', 'K'), self.temperature)
         self.limits(state*.98, state*1.02, .02)
         self.unknown = QCheckBox('Accept data saved without a temperature range')
         self.form.addRow(self.unknown)
@@ -166,8 +166,9 @@ class UserImport(_Transfer):
 
     def show_result(self):
         rows = []
-        for field in self.result['fields']:
-            values = field['value'] if isinstance(field['value'], list) else [field['value']]
+        for key, value, unit in case_values(self.original, self.scope, [(f['key'], f['value'], f['unit']) for f in self.result['fields']]):
+            field = dict(key=key, value=value, unit=unit)
+            values = value if isinstance(value, list) else [value]
             for i, value in enumerate(values):
                 power = len(values) > 1
                 rows.append((field['key']+(f' · power {i}' if power else ''), f'{value:.9g}',
@@ -182,7 +183,8 @@ class UserImport(_Transfer):
         solid = self.model.currentText() in transfer.SOLIDS
         try:
             transfer.apply(self.session, **self.arguments(), tolerance=self.tolerance.value()/100, scope=self.scope,
-                           temperature=self.temperature.value() if solid else None, confirm=True, sha256=self.result['sha256'])
+                           temperature=self.temperature.value() if solid else None, confirm=True, sha256=self.result['sha256'],
+                           accept=self.anyway.isChecked())
         except transfer.Changed as exc:
             self.review()
             raise ValueError(f'{exc} The table shows the values of now.\n{self.note.text()}') from exc

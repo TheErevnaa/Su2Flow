@@ -61,6 +61,28 @@ def solver_directory(manifest):
     return (base/'install/bin').resolve(strict=True)
 
 
+def solver_line(bin_dir):
+    """The first line of console.log and of the console: which SU2 this run takes."""
+    build=['without MPI' if serial_build(bin_dir) else 'with MPI']
+    if build_option(bin_dir,'with-omp')=='true':
+        build.append('with OpenMP')
+    return f'Solver {bin_dir} · build {bin_dir.parent.name}, {", ".join(build)}'
+
+
+class Tracebacks:
+    """A stopped optimization interrupts the Python script of SU2. Its error text stays in console.log only."""
+    def __init__(self):
+        self.inside=False
+
+    def hides(self,line,stopped):
+        if line.startswith('Traceback (most recent call last)'):
+            self.inside=self.inside or stopped()
+        elif self.inside and line[:1] not in (' ','\t','\n') and not line.startswith(('During handling','The above')):
+            self.inside=False
+            return bool(re.match(r'[\w.]*(Error|Exception|Interrupt|Exit)\b',line))       # the last line of it
+        return self.inside
+
+
 def build_option(bin_dir,name):
     """A Meson option of a build made beside its sources. None when it is not recorded."""
     settings=bin_dir.parent.parent/'src/build/meson-private/cmd_line.txt'
@@ -188,14 +210,17 @@ def command(manifest,bin_dir):
     raise ValueError('Invalid solver command')
 
 
-def stop_signal(root):
+def stop_signal(root,mode='direct'):
     """SU2 catches SIGTERM. A steady run then saves its files and ends. A time-dependent run goes on, with one
-    inner iteration for each later step, and writes those steps as results (COutput.cpp:1041)."""
+    inner iteration for each later step, and writes those steps as results (COutput.cpp:1041).
+    A flow run with a fixed lift ignores the request: CFluidIteration::Monitor replaces the stop by its lift check,
+    which then changes the angle of attack every few iterations until the iteration limit."""
     try:
         text=(root/'case.cfg').read_text(encoding='utf8',errors='replace')
     except OSError:
         text=''
-    return signal.SIGINT if re.search(r'(?mi)^\s*TIME_DOMAIN\s*=\s*YES\b',text) else signal.SIGTERM
+    keys='TIME_DOMAIN' if mode=='adjoint' else 'TIME_DOMAIN|FIXED_CL_MODE'
+    return signal.SIGINT if re.search(rf'(?mi)^\s*(?:{keys})\s*=\s*YES\b',text) else signal.SIGTERM
 
 
 LAUNCHERS={'mpirun','mpiexec','orterun','prterun','prte','prted','orted','mpiexec.hydra','hydra_pmi_proxy'}
@@ -266,7 +291,7 @@ def supervise(process,root,finished,cancelled,manifest):
             break
     else:
         return
-    save=stop_signal(root)==signal.SIGTERM and manifest['mode'] in ('direct','adjoint','optimization')
+    save=stop_signal(root,manifest['mode'])==signal.SIGTERM and manifest['mode'] in ('direct','adjoint','optimization')
     asked=set()
     deadline=None
     while True:
@@ -286,6 +311,8 @@ def supervise(process,root,finished,cancelled,manifest):
                     deadline=time.monotonic()+5
                     if save:
                         tell('SU2 ends its iteration and writes its files. This can take minutes.')
+                    else:
+                        tell('This run ends at once. Files that SU2 has already written are kept.')
                 asked.add(pid)
         if finished.wait(.5 if save else .1):   # a process that was just being started is asked in the next round
             return
@@ -571,8 +598,6 @@ def main():
         else:
             messages.append(f"Boundary preflight {check['state']} · {len(check.get('markers',[]))} boundaries")
         messages.extend('Warning · '+msg for msg in check['warnings'])
-        for message in messages:
-            tell(message)
     if args.run and os.path.lexists(root/'run-status.json'):
         raise FileExistsError('This run already has a status record. Stage a new job.')
     try:
@@ -582,13 +607,19 @@ def main():
             raise ValueError('This SU2 build has MPI disabled. Choose one rank.')
         argv=command(manifest,bin_dir)
         launch_env=launch_environment(manifest,bin_dir)
+        solver=solver_line(bin_dir)
     except (OSError,ValueError) as exc:
+        for message in messages:
+            tell(message)
         if not args.run:
             raise
         with (root/'console.log').open('x',encoding='utf8') as log:
             for message in messages:
                 print(message,file=log)
             return prelaunch_status(root,log,manifest['argv'],exc)
+    messages.insert(0,solver)
+    for message in messages:
+        tell(message)
     tell(json.dumps(dict(argv=argv,version_required=manifest['version'],working_directory=str(root))))
     if not args.run:
         return 0
@@ -651,12 +682,14 @@ def main():
         if manifest['mode']=='optimization':
             follower=threading.Thread(target=follow_logs,args=(root,finished,inspect_log),daemon=True)
             follower.start()
+        traceback=Tracebacks()
         for line in process.stdout:
             if manifest['mode']=='direct':
                 time_report(line,time_reports)
             log.write(line)
             log.flush()
-            tell(line,end='')
+            if not traceback.hides(line,(root/'cancel.request').is_file):
+                tell(line,end='')
             if 'has detected an attempt to run as root' in line:
                 root_refused=True
             inspect(line)

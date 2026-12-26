@@ -20,7 +20,7 @@ from .run_units import LEVEL as FIELD, VARIANCE, Unknown
 
 REFERENCE = 20e-6       # Pa, the usual reference for sound in air
 SWITCH_ON = ("The loaded result has no p'p'. Switch on time-dependent output: set TIME_DOMAIN to YES, add TIME_AVERAGE to "
-             "VOLUME_OUTPUT on the output page and run SU2 again.")
+             "VOLUME_OUTPUT on the output page and run again.")
 
 
 # ---- numbers -----------------------------------------------------------------
@@ -183,7 +183,7 @@ def _set(window, solution, content, reference):
 def why(window, region=''):
     """Why the loaded result has no such field, else ''."""
     if getattr(window, 'su2_solution', None) is None:
-        return 'Load an SU2 result first.'
+        return 'Load a result first.'
     made = state(window)
     regions = [region] if region and region in (getattr(window, 'su2_blocks', None) or {}) else list(
         getattr(window, 'su2_blocks', None) or {})
@@ -215,7 +215,7 @@ def change(window, reference):
     from .result_expressions_field import _redraw
     reference = checked(reference)
     if not su2_results.active(window) or getattr(window, 'su2_solution', None) is None:
-        raise ValueError('Load an SU2 result first.')
+        raise ValueError('Load a result first.')
     old = _set(window, window.su2_solution, _content(window), reference)
     try:
         _redraw(window)
@@ -390,7 +390,7 @@ def install(cls):
         init(window)
         menu = window._ui.menuView
         action = menu.addAction(FIELD + '…')
-        action.setToolTip("Reference pressure of the field in dB that is made from SU2's p'p'.")
+        action.setToolTip("Reference pressure of the field in dB that is made from the solver's p'p'.")
         action.triggered.connect(lambda: _open(window))
         menu.aboutToShow.connect(lambda: action.setEnabled(
             su2_results.active(window) and getattr(window, 'su2_solution', None) is not None))

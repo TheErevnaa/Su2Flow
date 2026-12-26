@@ -13,7 +13,7 @@ import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPainter, QColor
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                               QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLineEdit,
+                               QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                QMessageBox, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from su2flow_ui.view.widgets.quiet_events import becomePart
@@ -22,6 +22,7 @@ from su2flow_ui.view.results.workspace.input_feedback import ExactSpinBox
 
 
 from su2flow_ui.view.theming.status_colors import token  # noqa: E402
+from su2flow.unit_label import with_unit
 
 
 class MiniHistogram(QWidget):
@@ -386,7 +387,8 @@ class FiltersPanel(QDialog):
     def _wireDisclosure(self):
         for signal in (self._clipShape.currentIndexChanged, self._clipCap.toggled,
                        self._threshField.textChanged, self._warpMode.currentIndexChanged,
-                       self._featureEdges.toggled, self._normalGlyphs.toggled, self._licOn.toggled):
+                       self._featureEdges.toggled, self._normalGlyphs.toggled, self._licOn.toggled,
+                       self._licField.textChanged):
             signal.connect(self._updateDisclosure)
         from su2flow_ui.view.widgets.xyz_boxes import LimitBoxes, replaceField
         replaceField(self._clipOrigin, unit='m', separator=','); replaceField(self._clipNormal, separator=',')  # noqa: E702
@@ -418,6 +420,7 @@ class FiltersPanel(QDialog):
                               (self._normalScale, self._normalGlyphs.isChecked()),
                               (self._normalMax, self._normalGlyphs.isChecked()),
                               (self._licField, self._licOn.isChecked()),
+                              (self._licFollows, self.licFollowsShown()),
                               (self._licStepRow, self._licOn.isChecked()),
                               (self._licContrast, self._licOn.isChecked()),
                               (self._licEnhanced, self._licOn.isChecked()),
@@ -573,8 +576,7 @@ class FiltersPanel(QDialog):
         self._featureEdges = check('featureEdges', self.tr('Show feature edges'), R.FE_ON)
         form.addRow(self._featureEdges)
         self._featureAngle = dspin('featureAngle', 0.0, 180.0, R.FE_ANGLE, decimals=1)
-        self._featureAngle.setSuffix(' deg')
-        form.addRow(self.tr('Feature angle'), self._featureAngle)
+        form.addRow(with_unit(self.tr('Feature angle'), 'deg'), self._featureAngle)
         self._featureColor = colour('featureColor', R.FE_COLOR)
         form.addRow(self.tr('Feature edge colour'), self._featureColor)
         self._featureWidth = dspin('featureWidth', 0.5, 10.0, R.FE_WIDTH, decimals=1)
@@ -608,6 +610,12 @@ class FiltersPanel(QDialog):
         self._licField.setObjectName('licField')
         self._licField.setPlaceholderText(self.tr('vector field (empty = Velocity)'))
         form.addRow(self.tr('Vector field'), self._licField)
+        self._licFollows = QLabel()
+        self._licFollows.setObjectName('licFollows')
+        self._licFollows.setWordWrap(True)
+        form.addRow(self.tr('Streaks follow'), self._licFollows)
+        self._licField.textChanged.connect(self._sayLicField)
+        self._sayLicField()
         self._licSteps = ispin('licSteps', 1, 500, R.LIC_STEPS)
         self._licStepSize = dspin('licStepSize', 0.01, 10.0, R.LIC_STEP_SIZE, step=0.05)
         self._licStepRow = _pair(self._licSteps, self.tr('Step size'), self._licStepSize, 'licStepRow')
@@ -621,8 +629,19 @@ class FiltersPanel(QDialog):
                                   R.LIC_ENHANCED, True)
         form.addRow(self._licEnhanced)
         self._licIntensity = dspin('licIntensity', 0.0, 1.0, R.LIC_INTENSITY, step=0.05)
-        form.addRow(self.tr('LIC intensity'), self._licIntensity)
+        self._licIntensity.setToolTip(self.tr('0 shows only the colours of the field, 1 only the streaks.'))
+        form.addRow(self.tr('Strength of the streaks'), self._licIntensity)
         layout.addWidget(box)
+
+    def _sayLicField(self, *_):
+        """Name the vector the streaks follow when it is not Velocity."""
+        from su2flow_ui.base.render import representation as R
+        wanted = self._licField.text().strip()
+        used = R.licFollows(getattr(self._item, 'dataSet', None), wanted)
+        self._licFollows.setText(self.tr('{0}: this surface holds no {1}.').format(used, wanted or 'Velocity') if used else '')
+
+    def licFollowsShown(self) -> bool:
+        return self._licOn.isChecked() and bool(self._licFollows.text())
 
     def _renderingProblems(self):
         return []   # every rendering control is bounded (spin boxes, combos, swatches)

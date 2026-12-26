@@ -74,7 +74,9 @@ def _withFoamMeshActions(old):
         action.triggered.connect(lambda _checked=False: self.showFoamMeshSummary())
         ui.menuMesh.insertAction(ui.actionMeshScale, action)
         self._actionFoamMeshSummary = action
-        ui.menuMesh.aboutToShow.connect(lambda: action.setEnabled(handoff(self) is not None))
+        from su2flow.button_state import action_state
+        ui.menuMesh.aboutToShow.connect(lambda: action_state(action, '' if handoff(self) is not None else
+                                                             'The mesh did not come from a FoamMesh file.'))
         self.setAcceptDrops(True)
         return out
     _connectSignalsSlots.__wrapped__ = old

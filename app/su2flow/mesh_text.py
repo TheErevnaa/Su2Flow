@@ -28,7 +28,7 @@ def check(zone, name='The mesh'):
                 raise ValueError(f'{name} names points outside the mesh.')
     for tag in zone.markers:
         if not tag or not tag.isascii() or not tag.isprintable() or any(c in tag for c in ' \t%=(),'):
-            raise ValueError(f'Boundary {tag!r} cannot be written to an SU2 mesh.')
+            raise ValueError(f'Boundary {tag!r} cannot be written to a mesh.')
 
 
 def text(zones):

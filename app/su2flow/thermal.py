@@ -91,7 +91,7 @@ def stage(case,mode,ranks,files,errors,warnings,argv):
         custom=case.get('MARKER_PYTHON_CUSTOM').value or ()
         if not rows:
             if custom:
-                warnings.append('External Python boundaries require a user driver. SU2_CFD does not supply their formulas.')
+                warnings.append('External Python boundaries require a user driver. The solver does not supply their formulas.')
             return argv
         bindings=validate(case,rows)
         if tuple(bindings)!=tuple(custom):
@@ -100,11 +100,11 @@ def stage(case,mode,ranks,files,errors,warnings,argv):
             warnings.append('Configuration check only. Formula sampling requires a direct run with pysu2.')
             return argv
         if mode!='direct':
-            raise ValueError('Thermal formulas require a Direct run with SU2 8.6.0 pysu2.')
+            raise ValueError('Thermal formulas require a Direct run with pysu2.')
         if 'thermal_driver.py' in files:
             raise ValueError('Reserved thermal driver filename.')
         files['thermal_driver.py']=Path(__file__).with_name('thermal_driver.py').read_bytes()
-        warnings.append('Thermal formulas require the SU2 8.6.0 pysu2 module in SU2_RUN.')
+        warnings.append('Thermal formulas require the pysu2 module in SU2_RUN.')
         return ['python3','-I','thermal_driver.py']
     except (ValueError,TypeError) as exc:
         errors.append(str(exc))

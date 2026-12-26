@@ -29,7 +29,7 @@ DESCRIPTIONS = {
     'conv': ('Convergence', 'Observed job status, iteration counters and final recorded history values.'),
     'results': ('Results summary', 'Selected snapshot, field ranges and included quantity reports.'),
     'media': ('Images and plots', 'The images and plots ticked in Images, with captions.'),
-    'dicts': ('Generated files, verbatim', 'Current SU2 configuration preview for the master and each zone.'),
+    'dicts': ('Generated files, verbatim', 'Current case settings preview for the master and each zone.'),
 }
 
 
@@ -67,8 +67,18 @@ def _settings(session):
             spec = session.schema.get(key) if case.table.has(key) else None
             unit = (spec.unit or {}).get(system, '') if spec else ''
             status = 'Unrecognised' if not spec else ('' if key in session.active[scope] else 'Inactive')
-            rows[_section(session, key)].append([scope, key, raw, unit_text(unit or ''), status])
+            rows[_section(session, key)].append([scope, spec.label if spec else '', key, raw,
+                                                 unit_text(unit or ''), status])
     return rows
+
+
+SETTING_HEADERS = ['Scope', 'Setting', 'Option', 'Value', 'Units', 'Status']
+
+
+def _settings_table(rows):
+    """The table of settings without the columns that are empty in every row."""
+    keep = [i for i in range(len(SETTING_HEADERS)) if any(str(row[i]).strip() for row in rows)]
+    return _table([SETTING_HEADERS[i] for i in keep], [[row[i] for i in keep] for row in rows])
 
 
 def _p(text):
@@ -99,7 +109,7 @@ def _ranges(window, cell):
 
 def _mesh(window, geometry):
     if not geometry:
-        return [_p('No imported SU2 mesh in this project.')]
+        return [_p('No imported mesh in this project.')]
     _, mesh, name = geometry
     blocks = [_p(f'Loaded mesh · {Path(name).name}')]
     counts, markers = [], []
@@ -134,7 +144,7 @@ def _current_run(window, project):
 
 def _progress(job, case):
     if not job:
-        return [_p('No tracked SU2 run in this project session.')]
+        return [_p('No tracked run in this project session.')]
     from .run_tables import read, tables
     status = job.status()
     rows = [[label, '—' if value in (None, '') else value] for label, value in (
@@ -328,7 +338,7 @@ def build(window, case_dir, *, title='Case report', author='', organisation='', 
                 if key == 'parallel' and job and job.files:
                     blocks.append(_table(['Run parameter','Value'],[['MPI ranks',job.files.report.get('ranks','Unknown')]]))
                 if settings[key]:
-                    blocks.append(_table(['Scope','SU2 option','Value','Units','Status'],settings[key]))
+                    blocks.append(_settings_table(settings[key]))
                 if not blocks:
                     blocks.append(_p('No explicit settings in this section.'))
     return doc
@@ -360,7 +370,7 @@ def commands(window):
     def available():
         root = D.defaultCaseDir()
         if root is None or not root.resolve().is_relative_to(Path(window._project.path).resolve()):
-            raise ValueError('Open the current SU2 project before selecting report images.')
+            raise ValueError('Open the current project before selecting report images.')
         return _image_entries(root)
 
     def schema():

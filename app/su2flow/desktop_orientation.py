@@ -80,7 +80,8 @@ def show(window,region,report,marker=None):
         actor.GetProperty().SetRepresentationToWireframe()
         actor.GetProperty().SetLineWidth(4)
         actor.GetProperty().LightingOff()
-        window.su2_highlight=actor
+        from widgets.rendering.tool_marks import mark
+        window.su2_highlight=mark(actor)
         window.renderingView().addActor(actor)
         window.renderingView().refresh()
     return count

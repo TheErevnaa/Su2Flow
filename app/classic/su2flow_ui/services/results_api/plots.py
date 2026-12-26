@@ -78,7 +78,7 @@ KIND_DEFAULTS = {
              'point2': '1,0,0', 'samples': '100', 'xAxis': 'arc', 'series': '|line'},
     'curve': {'fields': '', 'points': '0.0,0.0,0.0;0.5,0.2,0.0;1.0,0.0,0.0', 'samples': '200',
               'shape': 'spline', 'xAxis': 's', 'series': '|line'},
-    'wall': {'direction': 'top', 'fields': '', 'normal': '2', 'origin': '0,0,0', 'patch': '',
+    'wall': {'direction': 'top', 'fields': '', 'normal': '2', 'origin': '0,0,0', 'patch': '', 'revy': 'false',
              'start': 'front', 'startPoint': '0,0,0', 'xAxis': 's', 'series': '|line'},
     'time': {'avg': '0.0', 'from': 'auto', 'live': 'false', 'paths': '', 'to': 'auto',
              'series': '|line'},
@@ -93,7 +93,7 @@ KIND_DEFAULTS = {
 INT_RANGES = {'samples': (2, 100000), 'bins': (2, 1000), 'exw': (100, 12000), 'exh': (100, 12000),
               'exfs': (6, 72)}
 FLOAT_RANGES = {'exlt': (0.1, 20.0), 'avg': (0.0, 1e9)}
-BOOL_KEYS = ('cumulative', 'logY', 'live', 'logy', 'revx', 'exleg', 'exp', 'grid')
+BOOL_KEYS = ('cumulative', 'logY', 'live', 'logy', 'revx', 'revy', 'exleg', 'exp', 'grid')
 VECTOR_KEYS = ('point1', 'point2', 'origin', 'startPoint')
 OPEN_FLOAT_KEYS = ('from', 'to', 'exx0', 'exx1', 'exy0', 'exy1')
 # combo data (parity-tested against the widgets)
@@ -119,7 +119,7 @@ ALIASES = {
     'p1': 'point1', 'p2': 'point2', 'n': 'samples', 'average': 'avg', 'timeList': 'tlist',
     'yLabel': 'yl', 'width': 'exw', 'height': 'exh', 'lineWidth': 'exlt', 'marker': 'exmk',
     'fontSize': 'exfs', 'x0': 'exx0', 'x1': 'exx1', 'y0': 'exy0', 'y1': 'exy1', 'format': 'exfmt',
-    'yScale': 'ysc', 'reverseX': 'revx', 'sourceKind': 'source', 'experiment': 'exp',
+    'yScale': 'ysc', 'reverseX': 'revx', 'reverseY': 'revy', 'sourceKind': 'source', 'experiment': 'exp',
     'experimentFile': 'expf', 'plot': 'cmp', 'compare': 'cmp', 'legendLoc': 'legend',
 }
 
@@ -683,7 +683,7 @@ def normalize_options(kind: str, patch: dict, base: Optional[dict] = None):
             if _CONTROL_RE.search(text):
                 errors.append(_err(key, 'malformed', f'{key} contains a control character'))
                 text = None
-            elif key == 'patch' and text.strip() and not _WORD_RE.match(text.strip()):
+            elif key == 'patch' and text.strip() and not all(_WORD_RE.match(n.strip()) for n in text.split(',') if n.strip()):
                 errors.append(_err(key, 'malformed', f'{text!r} is not a marker name'))
                 text = None
             elif key in ('from_', 'cmp') and text and not _UUID_RE.match(text):
@@ -1018,16 +1018,16 @@ class PlotsAPI(SubAPI):
                 except ResultsApiError:
                     pass
             patches = sorted(holders)
-            patch = opts['patch'].strip()
             if not patches:
                 errors.append(_err('patch', 'no_items_available', 'the case has no boundary patches'))
-            elif patch not in patches:
-                errors.append(_err('patch', 'stale_or_missing_reference', f'no marker {patch!r}',
-                                   available=patches))
-            elif len(holders[patch]) > 1:
-                errors.append(_err('region', 'required', f'marker {patch!r} is in several zones '
-                                   f'({", ".join(holders[patch])}): name one',
-                                   available=holders[patch]))
+            for patch in [n.strip() for n in opts['patch'].split(',') if n.strip() and patches]:
+                if patch not in patches:
+                    errors.append(_err('patch', 'stale_or_missing_reference', f'no marker {patch!r}',
+                                       available=patches))
+                elif len(holders[patch]) > 1:
+                    errors.append(_err('region', 'required', f'marker {patch!r} is in several zones '
+                                       f'({", ".join(holders[patch])}): name one',
+                                       available=holders[patch]))
         for key in ('file', 'expf'):
             text = str(opts.get(key, '')).strip()
             if text and not self._case_path(root, text).is_file():
@@ -1688,7 +1688,8 @@ class PlotsAPI(SubAPI):
                     t, v = spans[c]
                     ys = np.interp(xs, t, v)
                     ys[(xs < t[0]) | (xs > t[-1])] = np.nan
-                    cols[c] = ys
+                    from su2flow_ui.base.plot import line_gaps
+                    cols[c] = line_gaps.cutResampled(frame, c, xs, ys)
                 frame = pd.DataFrame(cols, index=pd.Index(xs, name=frame.index.name))
             elif name == 'cumulative':
                 from su2flow_ui.base.render.plot_math import cumulativeAlong
@@ -1881,7 +1882,7 @@ def export_spec(data: PlotData, path, *, fmt: Optional[str] = None, overlays=())
                'yRange': _plot_frames.parse_range(opts.get('exy0'), opts.get('exy1')),
                'fontSize': int(float(opts.get('exfs', 11))), 'logY': logy,
                'yLabel': str(opts.get('yl', '')).strip(), 'xLabel': data.x_label,
-               'reverseX': opts.get('revx') == 'true', 'legendLoc': opts.get('legend', 'inside'),
+               'reverseX': opts.get('revx') == 'true', 'reverseY': opts.get('revy') == 'true', 'legendLoc': opts.get('legend', 'inside'),
                'grid': opts.get('grid', 'true') == 'true',
                'styles': [] if kind in ('time', 'fft', 'hist') else [s for _q, s in rows],
                'scatter': kind == 'scatter', 'overlays': list(overlays),

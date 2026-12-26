@@ -67,7 +67,7 @@ FLOAT_OUTPUT_W = 760
 FLOAT_OUTPUT_H = 300
 
 # D-11: what shrinks first when the window is too small.
-SHRINK_ORDER = ('outputRight', 'sheet', 'band', 'outline')
+SHRINK_ORDER = ('outline', 'outputRight', 'sheet', 'band')
 
 # Settings keys (I-05).
 SETTINGS_KEY_LAYOUT = 'viewport_layout_v1'

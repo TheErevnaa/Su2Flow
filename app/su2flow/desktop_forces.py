@@ -7,7 +7,7 @@ from .plain_names import of
 from .desktop_general import document,populate
 from .setting_combo import SettingCombo
 from .value_names import unit_text
-from .field_errors import counted,watch
+from .field_errors import changes,watch
 
 from .operating import VARIABLE,initialization
 
@@ -35,7 +35,7 @@ class Operating:
             box.setMinimumWidth(38)
             box.setObjectName('general_'+VECTOR+'_'+axis)
             box.setAccessibleName('Acceleration '+axis)
-            watch(box,VECTOR)
+            watch(box,'SU2 name: '+VECTOR)
             box.textEdited.connect(self.edit_vector)
             box.editingFinished.connect(lambda b=box:self.apply(VECTOR,b))
             layout.addWidget(QLabel(axis))
@@ -51,7 +51,7 @@ class Operating:
         self.offer_text.setObjectName('gravityOfferText')
         self.offer_button=QPushButton('Point gravity this way')
         self.offer_button.setObjectName('applyGravityOffer')
-        self.offer_button.setToolTip(VECTOR+' · Fill X, Y and Z with this direction. The magnitude stays.')
+        self.offer_button.setToolTip('Fill X, Y and Z with this direction. The magnitude stays.\nSU2 name: '+VECTOR)
         self.offer_button.clicked.connect(self.offer)
         row.addWidget(self.offer_text,1)
         row.addWidget(self.offer_button)
@@ -72,7 +72,7 @@ class Operating:
         self.fields[key]=widget
         self.forms[key]=form
         widget.setObjectName('general_'+key)
-        widget.setToolTip(key)
+        widget.setToolTip('SU2 name: '+key)
         widget.setProperty('title',title)
         if title:
             form.addRow(title,widget)
@@ -86,7 +86,7 @@ class Operating:
             widget.clicked.connect(lambda state:self.select(key,'YES' if state else 'NO'))
         elif isinstance(widget,QLineEdit):
             widget.setAccessibleName(title)
-            watch(widget,key)
+            watch(widget,'SU2 name: '+key)
             widget.textEdited.connect(lambda text:self.stage(key,text))
             widget.editingFinished.connect(lambda:self.apply(key,widget))
 
@@ -223,9 +223,9 @@ class Operating:
         notes=[]
         if doc.pending:
             wrong=[box.property('su2_error') for box in (*self.fields.values(),*self.axes) if box.property('su2_error')]
-            notes.append(' '.join([*wrong[:1],counted(doc.pending)+' not written yet.']))
+            notes.append(' '.join([*wrong[:1],changes(doc.pending)+' not applied yet.']))
         if seed:
-            notes.append('Use positive operating pressure. SU2 rescales it to match initial density.')
+            notes.append('Use positive operating pressure. The solver rescales it to match initial density.')
         if flamelet:
             notes.append('The flamelet table supplies density. Operating pressure is used for thermodynamic properties.')
         if gravity and not compressible:

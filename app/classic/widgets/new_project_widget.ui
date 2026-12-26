@@ -54,9 +54,6 @@
        <layout class="QHBoxLayout" name="horizontalLayout">
         <item>
          <widget class="QLineEdit" name="projectLocation">
-          <property name="enabled">
-           <bool>false</bool>
-          </property>
          </widget>
         </item>
         <item>

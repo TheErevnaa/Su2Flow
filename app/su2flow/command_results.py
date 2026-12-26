@@ -113,7 +113,7 @@ _RECIPE = ("{id:s, name:s, type:s, fps:n, scale:i, quality:i, fmt:s, step:i, cam
            " background:s, legend:b, stamp:b, f0:i, f1:i, rendered:s}")
 _NOTES = "{graphic_id:s, texts:[*], arrows:[*], etag:s}"
 _SNAPSHOT = "{graphic_id:s, source:s, field:s, mode:s, time:*}"
-_CONTOUR = ("{graphic_id:s, etag:s, kind:s, field:s, field_name:s, component:s|0, configured_unit:s, unit_basis:s,"
+_CONTOUR = ("{graphic_id:s, etag:s, kind:s, field:s, field_name:s, component:s|0, configured_unit:s, unit_basis:s, unit_factor:n,"
             " levels:i, node_values:b, range:{mode:s, min:s, max:s, clip:b},"
             " colors:{scheme:s, custom:b, min:s, max:s}, schemes:[s], ticks:*, opacity:n|0,"
             " explicit_levels:{*:*}, contour_mode:{*:*}}")
@@ -158,8 +158,12 @@ FORMS = {
     "design.targets.schema": "{version:s, kind:s, side:s, names:*, operators:*, gradient_restrictions:*,"
                              " unavailable:*, guidance:s}",
     "design.variables.schema": "{side:s, kinds:*, problem?:*}",
+    "design.variables.series": "{count:i, message:s, steps:[*]}",
+    "design.variables.import": "{count:i, steps:[*]}",
+    "design.boxes.mesh": "[{tag:s, layout:s, degree:[i], coords:[n]}]",
+    "design.boxes.around": "{coords:[n]}",
     "package.preflight": "{version:s, target:s, mode:s, ranks:*, argv:*, constraints:*, inputs:*, errors:[*],"
-                         " warnings:[*], configs:[s], zone_files?:*}",
+                         " warnings:[*], configs:[s], zone_files?:*, primal?:*}",
     "expressions.check": "{key:s, errors:[*], warnings:[*], outputs:[*]}",
     "monitors.pressure": "{changes:{*:*}, previous:{*:*}, warnings:[*]}",
     # runs
@@ -258,6 +262,7 @@ FORMS = {
     "workspace.scene.save": _WORKSPACE_SCENE % "",
     "workspace.scene.member.set": _WORKSPACE_SCENE % "",
     "workspace.scene.add_graphic": _WORKSPACE_SCENE % ", created:b, added:b",
+    "workspace.display_state.rename": "{display_state:s, name:s, graphics:[s], camera_saved:b, renamed:b}",
     "workspace.scene.delete": "{removed:s, name:s}",
     "images.gallery": "{items:[{id:s, name:s, group:s, field:*, page?:i, document?:s}], selected:[s], busy:b,"
                       " times:%s, presets:[s]}" % (_TIMES % ""),
@@ -277,6 +282,8 @@ FORMS = {
     "results.scenes.tab_select": "{tab:s}",
     "results.scenes.scene_save": _SCENE,
     "results.scenes.duplicate": _SCENE,
+    "results.scenes.view_rename": "{view:s, renamed:b}",
+    "results.scenes.view_delete": "{removed:s}",
     "results.scenes.update": _SCENE,
     "results.scenes.rename": "{scene:s, name:s, renamed:b}",
     "results.scenes.apply": "{scene:%s, applied:[s], warnings:[*]}" % _SCENE,
@@ -293,6 +300,8 @@ FORMS = {
     "results.graphics.contour.snapshot_status": "{mode:s, source:s, eligible:b, reason:s|0, fields:[s],"
         " blocked_fields:{*:s}, panel_open:b, can_create:b, selected:s|0,"
         " graphics:[{graphic_id:s, selectable:b, reason:s|0, field?:s}]}",
+    "results.units.get": "{show_scaled:b}",
+    "results.units.set": "{show_scaled:b}",
     "results.graphics.contour.get": _CONTOUR,
     "results.graphics.contour.set": _CONTOUR,
     "results.graphics.contour.create": _CONTOUR,

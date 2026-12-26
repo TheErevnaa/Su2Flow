@@ -135,6 +135,8 @@ class PolyMeshLoader(QObject):
         # Zone / internal-mesh ActorInfos carry no actor yet; the model hands their
         # surfaces out on request and releases them when it is replaced.
         meshModel.setVolumeInfos(cellZones, internalMeshes)
+        from su2flow import flat_sheets
+        await flat_sheets.add(meshModel, internalMeshes)        # the cells of a 2D mesh are drawn too
         app.updateMeshModel(meshModel, cellZones, internalMeshes)
 
         ScaffoldsDB().rematchBoundaries()
@@ -142,7 +144,7 @@ class PolyMeshLoader(QObject):
         await GraphicsDB().updatePolyMeshAll()
 
     async def loadVtk(self):
-        raise RuntimeError('This project has no SU2 mesh.')
+        raise RuntimeError('This project has no mesh.')
 
     async def loadAtOpen(self, loadGraphics, runCancelable) -> bool:
         await loadGraphics()

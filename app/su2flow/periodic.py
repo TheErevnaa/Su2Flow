@@ -61,7 +61,7 @@ def _hint(zone, nodes, values, forward):
     turns = sum(bool(v) for v in values[3:6])
     if forward and turns and (turns > 1 or any(values[6:9])):
         # Common/include/option_structure.inl 1751-1775 negates each entry for the way back.
-        return (' SU2 returns by negating every angle and shift. With '
+        return (' the solver returns by negating every angle and shift. With '
                 + ('several angles' if turns > 1 else 'rotation and translation together')
                 + ' that is not the inverse motion.')
     return ''
@@ -91,7 +91,7 @@ def check(zone, left, right, values):
     split = _split_quads(faces[0], faces[1], forward) + _split_quads(faces[1], faces[0], reverse)
     if split:
         return (f'Points match but {split} quadrilaterals face two triangles. '
-                'SU2 pairs points only and gives no message. Use the same face types on both boundaries.'), None
+                'The solver pairs points only and gives no message. Use the same face types on both boundaries.'), None
     if len(faces[0])!=len(faces[1]):
         return f'Point or face counts differ. Faces {len(faces[0])} and {len(faces[1])}.', None
     mapped = Counter((f[0],tuple(sorted(forward[i] for i in f[1:]))) for f in faces[0])
@@ -139,7 +139,7 @@ def advisories(zone, pairs):
                 close = int((spacing <= 2*TOL).sum())
                 if close:
                     rows.append(f'{name} has {close} points closer than {2*TOL:g} to another point. '
-                                'SU2 matches with a fixed distance of 1e-06, so check the mesh scale')
+                                'The solver matches with a fixed distance of 1e-06, so check the mesh scale')
     for k, (a, b, first, own) in enumerate(sides):
         for c, d, second, other in sides[k+1:]:
             # A point on both pairs reaches the far corner by either order.

@@ -14,7 +14,8 @@ def noticeActor(text: str):
     """``text`` across the top of the view, in the theme's warning colour."""
     from vtkmodules.vtkRenderingCore import vtkTextActor
     from .plane_manipulator import _fontFile, theme_rgb
-    actor = vtkTextActor()
+    from widgets.rendering.tool_marks import mark
+    actor = mark(vtkTextActor())
     actor.SetInput(text)
     actor.SetPickable(0)
     actor.UseBoundsOff()

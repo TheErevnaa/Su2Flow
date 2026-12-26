@@ -15,5 +15,5 @@ lastRunLog = contextvars.ContextVar('lastCollateralRunLog', default='')
 
 async def calculateCollateralField(fields: list, times: list[str] = None) -> int:
     """0 when the fields can be shown; without a solution 1, with the reason in ``lastRunLog``."""
-    lastRunLog.set('Load an SU2 solution first.')
+    lastRunLog.set('Load a result first.')
     return 1

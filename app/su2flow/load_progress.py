@@ -4,7 +4,7 @@ import threading
 
 from .import_cancel import running
 
-MESH = 'SU2 mesh'       # the title su2_mesh.load gives: the import that mesh.import.cancel can stop
+MESH = 'Mesh'       # the title su2_mesh.load gives: the import that mesh.import.cancel can stop
 
 
 @contextmanager

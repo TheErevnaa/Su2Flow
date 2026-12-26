@@ -114,7 +114,8 @@ class SphereHandles:
         if self._actor is None or self._renderer is None:
             return
         if on:
-            self._renderer.AddActor(self._actor)
+            from widgets.rendering.tool_marks import mark
+            self._renderer.AddActor(mark(self._actor))
         else:
             self._renderer.RemoveActor(self._actor)
 

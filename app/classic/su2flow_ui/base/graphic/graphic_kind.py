@@ -35,7 +35,7 @@ GRAPHIC_TABS: dict[str, tuple[str, ...]] = {
 # The mockup's KIND / CK labels (selection bar).
 KIND_LABELS = {'contour': 'Contour', 'vectors': 'Vectors', 'pathlines': 'Streamlines',
                'mesh': 'Mesh display', 'custom': 'Custom graphic'}
-CUSTOM_KINDS = {'vortex': 'Vortex cores (Q, λ2)', 'oil': 'Oil-flow (wall) pathlines',
+CUSTOM_KINDS = {'vortex': 'Vortex cores (Q, λ2)', 'oil': 'Oil-flow lines on a wall',
                 'zone': 'Zone surfaces', 'mqf': 'Mesh-quality fields'}
 # Workspace / tree kind names that mean a mockup kind.
 KIND_ALIASES = {'contours': 'contour', 'more': 'custom'}
@@ -144,9 +144,9 @@ def notSupported(graphic) -> bool:
 
 
 #: ``_duplicateGraphic``'s name prefix per workspace kind
-DUPLICATE_PREFIX = {'mesh': 'mesh-display'}
+DUPLICATE_PREFIX = {'mesh': 'mesh-display', 'pathlines': 'streamlines'}
 #: ``_newGraphic``'s name prefix per preset (anything else: 'graphic')
-NEW_GRAPHIC_PREFIX = {'contour': 'contour', 'vectors': 'vectors', 'pathlines': 'pathlines',
+NEW_GRAPHIC_PREFIX = {'contour': 'contour', 'vectors': 'vectors', 'pathlines': 'streamlines',
                       'custom': 'graphic'}
 MESH_DISPLAY_SCAFFOLD_NAME = 'Mesh_boundaries'
 #: the name in projects saved before 2026-12-22; ScaffoldsDB.load reads it as the name above

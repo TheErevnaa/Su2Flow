@@ -7,7 +7,7 @@ from .series import time_key, timeline
 def region(window, options):
     blocks = getattr(window, 'su2_blocks', {})
     if not blocks:
-        raise ValueError('Load an SU2 solution first.')
+        raise ValueError('Load a result first.')
     selected = options.get('region')
     if not selected:
         solution = getattr(window, 'su2_solution', None)
@@ -16,14 +16,14 @@ def region(window, options):
         elif len(blocks) == 1:
             selected = next(iter(blocks))
     if not isinstance(selected, str) or selected not in blocks:
-        raise ValueError('Choose a zone in the loaded SU2 solution.')
+        raise ValueError('Choose a zone in the loaded result.')
     return selected
 
 
 def _current(window):
     solution = getattr(window, 'su2_solution', None)
     if solution is None or not getattr(window, 'su2_blocks', None):
-        raise ValueError('Load an SU2 solution first.')
+        raise ValueError('Load a result first.')
     stamp = getattr(solution, 'time', getattr(solution, 'selected', None))
     return None if stamp is None else time_key(stamp)
 
@@ -46,11 +46,11 @@ def frames(window, options, *, overTime=False):
         raise ValueError('Choose the current frame, latest frame, one time or a time range.')
     if current is None:
         if overTime or mode in ('time', 'range'):
-            raise ValueError('Load a time series first. This SU2 snapshot has no recorded time.')
+            raise ValueError('Load a time series first. This snapshot has no recorded time.')
         return [(None, window.su2_blocks)]
     values = getattr(window, 'su2_frames', None)
     if not values:
-        raise ValueError('The selected SU2 timeline is unavailable.')
+        raise ValueError('The selected timeline is unavailable.')
     ordered = timeline(values.items())
     if mode == 'time':
         wanted = Decimal(time_key(options.get('timeValue')))
@@ -67,5 +67,5 @@ def frames(window, options, *, overTime=False):
     else:
         result = [(t, b) for t, b in ordered if Decimal(t) == Decimal(current)]
     if not result:
-        raise ValueError('No imported SU2 frame matches this time selection.')
+        raise ValueError('No imported frame matches this time selection.')
     return result

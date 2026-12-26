@@ -36,7 +36,26 @@ def newScaffold(kind: str):
     """A fresh scaffold of ``kind`` with a unique uuid and generated name (W4 S-MOVE:
     the factory table lives in ``services/results_api/scaffold_kinds``)."""
     from su2flow_ui.services.results_api.scaffold_kinds import newScaffold as _new
-    return _new(kind)
+    scaffold = _new(kind)
+    if kind == 'plane':
+        _facingAFlatCase(scaffold)
+    return scaffold
+
+
+def _facingAFlatCase(scaffold) -> None:
+    """A27: in a flat case a new plane lies in the mesh, its normal along the thinnest direction."""
+    from .guided_surface import isFlat
+    from .quick_graphic import midPlane
+    try:
+        from .surface_geometry import meshBounds
+        bounds = meshBounds()
+    except Exception:  # noqa: BLE001 - no mesh yet: the usual start values
+        return
+    plane = midPlane(bounds)
+    if plane is not None and isFlat(bounds):
+        for part, vector in zip(('origin', 'normal'), plane):
+            for axis, value in zip('XYZ', vector):
+                setattr(scaffold, part + axis, repr(float(value)))
 
 
 def dialogFor(parent, scaffold, isNew: bool = False):

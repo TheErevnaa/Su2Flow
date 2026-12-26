@@ -15,7 +15,7 @@ from .operating import energy
 UNIT = 'W/(m²·K)'
 OPTION = 'referenceTemperature'
 FIELD = 'Heat_Transfer_Coefficient'
-MISSING = 'Enter the reference temperature in K. SU2 does not define one for this report.'
+MISSING = 'Enter the reference temperature in K. The solver does not define one for this report.'
 
 
 def reference(options):
@@ -37,7 +37,7 @@ def walls(frame):
     from .quantity_collateral import wall_markers
     case = verified_case(frame.window)
     if case is None:
-        raise ValueError('Load the matching steady, dimensional SI SU2 run to verify heat flux and temperature units.')
+        raise ValueError('Load the matching steady, dimensional SI run to verify heat flux and temperature units.')
 
     def get(key):
         return case.get(key).value

@@ -47,7 +47,7 @@ class SurfaceFiles(QDialog):
         self.watch.setInterval(300)
         self.watch.timeout.connect(self.outdated)
         self.api = surface_solution.commands(window)
-        self.setWindowTitle('SU2 surface files')
+        self.setWindowTitle('Surface files')
         self.resize(820, 480)
         self.files, self.zones, self.fields = QComboBox(), QComboBox(), QComboBox()
         self.table = QTableWidget()
@@ -112,7 +112,7 @@ class SurfaceFiles(QDialog):
     def load(self, *_):
         name = self.files.currentText()
         if not name:
-            return self.fail(ValueError('This run has no SU2 surface files. Add SURFACE_CSV or '
+            return self.fail(ValueError('This run has no surface files. Add SURFACE_CSV or '
                                         'SURFACE_PARAVIEW to the output files.'))
         self.report = None
         self.fill((), ())
@@ -183,7 +183,7 @@ class SurfaceFiles(QDialog):
             self.halt()
         self.check.setEnabled(True)
         self.fill(COLUMNS, marker_rows(self.report, self.fields.currentText()))
-        self.note.setText('Means are weighted by boundary length in 2D and area in 3D, in mesh units. SU2 writes '
+        self.note.setText('Means are weighted by boundary length in 2D and area in 3D, in mesh units. The solver writes '
                           'only the boundaries selected for surface files. Values are shown for complete boundaries.')
 
     def compare(self):
@@ -232,7 +232,8 @@ class SurfaceFiles(QDialog):
                 item = QTableWidgetItem(text(value))
                 item.setToolTip(item.text())
                 self.table.setItem(i, j, item)
-        self.save.setEnabled(bool(rows))
+        from .button_state import state
+        state(self.save,'' if rows else 'There is no table to export yet.')
 
     def export(self):
         if self.outdated():
@@ -265,5 +266,5 @@ def install(cls):
 
     def setup(window):
         init(window)
-        window._ui.menuCaseTools.addAction('SU2 surface files…', lambda: browse(window))
+        window._ui.menuCaseTools.addAction('Surface files…', lambda: browse(window))
     cls.__init__ = setup

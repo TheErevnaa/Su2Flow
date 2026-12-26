@@ -47,11 +47,12 @@ def _pageName(page: Any) -> str:
 
 
 def pageGroup(page: Any) -> Optional[str]:
-    """'Setup' / 'Solution' / 'Results' for a `MenuItem` (or its name)."""
+    """'Setup' / 'Solution' / 'Optimization' / 'Results' for a `MenuItem` (or its name)."""
     n = _pageName(page).upper()
     for prefix, group in (('MENU_SETUP', 'Setup'), ('MENU_SOLUTION', 'Solution'),
-                          ('MENU_RESULTS', 'Results'),
+                          ('MENU_OPTIMIZATION', 'Optimization'), ('MENU_RESULTS', 'Results'),
                           ('SETUP', 'Setup'), ('SOLUTION', 'Solution'),
+                          ('OPTIMIZATION', 'Optimization'),
                           ('RESULTS', 'Results')):
         if n.startswith(prefix):
             return group
@@ -60,7 +61,7 @@ def pageGroup(page: Any) -> Optional[str]:
 
 def isRunPage(page: Any) -> bool:
     n = _pageName(page).upper()
-    return n in ('MENU_SOLUTION_RUN', 'RUN')
+    return n in ('MENU_SOLUTION_RUN', 'RUN', 'MENU_OPTIMIZATION_RUN', 'OPTIMIZATION_RUN')
 
 
 def autoSwitchTarget(state, fromPage, toPage) -> Optional[tuple]:
@@ -69,9 +70,9 @@ def autoSwitchTarget(state, fromPage, toPage) -> Optional[tuple]:
     Ignores `state.mod`. Active only when `autoSwitch` is on and the preset is
     neither classic nor focus. Rules are tried in the mockup's order:
     1. entering Results from elsewhere -> results;
-    2. leaving Results -> run if the new page is Run, else setup;
-    3. the Run page while in setup -> run;
-    4. leaving Solution for a non-Run, non-Results page while in run -> setup
+    2. leaving Results -> run if the new page is Run or Run Optimization, else setup;
+    3. one of these two run pages while in setup -> run;
+    4. leaving Solution or Optimization for a non-Run, non-Results page while in run -> setup
        (the mockup shows no toast for this one, so the toast is None).
     """
     if not getattr(state, 'autoSwitch', False):
@@ -87,7 +88,7 @@ def autoSwitchTarget(state, fromPage, toPage) -> Optional[tuple]:
                 else ('setup', 'Layout switched back to Setup.'))
     if run and state.preset == 'setup':
         return ('run', TOAST_RUN)
-    if before == 'Solution' and not run and state.preset == 'run' and after != 'Results':
+    if before in ('Solution', 'Optimization') and not run and state.preset == 'run' and after != 'Results':
         return ('setup', None)
     return None
 

@@ -6,11 +6,12 @@ text, the search and the accessible text use the plain names of plain_names.py.
 import re
 import time
 import unicodedata
-from PySide6.QtCore import QEvent, QSize, Qt
+from PySide6.QtCore import QEvent, QSize, QStringListModel, Qt
 from PySide6.QtGui import QColor, QFontDatabase, QFontMetrics
-from PySide6.QtWidgets import (QApplication, QComboBox, QStyle, QStyledItemDelegate, QStyleOptionComboBox,
+from PySide6.QtWidgets import (QApplication, QComboBox, QCompleter, QStyle, QStyledItemDelegate, QStyleOptionComboBox,
                                QStyleOptionViewItem, QStylePainter)
 
+WORD = 160                              # a longer word is cut in two lines
 GAP = 24                                # between the plain name and the SU2 name of the open list
 _typed = {'where': None, 'text': '', 'at': 0.}      # one keyboard. A choice can build the form and its boxes anew between two letters
 
@@ -105,11 +106,17 @@ class SettingCombo(QComboBox):
         super().__init__()
         self._help = help_text
         self._names = names or {}
+        self._default = ''
         self._delegate = None
         self.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.setMinimumContentsLength(7)
         self._given = 0     # the width that the form gave this box, once it is wider than its own hint
         self.currentTextChanged.connect(self._changed)
+        self._changed()
+
+    def mark_default(self, su2):
+        """The row of the SU2 default says so. The text of the entry, which is stored, stays the SU2 name."""
+        self._default = su2
         self._changed()
 
     def su2(self, row):
@@ -122,7 +129,8 @@ class SettingCombo(QComboBox):
 
     def shown(self, row):
         """The painted text of a row."""
-        return self._names.get(self.su2(row)) or self.itemText(row)
+        text = self._names.get(self.su2(row)) or self.itemText(row)
+        return text+' (default)' if self._default and self.su2(row) == self._default else text
 
     def setToolTip(self, text):
         self._help = text
@@ -131,7 +139,12 @@ class SettingCombo(QComboBox):
     def _changed(self, *_):
         row = self.currentIndex()
         value = self.su2(row) if row >= 0 else ''
-        text = self._help+('\n' if self._help and value else '')+value
+        if value and self.named(row):        # the SU2 name is the last line of the tip
+            head, _, last = self._help.rpartition('\n')
+            text = (f'{self._help} = {value}' if last.startswith('SU2 name: ') else
+                    self._help+('\n' if self._help else '')+'SU2 name: '+value)
+        else:
+            text = self._help+('\n' if self._help and value else '')+value
         super().setToolTip(text)
         self.setAccessibleDescription(f'{self.shown(row)}, {text}' if row >= 0 and self.named(row) else '')
         self.updateGeometry()
@@ -172,22 +185,23 @@ class SettingCombo(QComboBox):
     def minimumSizeHint(self):
         base = super().minimumSizeHint()
         fm = self.fontMetrics()
-        extra = self._cap - self._space(self._cap)
-        # WrapLongRows can deduct the form gap after testing the row width.
-        gap = max(0, self.style().pixelMetric(QStyle.PM_LayoutHorizontalSpacing, None, self))
-        text = self.shown(self.currentIndex()) if self.currentIndex() >= 0 else ''
-        width = min(self._cap, fm.horizontalAdvance(text) + extra + gap + 2)
-        width = max(base.width(), width)
+        words = {word for row in range(self.count()) for word in re.split(r'(?<=[_ \-–/])', self.shown(row))}
+        # The same for every choice, so a choice moves no row: room for the longest word of all entries.
+        width = max((fm.horizontalAdvance(word) for word in words), default=0) + self._cap - self._space(self._cap) + 2
+        width = max(min(base.width(), self._cap), min(self._cap, width, WORD))
         return QSize(width, base.height() + (len(self.lines(max(width, self._given))) - 1) * fm.lineSpacing())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         old, self._given = self._given, self.width()
-        if len(self.lines(old or self._cap)) != len(self.lines(self._given)):
-            self.updateGeometry()       # a name that fits on one line needs the height of one line
+        if self._given != old:
+            self.updateGeometry()       # the height follows the lines at this width
 
     def sizeHint(self):
-        return super().sizeHint().expandedTo(self.minimumSizeHint())
+        fm = self.fontMetrics()
+        widest = max((fm.horizontalAdvance(self.shown(row)) for row in range(self.count())), default=0)
+        least = self.minimumSizeHint()
+        return least.expandedTo(QSize(min(self._cap, widest + self._cap - self._space(self._cap) + 2), 0))
 
     def paintEvent(self, event):
         lines = self.lines(self.width())
@@ -239,14 +253,91 @@ class SettingCombo(QComboBox):
         return super().eventFilter(watched, event)
 
     def showPopup(self):
-        view = self.view()
-        if self._delegate is None:
-            self._delegate = NameDelegate(self)
-            self.setItemDelegate(self._delegate)
-            view.installEventFilter(self)
-        for row in range(self.count()):
-            if self.named(row):
-                self.setItemData(row, f'{self.shown(row)}, {self.su2(row)}', Qt.AccessibleTextRole)
-        # The list keeps full, unchanged tokens on single lines.
-        view.setMinimumWidth(view.sizeHintForColumn(0) + self.style().pixelMetric(QStyle.PM_ScrollBarExtent) + 8)
+        if _prepare_list(self):
+            self.view().installEventFilter(self)
+        super().showPopup()
+
+
+def _prepare_list(box):
+    """Both names in the open list. True at the first opening."""
+    view, first = box.view(), box._delegate is None
+    if first:
+        box._delegate = NameDelegate(box)
+        box.setItemDelegate(box._delegate)
+    for row in range(box.count()):
+        if box.named(row):
+            box.setItemData(row, f'{box.shown(row)}, {box.su2(row)}', Qt.AccessibleTextRole)
+    # The list keeps full, unchanged tokens on single lines.
+    view.setMinimumWidth(view.sizeHintForColumn(0) + box.style().pixelMetric(QStyle.PM_ScrollBarExtent) + 8)
+    return first
+
+
+class SearchCombo(QComboBox):
+    """A box to type in, for a long list of SU2 names. It shows and finds the plain names.
+
+    currentText() and setEditText() speak the SU2 name, as they do for a box without plain names. The signals carry the shown
+    text, so a reader asks currentText().
+    """
+
+    def __init__(self, help_text=''):
+        super().__init__()
+        self._help, self._delegate = help_text, None
+        self._su2, self._plain = {}, {}             # shown text without capitals -> SU2 name, and back
+        self.setEditable(True)
+        self.setInsertPolicy(QComboBox.NoInsert)
+        completer = QCompleter(self)
+        completer.setModel(QStringListModel(completer))
+        completer.setCaseSensitivity(Qt.CaseInsensitive)
+        completer.setCompletionMode(QCompleter.UnfilteredPopupCompletion)
+        self.setCompleter(completer)
+        self.lineEdit().textEdited.connect(lambda text: completer.model().setStringList(self.matching(text)))
+        self.editTextChanged.connect(self._changed)
+
+    def fill(self, options, names, *kept):
+        """``names`` maps the SU2 names to plain names. ``kept`` are saved names that the list does not offer."""
+        self.clear()
+        for option in options:
+            self.addItem(names.get(option, option), option)
+        self._plain = names
+        self._su2 = {}
+        for option in (*options, *kept):
+            self._su2.setdefault(names.get(option, option).casefold(), option)
+
+    def su2(self, row):
+        return self.itemData(row) or self.itemText(row)
+
+    def shown(self, row):
+        return self.itemText(row)
+
+    def named(self, row):
+        return self.su2(row) != self.itemText(row)
+
+    def matching(self, typed):
+        words = _plain(typed).split()
+        rows = [(self.shown(r), self.su2(r)) for r in range(self.count())]
+        found = [(name, su2) for name, su2 in rows if words and all(w in _plain(name) or w in _plain(su2) for w in words)]
+        # The SU2 name typed in full comes first, so LIFT is not passed by the lift-to-drag ratio.
+        exact = _plain(typed).strip()
+        return [name for name, su2 in sorted(found, key=lambda row: (_plain(row[1]) != exact,
+                                                                     not _plain(row[0]).startswith(words[0])))]
+
+    def currentText(self):
+        text = super().currentText().strip()
+        return text if self.findData(text) >= 0 else self._su2.get(text.casefold(), text)
+
+    def setEditText(self, text):
+        super().setEditText(self._plain.get(text, text))
+        self._changed()                             # also while the signals are blocked
+
+    setCurrentText = setEditText
+
+    def setToolTip(self, text):
+        self._help = text
+        self._changed()
+
+    def _changed(self, *_):
+        super().setToolTip('\n'.join(filter(None, (self._help, self.currentText()))))
+
+    def showPopup(self):
+        _prepare_list(self)
         super().showPopup()

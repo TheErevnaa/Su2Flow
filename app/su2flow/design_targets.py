@@ -4,9 +4,9 @@ from pathlib import Path
 import json
 
 _NO_DERIVATIVE=('CONTINUOUS_ADJOINT','DISCRETE_ADJOINT','FINDIFF')
-_DERIVATIVE_NOTICE=('SU2 8.6.0 provides no gradient for this derivative target. '
+_DERIVATIVE_NOTICE=('The solver provides no gradient for this derivative target. '
                     'Choose NONE to let the optimizer estimate it from function values.')
-_STABILITY_NOTICE=('SU2 8.6.0 cannot run this stability constraint. The stability evaluation of its shape driver '
+_STABILITY_NOTICE=('The solver cannot run this stability constraint. The stability evaluation of its shape driver '
                    'refers to a list that does not exist. Choose another name.')
 
 
@@ -14,7 +14,7 @@ _STABILITY_NOTICE=('SU2 8.6.0 cannot run this stability constraint. The stabilit
 def _data():
     data=json.loads((Path(__file__).with_name('upstream86')/'design-targets.json').read_text('utf8'))
     if data['version']!='8.6.0':
-        raise RuntimeError('Expected SU2 8.6.0 design targets.')
+        raise RuntimeError('Expected design targets.')
     return data
 
 
@@ -65,8 +65,8 @@ def check_driver(case,gradient,errors,warnings,optimizer=None):
                 elif kind=='Objective' and name in data['multipoint']:
                     hint='The 8.6.0 shape driver cannot resolve this multipoint history group.'
                 else:
-                    hint='Choose a supported name in Case Tools.'
-                errors.append(f'{key} / {name} is unavailable to SU2 8.6.0 shape optimization. {hint}')
+                    hint='Choose a supported name in Optimization > Objectives or Constraints.'
+                errors.append(f'{key} / {name} is unavailable to shape optimization. {hint}')
             elif name in data['derivatives'] and gradient in _NO_DERIVATIVE:
                 errors.append(f'{key} / {name}. {_DERIVATIVE_NOTICE}')
             if record.scale==0:
@@ -141,5 +141,5 @@ def review_lines(report):
                           for key,value in row.items() if key!='point')
         lines.append(f"Operating point {row['point']+1} · {values}")
     if any(row['surface_column'] for row in report['objectives']):
-        lines.append('SU2 uses a matching surface column when available and otherwise reads the overall value.')
+        lines.append('The solver uses a matching surface column when available and otherwise reads the overall value.')
     return lines

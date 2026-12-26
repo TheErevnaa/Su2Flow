@@ -22,6 +22,7 @@ import pyqtgraph as pg
 from su2flow_ui.base.material import case_library, fitting
 from su2flow_ui.base.material.library import DataPoints, UserMaterialSpec
 from su2flow_ui.view.theming import chart_style, status_colors
+from su2flow.unit_label import with_unit
 
 logger = logging.getLogger(__name__)
 
@@ -111,8 +112,8 @@ class PropertyFitDialog(QDialog):
         ff = QFormLayout(fitBox)
         self._formCombo = QComboBox()
         self._formCombo.setObjectName('fitForm')
-        self._formCombo.setToolTip(self.tr('The models that the current SU2 settings take. Choose another model '
-                                           'in SU2 settings to fit it here.'))
+        self._formCombo.setToolTip(self.tr('The models that the current case takes. Choose another model '
+                                           'under More settings to fit it here.'))
         for form in materials.fits(self._session, scope).get(prop, ()):
             self._formCombo.addItem(self.tr(FORM_LABELS[form]), form)
         self._ncoSpin = QSpinBox()
@@ -125,11 +126,10 @@ class PropertyFitDialog(QDialog):
         self._tolSpin.setRange(0.001, 50.0)
         self._tolSpin.setDecimals(3)
         self._tolSpin.setSingleStep(0.1)
-        self._tolSpin.setSuffix(' %')
         self._tolSpin.setValue(100.0 * fitting.DEFAULT_TOL)
         ff.addRow(self.tr('Form'), self._formCombo)
         ff.addRow(self.tr('Max. coefficients'), self._ncoSpin)
-        ff.addRow(self.tr('Tolerance'), self._tolSpin)
+        ff.addRow(with_unit(self.tr('Tolerance'), '%'), self._tolSpin)
         self._fitForm = ff
         self._fitButton = QPushButton(self.tr('Fit'))
         self._fitButton.setObjectName('fitRun')

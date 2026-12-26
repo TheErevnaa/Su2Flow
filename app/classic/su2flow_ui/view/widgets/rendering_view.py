@@ -119,7 +119,8 @@ class RenderingView(QWidget):
 
     def _setRulerVisible(self, checked):
         if checked:
-            self._ruler = RulerWidget(self._view.interactor(), self._view.renderer())
+            self._ruler = RulerWidget(self._view.interactor(), self._view.renderer(), self._view)
+            self._ruler.cleared = lambda: self._ui.ruler.setChecked(False)
             self._ruler.on()
         else:
             self._ruler.off()
@@ -166,7 +167,8 @@ class RenderingView(QWidget):
         self._ui.axis.setIcon(load_themed_icon(':/graphicsIcons/originAxes'))
         self._ui.cubeAxis.setIcon(load_themed_icon(':/graphicsIcons/ruler.svg'))
         self._ui.ruler.setIcon(load_themed_icon(':/graphicsIcons/distance.svg'))
-        self._ui.perspective.setIcon(load_themed_icon(':/graphicsIcons/2d-label-icon.svg'))
+        from su2flow import view_names
+        view_names.projection_icon(self._ui.perspective)
         self._ui.fit.setIcon(load_themed_icon(':/icons/expand.svg'))
         self._ui.alignAxis.setIcon(load_themed_icon(':/graphicsIcons/alignAxis.svg'))
         self._ui.rotate.setIcon(load_themed_icon(':/icons/reload.svg'))
@@ -329,13 +331,37 @@ def _renderingModeIndexChanged(self, index):
         self._renderingModeChanged(index)
 
 
+def _fitMenu(self):
+    """Right click on Fit: everything, or the walls alone (a wing in a far field)."""
+    from PySide6.QtWidgets import QMenu
+    from su2flow_ui.view.results.graphics import picture_fit
+    menu = QMenu(self)
+    menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    menu.addAction(self.tr('Fit to everything')).triggered.connect(lambda: self._fitClicked())
+    body = menu.addAction(self.tr('Fit to the body'))
+    body.setObjectName('viewport.fitBody')
+    body.setEnabled(picture_fit.wallBounds() is not None)
+    body.triggered.connect(lambda: _fitBody(self))
+    return menu
+
+
+def _fitBody(self):
+    if _providerFor(self, 'viewport') is None or _runOp('viewport', 'viewport.camera.fit', {'what': 'body'}) is None:
+        self._view.fitBody()
+
+
 def _connectSignalsSlots(self):
     ui = self._ui
     ui.axis.toggled.connect(self._axisToggled)
     ui.cubeAxis.toggled.connect(self._cubeAxisToggled)
     ui.ruler.toggled.connect(self._rulerToggled)
     ui.fit.clicked.connect(self._fitClicked)
+    ui.fit.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+    ui.fit.customContextMenuRequested.connect(lambda _at: _fitMenu(self).popup(
+        ui.fit.mapToGlobal(ui.fit.rect().bottomLeft())))
     ui.perspective.toggled.connect(self._perspectiveToggled)
+    from su2flow import view_names
+    ui.perspective.toggled.connect(lambda _on, b=ui.perspective: view_names.projection_icon(b))
     ui.alignAxis.clicked.connect(self._alignClicked)
     ui.rotate.clicked.connect(self._rollClicked)
     ui.rotationCenter.clicked.connect(self._rotationCenterClicked)

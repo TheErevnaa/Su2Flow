@@ -61,7 +61,7 @@ def publish(raw, target):
 def _mesh(window):
     geometry = getattr(window, 'su2_geometry', None)
     if geometry is None:
-        raise ValueError('Load an SU2 mesh first.')
+        raise ValueError('Load a mesh first.')
     return geometry[1]
 
 
@@ -234,13 +234,13 @@ def commands(window):
         from .volume_mesh import zones
         return await _convert(file, output, '.vtm', zones)
 
-    files = dict(type='array', description='Files relative to the project folder. .vtm indexes, or SU2 volumes.')
+    files = dict(type='array', description='Files relative to the project folder. .vtm indexes, or volumes.')
     moving = dict(type='boolean', description='Use the point coordinates of the files. VTU and VTK only.')
     output = dict(type='string', description='New .su2 file relative to the project folder. Its folder must exist.')
     contract = {
         inspect: (dict(files=files, moving=moving),
                   'Points, cells, recorded time, fitting mesh zone or the reason, and whether the mesh changes.'),
-        load: (dict(files=dict(type='array', description='.vtm, .pvd or .series indexes, or volumes with the SU2 time '
+        load: (dict(files=dict(type='array', description='.vtm, .pvd or .series indexes, or volumes with the time '
                                                          'iteration in their names. Relative to the project folder.'),
                     step=dict(type='number', nullable=True, description='Time step in seconds. Needed when the files '
                               'record no time. Numbers in .pvd and .series files are then read as iterations.'),

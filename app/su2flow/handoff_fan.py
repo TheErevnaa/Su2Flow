@@ -12,7 +12,7 @@ def geometry(info, zone):
     from .fan_geometry import direction
     fans=relations(info)
     if len(fans)!=1:
-        raise ValueError('This form requires one verified fan pair. Review other configurations in SU2 settings.')
+        raise ValueError('This form requires one verified fan pair. Review other configurations under More settings.')
     fan=fans[0]
     result=direction(zone,fan)
     names={result['inlet'],result['outlet']}
@@ -36,7 +36,7 @@ def context(window):
     if not su2_results.active(window) or not getattr(window,'su2_handoff',None):
         raise ValueError('Import a FoamMesh project with a verified fan first.')
     if getattr(window,'su2_transform',None):
-        raise ValueError('Review the transformed fan direction in SU2 settings.')
+        raise ValueError('Review the transformed fan direction under More settings.')
     zone=window.su2_geometry[1].zones[0]
     return geometry(window.su2_handoff,zone)
 
@@ -47,7 +47,7 @@ def settings(case, pair):
     if case.get('AXISYMMETRIC').value or case.get('SYSTEM_MEASUREMENTS').value!='SI':
         raise ValueError('This fan form requires a 3D SI case.')
     if case.get('ACTDISK_TYPE').value!='VARIABLES_JUMP':
-        raise ValueError('Review the active actuator disk model in SU2 settings before changing it.')
+        raise ValueError('Review the active actuator disk model under More settings before changing it.')
     names=[pair['inlet'],pair['outlet']]
     active=assignments(case)
     if any(set(active.get(n,()))-{'MARKER_ACTDISK'} for n in names):
@@ -55,7 +55,7 @@ def settings(case, pair):
     tokens=tokens_for(case,'MARKER_ACTDISK')
     if tokens:
         if len(tokens)!=8 or set(tokens[:2])!=set(names):
-            raise ValueError('Another disk assignment exists. Edit all pairs together in SU2 settings.')
+            raise ValueError('Another disk assignment exists. Edit all pairs together under More settings.')
         return dict(direction='along' if tokens[:2]==names else 'against',
                     mode=case.get('ACTDISK_JUMP').value,low=tokens[2:4],high=tokens[5:7])
     return None
@@ -79,7 +79,7 @@ def build(case,pair,direction,mode,low,high):
             if type(v) not in (int,float) or abs(v)>1.7976931348623157e308 or not isfinite(v):
                 raise ValueError(label+' requires two finite numbers.')
             if v<0 or (mode=='RATIO' and v==0):
-                raise ValueError('Enter positive ratios or nonnegative static differences. SU2 clamps negative differences.')
+                raise ValueError('Enter positive ratios or nonnegative static differences. The solver clamps negative differences.')
         row.extend(values)
         row.append(old[index] if old else 0)
     fields=[dict(key='ACTDISK_DOUBLE_SURFACE',value=True),dict(key='ACTDISK_TYPE',value='VARIABLES_JUMP'),

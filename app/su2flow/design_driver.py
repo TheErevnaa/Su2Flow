@@ -88,16 +88,16 @@ def _check_points(case, objectives, constraints, gradient, data, errors, warning
     if limits and not aims and count > 1:
         # SU2/io/tools.py 1110-1148 expands solution names for multipoint objectives only.
         errors.append(f"OPT_CONSTRAINT / {', '.join(limits)} needs a MULTIPOINT objective as well. "
-                      'SU2 8.6.0 names the solution of each point only for multipoint objectives.')
+                      'The solver names the solution of each point only for multipoint objectives.')
     if 'MULTIPOINT_LIFT' in aims:
         # SU2/io/tools.py 424-445. Only LIFT itself is reversed.
-        warnings.append('SU2 8.6.0 minimizes MULTIPOINT_LIFT. Use a negative scale to maximize lift.')
+        warnings.append('The solver minimizes MULTIPOINT_LIFT. Use a negative scale to maximize lift.')
     if gradient == 'CONTINUOUS_ADJOINT':
-        warnings.append('Multipoint gradients always use the discrete adjoint in SU2 8.6.0, '
+        warnings.append('Multipoint gradients always use the discrete adjoint in the solver, '
                         'also when CONTINUOUS_ADJOINT is selected.')
     outlets = _list(case, 'MARKER_OUTLET')
     if len(outlets) > 1:
-        warnings.append('Multipoint runs keep only the first MARKER_OUTLET boundary in SU2 8.6.0. '
+        warnings.append('Multipoint runs keep only the first MARKER_OUTLET boundary in the solver. '
                         f'{len(outlets) - 1} other outlet(s) lose their condition.')
 
 
@@ -110,7 +110,7 @@ def _check_geometry(case, constraints, gradient, data, errors):
     solid = [name for name in names if not name.startswith('AIRFOIL_')]
     if planar and solid:
         errors.append(f'OPT_CONSTRAINT / {planar[0]} exists for 2D meshes and {solid[0]} for 3D meshes. '
-                      'SU2_GEO never writes both.')
+                      'the geometry evaluation never writes both.')
     body = case.get('GEO_DESCRIPTION').value or 'WING'
     stations = len(_list(case, 'GEO_LOCATION_STATIONS'))
     for name in solid:
@@ -122,9 +122,9 @@ def _check_geometry(case, constraints, gradient, data, errors):
             continue
         number, quantity = int(match[1]), match[2]
         if quantity not in (_FUSELAGE if body == 'FUSELAGE' else _LIFTING):
-            errors.append(f'OPT_CONSTRAINT / {name} is not written by SU2_GEO for GEO_DESCRIPTION= {body}.')
+            errors.append(f'OPT_CONSTRAINT / {name} is not written by the geometry evaluation for GEO_DESCRIPTION= {body}.')
         if number < 1:
-            errors.append(f'OPT_CONSTRAINT / {name} does not exist. SU2_GEO numbers stations from 1.')
+            errors.append(f'OPT_CONSTRAINT / {name} does not exist. The geometry evaluation numbers stations from 1.')
         elif number > stations:
             errors.append(f'OPT_CONSTRAINT / {name} needs at least {number} GEO_LOCATION_STATIONS. '
                           f'{stations} set.')
@@ -139,22 +139,22 @@ def _check_variables(case, constraints, gradient, optimizer, data, errors, warni
     rows = _list(case, 'DEFINITION_DV')
     if rows and not markers and (not case.is_set('DV_MARKER') or any(dv.kind not in UNMARKED for dv in rows)):
         # CConfig.cpp 6625-6631 moves DV_MARKER surfaces only. SU2/run/deform.py 108 stops without the line.
-        errors.append('DV_MARKER / No surface is set. SU2 8.6.0 moves only the surfaces of DV_MARKER and does not use the '
+        errors.append('DV_MARKER / No surface is set. The solver moves only the surfaces of DV_MARKER and does not use the '
                       'boundaries of DEFINITION_DV. Enter the surfaces to move in DV_MARKER.')
     unlisted = dict.fromkeys(name for dv in rows for name in dv.markers or () if markers and name not in markers)
     if unlisted:
-        warnings.append(f"DEFINITION_DV names {', '.join(unlisted)}, but DV_MARKER does not. SU2 8.6.0 moves only "
+        warnings.append(f"DEFINITION_DV names {', '.join(unlisted)}, but DV_MARKER does not. The solver moves only "
                         'the surfaces of DV_MARKER. Add what should move.')
     for index, dv in enumerate(rows, 1):
         need = max(1, param_count(dv.kind))
         if len(dv.params or ()) > need and index < len(rows):
             # The driver writes these as DV_PARAM. COptionDVParam accepts extra values after the last variable only.
             errors.append(f'DEFINITION_DV row {index} has {len(dv.params)} parameters. {dv.kind} takes {need}, '
-                          'so SU2_DEF stops.')
+                          'so the mesh deformation run stops.')
         if dv.kind not in CPP_KINDS:
             # SU2/io/tools.py 613-617 against Param_Map in option_structure.hpp.
             errors.append(f'DEFINITION_DV row {index}. The driver writes DV_KIND= {dv.kind}, '
-                          'which SU2_DEF 8.6.0 does not recognize.')
+                          'which the mesh deformation run does not recognize.')
         elif dv_value_count(dv.kind, dv.params or ()) > 1:
             wide.append(index)
         if dv.markers and markers and markers - set(dv.markers):
@@ -165,18 +165,18 @@ def _check_variables(case, constraints, gradient, optimizer, data, errors, warni
     if subset:
         # SU2/run/deform.py passes DV_MARKER. The marker list of each variable is not forwarded.
         warnings.append(f"DEFINITION_DV row {', '.join(map(str, subset))} names only some DV_MARKER surfaces. "
-                        'SU2 8.6.0 applies every variable to all DV_MARKER surfaces.')
+                        'The solver applies every variable to all DV_MARKER surfaces.')
     if wide:
         rows = ', '.join(map(str, wide))
         hint = 'Enter a direction and use one variable per direction.'
         if geometry:
             # SU2/run/geometry.py 86-97 counts rows, unpack_dvs counts components.
             errors.append(f'DEFINITION_DV row {rows} has several components (zero direction). Geometry '
-                          f'constraints accept one value per variable in SU2 8.6.0. {hint}')
+                          f'constraints accept one value per variable in the solver. {hint}')
         if optimizer in UNCONSTRAINED:
             # SU2/opt/scipy_tools.py 190, 282 and 361.
             errors.append(f'DEFINITION_DV row {rows} has several components (zero direction). '
-                          f'{optimizer} accepts one value per variable in SU2 8.6.0. {hint}')
+                          f'{optimizer} accepts one value per variable in the solver. {hint}')
 
 
 # SU2/io/config.py 410-423. The first DV_KIND decides whether the script removes the box name of each DV_PARAM record.
@@ -192,7 +192,7 @@ def _check_solver_variables(case, errors):
     names = [value for record in _list(case, 'DV_PARAM')
              for value in (record if isinstance(record, (tuple, list)) else [record])[:1] if isinstance(value, str)]
     if names:
-        errors.append(f'DV_KIND= {kinds[0]} stops shape_optimization.py. The script of SU2 8.6.0 reads the box name '
+        errors.append(f'DV_KIND= {kinds[0]} stops shape_optimization.py. The script of the solver reads the box name '
                       f'{names[0]} in DV_PARAM as a number. Remove this solver design variable or choose another kind. '
                       'The optimizer uses DEFINITION_DV only.')
 
@@ -208,21 +208,19 @@ def _check_gradient(case, objectives, constraints, gradient, data, errors, warni
         other = set(data['geometry']) | set(data['multipoint'])  # derivatives are reported by check_driver
         for name in dict.fromkeys(objectives + constraints):
             if name in other:
-                errors.append(f'{name} has no FINDIFF gradient in SU2 8.6.0. Choose DISCRETE_ADJOINT or NONE.')
-        if not case.is_set('TABULAR_FORMAT'):
-            errors.append('Set TABULAR_FORMAT for FINDIFF. The driver stops when the line is absent.')
+                errors.append(f'{name} has no FINDIFF gradient in the solver. Choose DISCRETE_ADJOINT or NONE.')
         if len(case.zone_scopes()) > 1:
-            errors.append('FINDIFF cannot look up multizone gradients in SU2 8.6.0. '
+            errors.append('FINDIFF cannot look up multizone gradients in the solver. '
                           'Choose DISCRETE_ADJOINT or NONE.')
     # SU2/eval/design.py. The value of a penalty omits the factor that its gradient includes.
     if factor != 1 and any(record.op for record in records):
         warnings.append(f'OPT_GRADIENT_FACTOR {factor:g} scales the gradient of a penalty objective but not '
-                        'its value in SU2 8.6.0. Use 1 with penalty objectives.')
+                        'its value in the solver. Use 1 with penalty objectives.')
     # SU2/eval/design.py con_dceq and con_dcieq omit the constraint scale that con_ceq and con_cieq apply.
     scaled = [record.name for record in case.get('OPT_CONSTRAINT').value or ()
               if _scale(record) not in (0.0, 1.0)]
     if scaled:
-        warnings.append(f"OPT_CONSTRAINT / {', '.join(scaled)}. SU2 8.6.0 applies the scale to the constraint "
+        warnings.append(f"OPT_CONSTRAINT / {', '.join(scaled)}. The solver applies the scale to the constraint "
                         'value but not to its gradient. Use a scale of 1.')
     if len(objectives) < 2:
         return
@@ -230,14 +228,14 @@ def _check_gradient(case, objectives, constraints, gradient, data, errors, warni
         names = [name for name in objectives if name in data['multipoint']]
         if names and gradient in ADJOINTS:
             errors.append(f"OPT_COMBINE_OBJECTIVE cannot include {', '.join(names)}. "
-                          'SU2_CFD has no such objective function.')
+                          'The solver has no such objective function.')
     elif len(set(_list(case, 'MARKER_MONITORING'))) > 1:
         # SU2/eval/design.py 377-383 leaves the last objective marker selected.
         if gradient == 'FINDIFF':
-            errors.append('FINDIFF reuses the first surface for every objective in SU2 8.6.0. '
+            errors.append('FINDIFF reuses the first surface for every objective in the solver. '
                           'Choose DISCRETE_ADJOINT or NONE for objectives on different surfaces.')
         elif constraints:
-            warnings.append('After separate objective gradients, SU2 8.6.0 computes constraint gradients on the '
+            warnings.append('After separate objective gradients, the solver computes constraint gradients on the '
                             'last monitored surface only. Review OPT_COMBINE_OBJECTIVE= YES.')
 
 
@@ -268,10 +266,10 @@ def check_deformation(case, errors):
     whole = ('SCALE_GRID', 'TRANSLATE_GRID', 'ROTATE_GRID')
     needs = [kind for index, kind in enumerate(kinds) if kind not in free and (index == 0 or kind not in whole)]
     if needs and not case.is_set('DV_VALUE'):
-        errors.append(f'DV_VALUE / No value is set for {needs[0]}. SU2_DEF 8.6.0 crashes without it. '
+        errors.append(f'DV_VALUE / No value is set for {needs[0]}. The mesh deformation run crashes without it. '
                       'Enter the amount of each design variable.')
     if kinds[0] not in UNMARKED and not _list(case, 'DV_MARKER'):
-        errors.append(f'DV_MARKER / No surface is set for {kinds[0]}. SU2_DEF moves only the surfaces of DV_MARKER.')
+        errors.append(f'DV_MARKER / No surface is set for {kinds[0]}. The mesh deformation run moves only the surfaces of DV_MARKER.')
 
 
 def check(case, gradient, optimizer, data, errors, warnings):
@@ -281,12 +279,12 @@ def check(case, gradient, optimizer, data, errors, warnings):
     constraints = _names(records)
     for name in constraints:
         if sum(record.name == name for record in records) > 1:
-            errors.append(f'OPT_CONSTRAINT / {name} appears more than once. SU2 8.6.0 keeps only the last '
+            errors.append(f'OPT_CONSTRAINT / {name} appears more than once. The solver keeps only the last '
                           'bound. Move the other bound to a penalty objective.')
         if name in data['stability']:
             # functions.py 436 and gradients.py 380 use optnames_aero, which io/tools.py 219 no longer defines.
             errors.append(f'OPT_CONSTRAINT / {name} cannot run. The stability evaluation of the '
-                          'SU2 8.6.0 shape driver refers to a list that does not exist.')
+                          'shape driver refers to a list that does not exist.')
     _check_points(case, objectives, constraints, gradient, data, errors, warnings)
     _check_geometry(case, constraints, gradient, data, errors)
     _check_variables(case, constraints, gradient, optimizer, data, errors, warnings)
@@ -325,4 +323,4 @@ def check_ffd(case, errors, warnings):
             warnings.append('FFD_CONTINUITY= USER_INPUT without FFD_FIX_I, FFD_FIX_J or FFD_FIX_K fixes no plane.')
     elif any(planes.values()):
         used = ', '.join('FFD_FIX_' + axis for axis, value in planes.items() if value)
-        warnings.append(f'{used} has no effect. SU2 reads it only with FFD_CONTINUITY= USER_INPUT.')
+        warnings.append(f'{used} has no effect. The solver reads it only with FFD_CONTINUITY= USER_INPUT.')

@@ -38,6 +38,16 @@ def _moveAlongView(camera, factor: float) -> None:
     camera.SetPosition(*(f + (p - f) * factor for f, p in zip(focal, position)))
 
 
+def zoomOut(camera, factor: float) -> None:
+    """Show ``factor`` times as much, with the lens kept."""
+    if factor <= 1.0:
+        return
+    if camera.GetParallelProjection():
+        camera.SetParallelScale(camera.GetParallelScale() * factor)
+    else:
+        _moveAlongView(camera, factor)
+
+
 # ------------------------------------------------------------------ the lens
 def wideLensAngle(angle: float, aspect: float) -> float:
     """The view angle to draw with, for the angle the user set and a view ``aspect`` times wider than high."""

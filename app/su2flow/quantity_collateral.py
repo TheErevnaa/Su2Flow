@@ -23,7 +23,7 @@ NAMES = {
     'wallYPlus': 'Y_Plus',
 }
 UNAVAILABLE = {
-    'age': 'No verified SU2 8.6.0 fluid age field. Elapsed solver time is not fluid age.',
+    'age': 'No verified fluid age field. Elapsed solver time is not fluid age.',
     'heatTransferCoefficient': 'Use the Heat Transfer Coefficient function report. It needs a reference temperature, which this list cannot hold.',
 }
 
@@ -51,7 +51,7 @@ class _Frame:
         self.window = window
         self.stamp = stamp
         if region not in blocks:
-            raise ValueError(f'The SU2 zone {region} is unavailable.')
+            raise ValueError(f'The zone {region} is unavailable.')
         self.grid = blocks[region]['internalMesh'].dataSet
         self.n = self.grid.GetNumberOfPoints()
         self.data = self.grid.GetPointData()
@@ -73,11 +73,11 @@ class _Frame:
     def wall_ids(self):
         doc = getattr(self.window, 'su2_document', None)
         if not getattr(doc, 'session', None) or getattr(doc, 'pending', None):
-            raise ValueError('Load the matching SU2 configuration to identify viscous walls.')
+            raise ValueError('Load the matching case settings to identify viscous walls.')
         case = doc.session.case
         geometry = getattr(self.window, 'su2_geometry', None)
         if not geometry:
-            raise ValueError('Load the matching SU2 mesh to identify wall vertices.')
+            raise ValueError('Load the matching mesh to identify wall vertices.')
         zones = geometry[1].zones
         if len(zones) != 1 or case.zone_scopes() or len(zones[0].points) != self.n:
             raise ValueError('Choose a matching single-zone mesh for wall fields.')
@@ -107,10 +107,10 @@ class _Frame:
         solution = getattr(self.window, 'su2_solution', None)
         if self.stamp is not None or run.case.get('TIME_DOMAIN').value or not (
                 isinstance(solution, tuple) and len(solution) == 2 and solution[0] in ('.vtu','.vtk')):
-            raise ValueError('Use the matching steady SU2 run volume for derived fields.')
+            raise ValueError('Use the matching steady run volume for derived fields.')
         path = _file(run.path, str(run.case.get('VOLUME_FILENAME').value) + solution[0])
         if path.read_bytes() != solution[1]:
-            raise ValueError('The active solution differs from the verified SU2 run volume.')
+            raise ValueError('The active solution differs from the verified run volume.')
         return run
 
     def field(self, key):
@@ -130,14 +130,14 @@ class _Frame:
             if not math.isfinite(gamma) or gamma <= 1 or np.any(p <= 0) or np.any(mach < 0):
                 raise ValueError('Check absolute pressure, Mach and the specific heat ratio.')
             values = p * (1 + .5*(gamma-1)*mach**2)**(gamma/(gamma-1))
-            source = 'Pressure and Mach with the SU2 ideal-gas relation (Pa)'
+            source = 'Pressure and Mach with the ideal-gas relation (Pa)'
         elif key == 'wallShearStress':
             # CFVMFlowSolverBase.inl: CSkinFriction = TauTangent * RefArea / AeroCoeffForceRef.
             from .quantity_force import _history
             run = self.reference
             area = float(run.case.get('REF_AREA').value)
             if not run.case.is_set('REF_AREA') or not math.isfinite(area) or area <= 0:
-                raise ValueError('Use an explicit positive SU2 reference area for wall shear stress.')
+                raise ValueError('Use an explicit positive reference area for wall shear stress.')
             factor = _history(run)[0]['RefForce'][-1] / area
             values = self.array('Skin_Friction_Coefficient', vector=True)[ids] * factor
             source = 'Skin_Friction_Coefficient × RefForce / REF_AREA (Pa)'
@@ -146,7 +146,7 @@ class _Frame:
             if case.get('SOLVER').value.startswith('INC_') and not energy(case)[0]:
                 raise ValueError('Use incompressible results with the energy equation enabled.')
             values = self.array(name)[ids]
-            source = 'Heat_Flux with its original SU2 sign'
+            source = 'Heat_Flux with its original sign'
         elif key == 'vorticity':
             dim = self.grid.GetCell(0).GetCellDimension() if self.grid.GetNumberOfCells() else 0
             values = self.array(name, vector=(dim == 3))
@@ -243,7 +243,7 @@ def compute(window, options, *, overTime=False):
         fields_label = 'field' if len(rows) == 1 else 'fields'
         frames_label = 'frame' if len(stamps) == 1 else 'frames'
         title = f'{len(rows)} {fields_label} · {len(stamps)} {frames_label}'
-        notes.append('Read-only SU2 field ranges. Point counts are per frame. Wall values exclude interior padding.')
+        notes.append('Read-only field ranges. Point counts are per frame. Wall values exclude interior padding.')
         return qc.QuantityResult('collateral', ['Field','Result'], ['', ''], rows,
                                  summary=title, lastValue=title, notes=notes,
                                  time=float(stamps[0]) if len(stamps) == 1 and stamps[0] is not None else None)

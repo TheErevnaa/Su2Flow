@@ -18,7 +18,9 @@ from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QLabel, QLineEdit, QListWidget, QSpinBox,
                                QVBoxLayout, QWidget)
 
+from su2flow.own_style import setOwnStyle
 from su2flow_ui.view.widgets.narrow_widgets import WrapRowLayout
+from su2flow.unit_label import with_unit
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +81,7 @@ class NotesForm(QWidget):
         from su2flow_ui.view.results.graphics import scene_tools as st
         self._page = page
         self._items: list = []                  # ('text' | 'arrow', stored dict)
+        self._pending = False                   # a new note whose text is being typed
         self._loading = False
         self._placing = None
         tr = self.tr
@@ -111,10 +114,9 @@ class NotesForm(QWidget):
         self._size = page._reg('noteSize', QSpinBox())
         self._size.setRange(6, 96)
         self._size.setValue(18)
-        self._size.setSuffix(tr(' pt'))
         form.addRow(tr('Text'), self._text)
         form.addRow(tr('Place'), self._place)
-        form.addRow(tr('Size'), self._size)
+        form.addRow(with_unit(tr('Size'), 'pt'), self._size)
         self._form, self._fields = form, fields
         lay.addWidget(fields)
         self._hint = QLabel()
@@ -125,6 +127,7 @@ class NotesForm(QWidget):
         lay.addStretch(1)               # RG-202: room the form row keeps from before falls below, not between rows
         self._list.currentRowChanged.connect(lambda _i: self._showSelected())
         self._text.textEdited.connect(lambda _t: self._edited())
+        self._text.returnPressed.connect(self._placeNew)
         self._size.valueChanged.connect(lambda _v: self._edited())
         self._place.activated.connect(self._placeChosen)
         self._showSelected()
@@ -184,7 +187,10 @@ class NotesForm(QWidget):
         if self._loading:
             return
         kind, item = self._selected()
-        self._fields.setVisible(kind is not None)
+        if kind is not None:
+            self._pending = False
+            setOwnStyle(self._text, '')
+        self._fields.setVisible(kind is not None or self._pending)
         self._remove.setEnabled(kind is not None)
         self._say('' if self._items else self.tr('No notes yet. Add a note, then type its text and choose its place.'))
         if kind is None:
@@ -230,11 +236,50 @@ class NotesForm(QWidget):
 
     # ------------------------------------------------------------ actions
     def addNote(self) -> None:
-        self._items.append(('text', {'text': self.tr('Note'), 'corner': 'top-left', 'size': 18}))
+        """Type the text, press Enter (or Add note again), then click the place."""
+        if self._pending:
+            self._placeNew()
+            return
+        self.stopPlacing()
+        self._pending = True
+        self._loading = True
+        self._list.setCurrentRow(-1)
+        self._list.clearSelection()
+        self._text.clear()
+        self._size.setValue(18)
+        self._place.setCurrentIndex(self._place.findData(POINT))
+        self._loading = False
+        self._form.setRowVisible(self._place, True)
+        self._form.setRowVisible(self._size, True)
+        self._fields.setVisible(True)
+        self._say(self.tr('Type the text and press Enter, then click the place in the 3D view.'))
+        self._text.setFocus()
+
+    def _newItem(self, **where) -> None:
+        self._pending = False
+        self._items.append(('text', dict(text=self._text.text().strip(), size=self._size.value(), **where)))
         self._refill(len(self._items) - 1)
         self._store()
+
+    def _refusedEmpty(self) -> bool:
+        if self._text.text().strip():
+            setOwnStyle(self._text, '')
+            return False
+        setOwnStyle(self._text, 'border: 1px solid #e06658')
+        self._say(self.tr('Type the text of the note.'))
         self._text.setFocus()
-        self._text.selectAll()
+        return True
+
+    def _placeNew(self) -> None:
+        if not self._pending or self._refusedEmpty():
+            return
+        where = self._place.currentData()
+        if where != POINT:
+            self._newItem(corner=where)
+            return
+        from su2flow import note_places
+        self._askClicks(1, lambda points: self._newItem(at=note_places.free(points[0]), free=True),
+                        self.tr('Click in the 3D view where the note goes. Esc cancels.'))
 
     def removeSelected(self) -> None:
         row = self._list.currentRow()
@@ -244,8 +289,20 @@ class NotesForm(QWidget):
             self._store()
 
     def addLine(self) -> None:
+        self._pending = False
+
         def place(points):
-            self._items.append(('arrow', {'from': points[0], 'to': points[1], 'text': ''}))
+            from su2flow import note_places
+            from su2flow_ui.view.results.workspace import scene_callouts as sc
+            view = self._page._quietView()
+            renderer = sc._renderer(getattr(view, '_sceneManager', None))
+            ends = [note_places.model_point(renderer, p) if renderer is not None else None for p in points]
+            if None in ends:
+                self._showSelected()
+                self._say(self.tr('Both ends of a dimension line must be on the model. Add it again.'))
+                return
+            self._items.append(('arrow', {'from': note_places.free(points[0]), 'to': note_places.free(points[1]),
+                                          'points': ends, 'free': True, 'text': ''}))
             self._refill(len(self._items) - 1)
             self._store()
             self._text.setFocus()
@@ -257,6 +314,7 @@ class NotesForm(QWidget):
         if self._loading or kind != 'text':
             return
         where = self._place.currentData()
+        item.pop('free', None)
         if where != POINT:
             self.stopPlacing()
             for key in ('at', 'x', 'y'):
@@ -269,7 +327,8 @@ class NotesForm(QWidget):
         def place(points):
             for key in ('corner', 'x', 'y'):
                 item.pop(key, None)
-            item['at'] = points[0]
+            from su2flow import note_places
+            item['at'], item['free'] = note_places.free(points[0]), True
             self._refill(self._list.currentRow())
             self._store()
         self._askClicks(1, place, self.tr('Click in the 3D view where the note goes. Esc cancels.'))

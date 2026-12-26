@@ -40,7 +40,7 @@ def _settings(window, options):
     if qc.words(options.get("patches")) or qc.words(options.get("expressionRefs")):
         raise ValueError("Clear boundaries and expression references for the fixed seed line.")
     if options.get("displayUnit"):
-        raise ValueError("Streamlines use native SU2 units.")
+        raise ValueError("Streamlines use native units.")
     if options.get("timeMode") not in (None, "", "latest") or any(
             options.get(k) not in (None, "") for k in ("timeValue", "timeFrom", "timeTo")):
         raise ValueError("Streamlines use the latest frame or all recorded times.")
@@ -50,7 +50,7 @@ def _settings(window, options):
         raise ValueError("Use the fixed forward report with its original ten seeds and no layer settings.")
     tokens = qc.words(options.get("fields")) or ["SU2:Velocity:"]
     if "p" in tokens:
-        raise ValueError("Choose the native SU2 Pressure field or clear Fields to sample Velocity.")
+        raise ValueError("Choose the native Pressure field or clear Fields to sample Velocity.")
     return quantity_times.region(window, options), tokens
 
 
@@ -71,20 +71,26 @@ def preview(window, options):
 def _velocity(grid, dim):
     data = grid.GetPointData()
     vector = data.GetArray("Velocity")
-    if vector is None:
+    made = None
+    if vector is None and not data.HasArray("Velocity_x"):
+        from .graphic_vectors import velocity_of
+        made = velocity_of(grid)
+    if made is not None:
+        values = np.nan_to_num(made, nan=0.0, posinf=np.inf, neginf=-np.inf)     # no density: a line ends
+    elif vector is None:
         # A planar export can include zero padding. Validate any supplied Z
         # exactly as for a packed vector instead of silently projecting it.
         axes = "xyz" if data.HasArray("Velocity_z") else "xyz"[:dim]
         components = [data.GetArray("Velocity_" + k) for k in axes]
         if any(c is None or c.GetNumberOfComponents() != 1
                or c.GetNumberOfTuples() != grid.GetNumberOfPoints() for c in components):
-            raise ValueError("Load SU2 Velocity. Request PRIMITIVE in VOLUME_OUTPUT.")
+            raise ValueError("Load Velocity. Request PRIMITIVE in VOLUME_OUTPUT.")
         values = np.column_stack([vtk_to_numpy(c) for c in components])
     else:
         values = vtk_to_numpy(vector)
     if (values.ndim != 2 or values.shape[0] != grid.GetNumberOfPoints()
             or values.shape[1] not in (dim, 3) or not np.isfinite(values).all()):
-        raise ValueError("Use a finite SU2 Velocity vector at every mesh vertex.")
+        raise ValueError("Use a finite Velocity vector at every mesh vertex.")
     if values.shape[1] == 2:
         values = np.column_stack((values, np.zeros(len(values))))
     if dim == 2 and np.any(values[:, 2]):
@@ -135,10 +141,10 @@ class _Domain:
     """Walk convex linear cells by clipping each forward ray to its first exit."""
     def __init__(self, grid):
         if not grid.GetNumberOfCells() or not grid.IsA("vtkUnstructuredGrid"):
-            raise ValueError("Load a connected SU2 volume mesh.")
+            raise ValueError("Load a connected volume mesh.")
         self.dim = grid.GetCell(0).GetCellDimension()
         if self.dim not in (2, 3):
-            raise ValueError("Use a two- or three-dimensional SU2 mesh.")
+            raise ValueError("Use a two- or three-dimensional mesh.")
         for attrs in (grid.GetCellData(), grid.GetPointData()):
             ghost = attrs.GetArray("vtkGhostType")
             if ghost is not None and vtk_to_numpy(ghost).any():
@@ -156,7 +162,7 @@ class _Domain:
             return self.geometry[index]
         cell = self.grid.GetCell(index)
         if cell.GetCellType() not in ((5, 9) if self.dim == 2 else (10, 12, 13, 14)):
-            raise ValueError("Streamlines require linear SU2 triangles, quads, tets, hexes, prisms or pyramids.")
+            raise ValueError("Streamlines require linear triangles, quads, tets, hexes, prisms or pyramids.")
         ids = np.array([cell.GetPointId(i) for i in range(cell.GetNumberOfPoints())])
         points = vtk_to_numpy(cell.GetPoints().GetData()).astype(float)
         if not np.isfinite(points).all() or (self.dim == 2 and np.any(points[:, 2] != 0)):
@@ -274,7 +280,7 @@ def compute(window, options, *, overTime=False):
         if type(overTime) is not bool:
             raise ValueError("Choose a boolean over-time setting.")
         frames = quantity_times.frames(window, {"timeMode": "latest"}, overTime=overTime)
-        notes = ["Each frame is integrated independently using SU2 native point shape functions.",
+        notes = ["Each frame is integrated independently using native point shape functions.",
                  "Age integrates mesh distance divided by native speed. It is not a fluid-age field.",
                  "Tracks stop at the zone boundary. Periodic and interface crossing are unavailable."]
         series, labels = [], None
@@ -307,7 +313,7 @@ def compute(window, options, *, overTime=False):
         if overTime:
             result.seriesHeaders = ["Time", *result.headers]
             result.seriesUnits = ["s", *result.units]
-            result.series = series
+            result.series = quantity_field_units.scaled(result, series, profile=True)
         return result
     except _ERRORS as exc:
         raise qc.QuantityRefusal(str(exc)) from exc

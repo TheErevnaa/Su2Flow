@@ -48,7 +48,7 @@ def increasing(poly, grid, centers, normals, delta):
         if cell.GetCellType() == 13 and owner not in checked_prisms:
             from .quantity_volume import straight_prism_volumes
             if len(ids) != 6:
-                raise ValueError("Expected six nodes per SU2 prism.")
+                raise ValueError("Expected six nodes per prism.")
             straight_prism_volumes(xyz[ids][None, :, :])
             checked_prisms.add(owner)
         values = delta[ids]

@@ -37,6 +37,11 @@ def _name(dock: Any) -> str:
         return ''
 
 
+def _headStyle(sheet: str) -> str:
+    """The strip's sheet, for pane B's header."""
+    return sheet.replace('shell\\.output\\.strip', 'shell\\.output\\.stripB')
+
+
 class PaneHeaders(QObject):
     def __init__(self, strip: Any):
         super().__init__(strip)
@@ -174,6 +179,15 @@ class PaneHeaders(QObject):
                 a.currentChanged.connect(self._onCurrent)
                 self._watched.append(a)
 
+    def restyle(self) -> None:
+        """The sheet holds the theme's colours: pane B's header takes the new ones."""
+        if self._headB is not None:
+            from su2flow_ui.view.shell.output_strip import _style
+            try:
+                self._headB.setStyleSheet(_headStyle(_style()))
+            except RuntimeError:     # the header is gone with its area
+                pass
+
     def _buildB(self, areaB, picker: bool = True) -> None:
         """Pane B's header (split), or the tile cards' (no picker): its tools,
         then the window buttons at the right edge."""
@@ -193,7 +207,7 @@ class PaneHeaders(QObject):
         lay.addStretch(1)
         lay.addWidget(s._makeCtl(head))
         from su2flow_ui.view.shell.output_strip import _style
-        head.setStyleSheet(_style().replace('shell\\.output\\.strip', 'shell\\.output\\.stripB'))
+        head.setStyleSheet(_headStyle(_style()))
         bar = areaB.titleBar()
         tabs = bar.tabBar()
         self._hide(tabs)

@@ -63,7 +63,7 @@ def compare(mesh_name, sidecar_name, names, open_input):
                 raise ValueError(f'Empty physical boundary in {mesh_name}.')
             supplied = sidecar.readline(len(line) + 1)
             if supplied != line and supplied != line[:-1] + b'\r\n':
-                raise ValueError(f'{sidecar_name} does not match {mesh_name}. Regenerate it using SU2_DEF.')
+                raise ValueError(f'{sidecar_name} does not match {mesh_name}. Regenerate it using the mesh deformation run.')
         if sidecar.read(1):
             raise ValueError(f'Unexpected extra data in {sidecar_name}.')
     absent = sorted(set(names) - markers)
@@ -83,12 +83,12 @@ def verify(pair, spec, open_input, *, native_fem):
     A match cannot certify the translation, point coordinates or solver settings.
     """
     if native_fem:
-        raise ManualBoundaryCheck('a native FEM mesh')
+        raise ManualBoundaryCheck('a high-order mesh')
     if 'mesh' not in spec:
         raise ManualBoundaryCheck('an unsupported mesh layout')
     if (not pair or len(pair) != 2
             or not all(pair) or pair[0] == pair[1]):
-        raise ValueError('Expected one explicit periodic pair in a serial 2D SU2 mesh.')
+        raise ValueError('Expected one explicit periodic pair in a serial 2D mesh.')
     with open_input(spec['mesh']) as mesh:
         # Inspect NDIME during encoding, before consuming a 3D mesh's elements.
         expected = BytesIO(encode(mesh, periodic=True))
@@ -98,12 +98,12 @@ def verify(pair, spec, open_input, *, native_fem):
             if line.startswith(b'MARKER_TAG= '):
                 markers.add(line[len(b'MARKER_TAG= '):-1].decode('utf8'))
             elif line == b'MARKER_ELEMS= 0\n':
-                raise ValueError('Empty physical boundary in the periodic SU2 mesh.')
+                raise ValueError('Empty physical boundary in the periodic mesh.')
             # Bound the read even for a supplied file with no newline.
             supplied = sidecar.readline(len(line) + 1)
             if supplied != line and supplied != line[:-1] + b'\r\n':
                 raise ValueError('boundary.dat does not match the staged periodic mesh. '
-                                 'Regenerate it using SU2_DEF for this mesh.')
+                                 'Regenerate it using the mesh deformation run for this mesh.')
         if sidecar.read(1):
             raise ValueError('Unexpected extra data in boundary.dat for the periodic mesh.')
     if not set(pair).issubset(markers):

@@ -6,6 +6,7 @@ import re
 from tempfile import TemporaryDirectory
 
 from . import fem_mesh, su2_reading
+from .job_files import is_mesh_of
 from .mesh_setup import assignments
 from .run_status import successful_status
 
@@ -180,8 +181,14 @@ def deformation_output(project,source):
                     or not record.is_file() or not manifest.is_file()):
                 continue
             data=json.loads(manifest.read_text(encoding='utf8'))
-            if (data['mode']!='deformation' or data['version']!='8.6.0'
-                    or data['target']!='Linux' or data['sha256'][data['mesh']]!=source):
+            if (data['mode'] not in ('deformation','optimization') or data['version']!='8.6.0'
+                    or data['target']!='Linux' or not is_mesh_of(data,source)):
+                continue
+            if data['mode']=='optimization':        # also when it was stopped: its last finished design
+                from .run_results import design_mesh
+                mesh=design_mesh(folder)
+                if mesh:
+                    candidates.append((record.stat().st_mtime_ns,mesh.parent,dict(data,mesh_output=mesh.name),{}))
                 continue
             run=json.loads(record.read_text(encoding='utf8'))
             if not successful_status(folder, run):
@@ -190,7 +197,7 @@ def deformation_output(project,source):
         except (OSError,ValueError,KeyError,TypeError,AttributeError):
             continue
     if not candidates:
-        raise ValueError('Complete an SU2 8.6.0 deformation run with this project mesh first.')
+        raise ValueError('Complete a deformation run with this project mesh first.')
     _,folder,data,run=max(candidates,key=lambda row:row[:2])
     path=folder/filename(data['mesh_output'])
     if path.is_symlink() or path.resolve().parent!=folder or not path.is_file():
@@ -198,6 +205,6 @@ def deformation_output(project,source):
     raw=HashedBytes(path.read_bytes())
     checked='mesh_output_sha256' in run
     if checked and raw.digest!=run['mesh_output_sha256']:
-        raise ValueError('The deformation output changed after SU2_DEF finished. Run again.')
+        raise ValueError('The deformation output changed after the mesh deformation run finished. Run again.')
     return path,raw,checked,data['sha256'].get('case.cfg')
 

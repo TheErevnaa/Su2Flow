@@ -113,7 +113,7 @@ def _phase_note(prefix,name,required,refs,phases):
     primal,adjoint=(sorted(k for k in keys if phases[k]==p) for p in ('primal','adjoint'))
     if primal and adjoint:
         raise ValueError(f"{prefix} needs both primal {', '.join(primal)} and adjoint {', '.join(adjoint)}. "
-                         'SU2 cannot evaluate both in one pass. Save separate Functions and '
+                         'The solver cannot evaluate both in one pass. Save separate Functions and '
                          'combine their histories after export.')
     if not keys:
         return ''
@@ -123,9 +123,9 @@ def _phase_note(prefix,name,required,refs,phases):
     dependencies=sorted(k for k,index in refs if index is None and key in required.get(k,()))
     if dependencies:
         return (f'{prefix} depends on {dependencies[0]}, which needs {key} in the {phase} pass. '
-                f'In the {other} pass SU2 can substitute zero for a skipped output. '
+                f'In the {other} pass the solver can substitute zero for a skipped output. '
                 'Do not use that result.')
-    return (f'{prefix} needs {key} in the {phase} pass. SU2 can write zero for this '
+    return (f'{prefix} needs {key} in the {phase} pass. The solver can write zero for this '
             f'Function in the {other} pass when it skips the calculation.')
 
 
@@ -138,13 +138,13 @@ def _history(prefix,op,profile,refs,custom):
             raise ValueError(f'{prefix} needs history values. Use Probe or a surface operation for {key}.')
         text=problem(solver,key,index,custom,flamelet)
         if text and op=='Function' and profile.get('math_problem')=='DISCRETE_ADJOINT':
-            notes.append(f'{prefix} {text} SU2 ignores this Function and writes zero.')
+            notes.append(f'{prefix} {text} the solver ignores this Function and writes zero.')
         elif text:
             raise ValueError(f'{prefix} {text}')
         elif 'active' in profile:
             missing=unmet(solver,key,profile['active'],index,custom,flamelet)
             if missing:
-                notes.append(f"{prefix} reads {key}. SU2 writes this field only with {' and '.join(missing)}.")
+                notes.append(f"{prefix} reads {key}. The solver writes this field only with {' and '.join(missing)}.")
     return notes
 
 

@@ -77,7 +77,7 @@ class GraphicsViewportHost(QWidget):
         self._cardState = state
         messages = {
             'no-mesh': self.tr('No mesh loaded. Open or load a mesh first.'),
-            'no-results': self.tr('No results found. Run SU2 or import results, then refresh.'),
+            'no-results': self.tr('No results found. Run the solver or import results, then refresh.'),
             # 'no-surfaces' card removed (GUI register 590, owner yes 2026-12-10)
             'no-graphics': self.tr('Create a graphic to visualize the available surfaces.'),
             'loading': self.tr('Loading results...'),
@@ -234,7 +234,7 @@ class GraphicsViewportHost(QWidget):
         if not notSupported(graphic):
             return False
         from su2flow_ui.view.results.graphics import results_notice
-        results_notice.tell(self.tr('{} is not supported for SU2 results. It stays in the project.').format(graphic.name))
+        results_notice.tell(self.tr('{} is not supported for results. It stays in the project.').format(graphic.name))
         return True
 
     def addGraphic(self, graphic) -> bool:
@@ -253,6 +253,8 @@ class GraphicsViewportHost(QWidget):
                 ok = bool(self._view.addOverlayGraphic(graphic))
             except Exception:
                 logger.exception('failed to overlay graphics object')
+                from su2flow_ui.view.results.graphics import results_notice
+                results_notice.tell(self.tr('{} could not be drawn (see log).').format(graphic.name))
                 return False
         else:
             ok = self.showGraphic(graphic)

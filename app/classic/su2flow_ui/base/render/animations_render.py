@@ -140,12 +140,15 @@ class RecipeRecorder(VideoRecorder):
             w2i.SetInputBufferTypeToRGBA()
         else:
             w2i.SetInputBufferTypeToRGB()
+        from su2flow_ui.base.render import export_ink
+        restoreInk = export_ink.dressed(renderWindow, (1.0, 1.0, 1.0) if self._transparent else None, w2i.GetScale()[0])
         w2i.ReadFrontBufferOff()
         try:
             settleBeforeCapture()      # GH S11: off-thread overlays in place
             renderWindow.Render()
             w2i.Update()
         finally:
+            restoreInk()
             if restore is not None:
                 restore()
         img = w2i.GetOutput()

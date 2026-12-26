@@ -29,7 +29,7 @@ class NewProjectWidget(QWidget):
         validator = QRegularExpressionValidator(QRegularExpression(r'[^\s\\/:*?"<>|][^\\/:*?"<>|]*'))
         self._ui.projectName.setValidator(validator)
         self._ui.projectName.inputRejected.connect(self._nameRejected)
-        self._ui.projectLocation.setToolTip(self.tr('Use Browse... to choose the folder. This box takes no typing.'))
+        self._ui.projectLocation.setToolTip(self.tr('Type or paste the folder, or use Browse...'))
 
         location = str(path.resolve() if path and path.exists() else Path.home())
         self._ui.projectLocation.setText(location)
@@ -69,6 +69,7 @@ class NewProjectWidget(QWidget):
 
     def _connectSignalsSlots(self):
         self._ui.projectName.textChanged.connect(self._updateProjectPath)
+        self._ui.projectLocation.textChanged.connect(self._updateProjectPath)
         self._ui.suffix.currentIndexChanged.connect(self._suffixChanged)
         self._ui.select.clicked.connect(self._selectLocation)
 
@@ -77,7 +78,8 @@ class NewProjectWidget(QWidget):
         self._updateProjectPath()
 
     def _selectLocation(self):
-        self._dialog = QFileDialog(self, self.tr('Select Location'), self._ui.projectLocation.text())
+        from su2flow.file_places import FOLDER, start
+        self._dialog = QFileDialog(self, self.tr('Select Location'), start(self, self._ui.projectLocation.text(), FOLDER))
         self._dialog.setFileMode(QFileDialog.FileMode.Directory)
         self._dialog.fileSelected.connect(self._locationSelected)
         self._dialog.open()
@@ -90,8 +92,10 @@ class NewProjectWidget(QWidget):
         self._validatedPath = None
         self._taken = ''
 
-        if not self._ui.projectName.text():
-            self._ui.validationMessage.clear()
+        problem = self._locationProblem()
+        if problem or not self._ui.projectName.text():
+            self._ui.validationMessage.setWordWrap(True)
+            self._ui.validationMessage.setText(problem)
         elif path.exists():
             # A1 P3: name the folder that exists, not its location.
             self._taken = self.tr('{0} already exists.').format(path)
@@ -101,6 +105,17 @@ class NewProjectWidget(QWidget):
             self._validatedPath = path
 
         self.pathChanged.emit(self._validatedPath)
+
+    def _locationProblem(self) -> str:
+        """Why no project can be made in the folder of the box, or nothing."""
+        location = self._ui.projectLocation.text()
+        if not location.strip():
+            return self.tr('Type the folder of the project, or use Browse...')
+        if not Path(location).is_absolute():
+            return self.tr('Give the full path of the folder.')
+        if not os.path.isdir(location):
+            return self.tr('The folder {0} does not exist.').format(location)
+        return ''
 
     def _locationSelected(self, dir):
         self._ui.projectLocation.setText(str(Path(dir).resolve()))

@@ -5,7 +5,7 @@ def _context(window):
     from su2_results import active
     from .interface_checks import snapshot
     if not active(window):
-        raise ValueError('Load an SU2 mesh in this project first.')
+        raise ValueError('Load a mesh in this project first.')
     if window.su2_document.pending:
         raise ValueError('Apply or revert pending desktop edits first.')
     return list(window.su2_blocks), list(window.su2_geometry[1].zones), snapshot(window.su2_document.session.case)
@@ -55,7 +55,7 @@ def coupled(names, zones, spec):
     return dict(interfaces=check_interfaces(zones, spec),
                 actuator_disks=[dict(region=name, pairs=check_disks(zone, spec['disks'].get(scope, ())))
                                 for name, zone, scope in zip(names, zones, scopes)],
-                limits='Initial geometry only. SU2 8.6.0 sets no limit on gaps or face sizes.')
+                limits='Initial geometry only. The solver sets no limit on gaps or face sizes.')
 
 
 def commands(window):

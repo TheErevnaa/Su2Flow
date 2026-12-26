@@ -79,8 +79,8 @@ TOOL_SLOTS = ('view', 'split', 'select', 'probe', 'display', 'charts', 'clip')
 _SLOT_TEXT = {'view': 'View ▾', 'split': 'Split ▾', 'select': 'Select',
               'probe': 'Probe', 'display': 'Display', 'charts': 'Charts',
               'clip': 'Clip plane'}
-_CONTROL_TIP = {'axis': 'Origin axes', 'cubeAxis': 'Cube axes', 'fit': 'Fit',
-                'perspective': 'Perspective / orthographic', 'alignAxis': 'Snap to the closest axis',
+_CONTROL_TIP = {'axis': 'Origin axes', 'cubeAxis': 'Cube axes', 'fit': 'Fit. Right-click: Fit to the body',
+                'perspective': 'Perspective / parallel view', 'alignAxis': 'Snap to the closest axis',
                 'rotate': 'Rotate 90°', 'rotationCenter': 'Rotation centre', 'ruler': 'Ruler'}
 #: icon-only slots on the bars: drawn icons, which need no symbol font; the name stays the tooltip
 _SLOT_ICON = {'select': 'navigate-outline', 'probe': 'locate-outline',
@@ -447,7 +447,7 @@ class EdgeBar(QWidget):
         return self._held
 
     def setSpan(self, x: int, right: int) -> None:
-        """TB-TOP: centre the tools between ``x`` and ``right`` (the free view), where they fit."""
+        """TB-TOP: the tools start at ``x``, the left of the free view (``right`` is its other end)."""
         self._span = (x, right)
 
     def contentOpacity(self) -> float:
@@ -477,9 +477,9 @@ class EdgeBar(QWidget):
             g = BAR_GAP
             if self.edge == 'top':
                 w = max(0, min(r.width() - 2 * g, hint.width() + 2))
-                # centred on the room between the panels, so it follows them
-                x0, x1 = self._span if self._span is not None else (r.x(), r.x() + r.width())
-                x = min(max(x0 + (x1 - x0 - w) // 2, r.x() + g), r.x() + r.width() - g - w)
+                # a fixed distance from the left of the free view: the buttons keep their places
+                x0 = self._span[0] if self._span is not None else r.x()
+                x = max(r.x() + g, min(x0 + g, r.x() + r.width() - g - w))
                 r = QRect(x, r.y() + g, w, r.height())
             else:
                 r = QRect(r.x() - g, r.y() + g, r.width(),
@@ -597,7 +597,7 @@ def _pinIcon() -> QIcon:
     return QIcon(PaintedIconEngine(draw))
 
 
-def paintedGlyphIcon(ch: str, off: str, on: str, px: int = 16) -> QIcon:
+def paintedGlyphIcon(ch: str, off: str, on: str, px: int = 16, dot: str = '') -> QIcon:
     """`ch` in the chrome's glyph face, `off` unchecked and `on` checked or
     hovered. The glyph's tight ink box is fitted inside the icon rectangle
     (never more than `px` tall), so tall glyphs are not clipped."""
@@ -621,6 +621,11 @@ def paintedGlyphIcon(ch: str, off: str, on: str, px: int = 16) -> QIcon:
         # centre the INK (tight box) on the rectangle, not the line box
         p.drawText(QPointF(rect.center().x() - ink.center().x(),
                            rect.center().y() - ink.center().y()), ch)
+        if dot:     # a small mark in the top right corner
+            size = max(3.0, side / 4)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(dot))
+            p.drawEllipse(QRectF(rect.right() + 1 - size, rect.top(), size, size))
 
     return QIcon(PaintedIconEngine(draw))
 
@@ -871,6 +876,8 @@ class ViewportChrome(QObject):
         for e, anchor in _EDGE_ANCHOR.items():
             host.add(self._bars[e], anchor)
         self._shown = {e: True for e in I.EDGES}
+        from su2flow_ui.view.shell.top_bar_overflow import TopBarOverflow
+        self._more = TopBarOverflow(self)
         self._buildLayouts()
         self._applyLayouts()
         self._dead = False
@@ -1242,7 +1249,7 @@ class ViewportChrome(QObject):
             return
         lay = self._bars['top']._layout
         lay.invalidate()
-        need = lay.sizeHint().width() + 2
+        need = lay.sizeHint().width() + 2 + self._more.extra()
         if not self._merged:
             # as a row: the rail's own hint is one tool wide
             need += self._seps['slots'].width() + self._seps['right'].height() + sum(
@@ -1253,6 +1260,7 @@ class ViewportChrome(QObject):
             self._merged = merged
             self._applyLayouts()
             self.railMergedChanged.emit(merged)
+        self._more.fit(room)
 
     # -- peek -------------------------------------------------------------------------
     def pointerMoved(self, pos: QPoint) -> None:
@@ -1374,6 +1382,7 @@ class ViewportChrome(QObject):
             right.addStretch(1)
             right.addWidget(self._pinBtns['right'], 0, Qt.AlignmentFlag.AlignHCenter)
         top.addStretch(1)
+        top.addWidget(self._more.button)
         top.addWidget(self._pinBtns['top'])
         bot = self._bars['bot'].contentLayout()
         if self._botWidget is not None:
@@ -1387,11 +1396,13 @@ class ViewportChrome(QObject):
         self._seps['right'].setVertical(row)
         self._slotLayout.setDirection(QBoxLayout.Direction.LeftToRight
                                       if row else QBoxLayout.Direction.TopToBottom)
+        self._more.apply()
 
     def _applyLayouts(self) -> None:
         self._buildLayouts()
         for g in [*self._groups.values(), self._slotHost]:
             g.show()
+        self._more.fit(self._regions.tbTop.w - 2 * BAR_GAP if self._regions is not None else 0)
         self._refresh()
 
     def _onThemeChanged(self, *_) -> None:

@@ -127,6 +127,13 @@ def scaled(frame, ref):
     return out.rename(columns=names)
 
 
+def _region(editor, ed):
+    try:
+        return editor._currentRegion(ed) or ''
+    except AttributeError:      # an editor without a list of zones
+        return ''
+
+
 def install(pp, builder):
     from su2flow_ui.app import app
     from su2flow_ui.view.results.plots import plot_editor_builder as editor
@@ -145,7 +152,8 @@ def install(pp, builder):
         if ed._yScale.currentData() != 'ref':
             # Use the original sampler and normalization, before the outer
             # FoamFlow wrapper applies its kinematic pressure display rule.
-            return await editor.PlotBuilderMixin.computeFrame(ed)
+            from .plot_units import shown_frame
+            return shown_frame(await editor.PlotBuilderMixin.computeFrame(ed), ed.kind(), _region(editor, ed))
         # A refused replot must not leave an earlier frame exportable.
         try:
             ref = resolve(app.window, ed)

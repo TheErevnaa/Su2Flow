@@ -2,6 +2,8 @@
 from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QComboBox
 from .boundary_names import shown
+from .operating import flow_type
+from .optimization_pages import LinkLine
 
 LABELS={'TD_CONDITIONS':'Thermodynamic state','REYNOLDS':'Reynolds number',
         'CONSTANT':'Constant','BOUSSINESQ':'Boussinesq','VARIABLE':'Variable','FLAMELET':'Flamelet',
@@ -9,6 +11,9 @@ LABELS={'TD_CONDITIONS':'Thermodynamic state','REYNOLDS':'Reynolds number',
         'INC_IDEAL_GAS':'Ideal gas','INC_IDEAL_GAS_POLY':'Ideal gas with polynomial heat capacity',
         'DENSITY_BASED':'Density-based','PRESSURE_BASED':'Pressure-based',
         'DIRECT':'Direct','CONTINUOUS_ADJOINT':'Continuous adjoint','DISCRETE_ADJOINT':'Discrete adjoint'}
+
+
+FIRST_STEP = 'Choose the Flow Type first.'       # a new project; the installation test looks for it
 
 
 def document():
@@ -19,16 +24,27 @@ def document():
 def bind(page):
     from .desktop_forces import Operating
     page.su2_operating=Operating(page)
-    page.revert.clicked.connect(lambda:document().revert_pending())
+    from . import physics_choice
+    physics_choice.bind(page,document)
     for box,key in [(page.su2_algorithm,'KIND_INCOMP_SYSTEM'),(page.su2_problem,'MATH_PROBLEM'),
                     (page.su2_scheme,'CONV_NUM_METHOD_FLOW')]:
         box.activated.connect(lambda _,b=box,k=key:commit(page,k,b.currentData()))
     page.su2_mach.textEdited.connect(lambda text:stage(page,'MACH_NUMBER',text))
     page.su2_mach.editingFinished.connect(lambda:finish_mach(page))
     from .field_errors import watch
-    watch(page.su2_mach,'MACH_NUMBER · Freestream Mach number.')
-    page._flowTypeCombo.currentIndexChanged.connect(lambda _:page.reload())
-    page._flowTypeCombo.activated.connect(lambda _:store_choice(page))
+    watch(page.su2_mach,'Freestream Mach number.\nSU2 name: MACH_NUMBER')
+    def flow_changed(_):
+        doc=document()
+        if doc is None or doc.bound is not None:    # else reload() would reset the box before activated arrives
+            page.reload()
+    page._flowTypeCombo.currentIndexChanged.connect(flow_changed)
+    page._flowTypeCombo.activated.connect(lambda index:choose_flow(page,index))
+    page.flow_note.linkActivated.connect(lambda target:follow(page.window(),target))
+    page.flow_choose.linkActivated.connect(lambda target:follow(page.window(),target))
+    page.flow_defaults.clicked.connect(lambda:use_defaults(page))
+    page.flow_keep.clicked.connect(lambda:keep_refused(page))
+    from su2flow_ui.view.theming import themeManager
+    themeManager.themeChanged.connect(page.recolor)
     page._ui.transient_.toggled.connect(lambda _:page.reload())
     def choose_time(transient):                 # refresh() can reset the buttons before clicked arrives
         doc=document()
@@ -42,6 +58,129 @@ def bind(page):
             store_choice(page)
     page._ui.steady.clicked.connect(lambda:choose_time(False))
     page._ui.transient_.clicked.connect(lambda:choose_time(True))
+
+
+class Links(LinkLine):
+    """A line with one or more links. Tab goes from link to link and then on. Qt alone can keep the key at the last one."""
+    at=0
+
+    def setText(self,text):
+        if text!=self.text():                   # a new text takes the mark from the link
+            super().setText(text)
+
+    def focusInEvent(self,event):
+        self.at=0
+        super().focusInEvent(event)
+
+    def focusNextPrevChild(self,forward):
+        if not self.hasSelectedText():          # no focus event comes while the window is not the active one
+            super().focusNextPrevChild(True)
+        step=self.at+(1 if forward else -1)
+        if 0<=step<self.text().count('<a '):
+            self.at=step
+            return super().focusNextPrevChild(forward)
+        self.at=0
+        return self.parentWidget().focusNextPrevChild(forward)
+
+
+def link(target,text):
+    from html import escape
+    from su2flow_ui.view.theming import status_colors
+    return f'<a href="{escape(target)}" style="color:{status_colors.accent()}">{escape(text)}</a>'
+
+
+def follow(window,target):
+    """Go to the page of a link: 'general', 'models' or a setting with its zone such as 'master/SOLVER'."""
+    if target=='general':
+        if window.navigateToMenu('MENU_SETUP_GENERAL'):
+            from su2flow_ui.view.setup.general.general_page import GeneralPage
+            for page in window.findChildren(GeneralPage):
+                page._flowTypeCombo.setFocus()
+        return
+    if target=='models':
+        window.navigateToMenu('MENU_SETUP_MODELS')
+        return
+    from .optimization_pages import open_key
+    scope,_,key=target.partition('/')
+    if not open_key(window,key,scope) and key.startswith('MARKER_'):
+        window.navigateToMenu('MENU_SETUP_BOUNDARY_CONDITIONS')
+
+
+def choose_flow(page,index):
+    """The first choice of a new case. With an open solver or turbulence model the shell has no model to follow."""
+    doc=document()
+    if doc is None:
+        return
+    if doc.bound is not None:
+        store_choice(page)
+        return
+    problem=''
+    try:
+        doc.choose_flow(page._flowTypeCombo.itemData(index)=='compressible')
+        doc.current()
+    except (ValueError,ArithmeticError) as exc:
+        problem=str(exc)
+    doc.refresh()
+    if problem:
+        page._solverPreviewSummary.setText(shown(problem))
+
+
+def use_defaults(page):
+    doc=document()
+    try:
+        doc.current()
+        doc.use_defaults()
+    except (ValueError,ArithmeticError) as exc:
+        page._solverPreviewSummary.setText(shown(exc))
+
+
+def keep_refused(page):
+    document().flow_review=None
+    page.reload()
+
+
+def name_of(session,key):
+    from .boundary_names import label
+    if key.startswith('MARKER_'):
+        return label(key)
+    return 'Flow scheme' if key=='CONV_NUM_METHOD_FLOW' else session.schema.get(key).label or key
+
+
+def show_review(page,doc,unset):
+    """Below Flow Type: why there is nothing to choose, or what the new solver refuses."""
+    from html import escape
+    from .plain_names import name
+    session=doc.session
+    solver=session.case.get('SOLVER').value
+    text=''
+    if not unset and flow_type(session.case) is None:
+        text=(f'This case uses {escape(name("SOLVER",solver))} ({escape(solver)}), so it has no flow type. '
+              +link('master/SOLVER','Change the solver under More settings'))
+    elif doc.bound is None and not unset:
+        text='No turbulence model is chosen. '+link('models','Choose SA or SST in Models → Viscous model')
+    page.flow_note.setText(text)
+    page.flow_note.setVisible(bool(text))
+    rows,choose=doc.open_review()
+    zones=session.zones()
+    def place(scope,key):
+        return (zones.get(scope,scope)+' · ' if scope!='master' else '')+name_of(session,key)
+    from su2flow_ui.view.main_window.navigator_view import MenuItem
+    closed=page.window()._navigatorView._menu[MenuItem.MENU_SETUP_BOUNDARY_CONDITIONS.value].isDisabled() if choose else False
+    kind='compressible' if flow_type(session.case) else 'incompressible'
+    lines=[f'The solver refuses these settings for {kind} flow:'] if rows else []
+    for scope,key,value,new in rows:
+        default=session.case.get(key,scope).default
+        default=new or {True:'YES',False:'NO'}.get(default,str(default))
+        lines.append(f'• {place(scope,key)}: {name(key,value)} → {name(key,default)}')
+    page.flow_refused.setText('\n'.join(lines))
+    page.flow_refused.setToolTip('\n'.join('SU2 name: '+key for _,key,_,_ in rows))
+    page.flow_refused.setVisible(bool(rows))
+    page.flow_defaults.setVisible(bool(rows))
+    page.flow_choose.setText((f'Choose again for {kind} flow: '+
+                              ', '.join(place(scope,key)+' (load the mesh first)' if key.startswith('MARKER_') and closed
+                                        else link(scope+'/'+key,place(scope,key)) for scope,key,_ in choose)) if choose else '')
+    page.flow_choose.setVisible(bool(choose))
+    page.flow_keep.setVisible(bool(rows or choose))
 
 
 def store_choice(page):
@@ -84,7 +223,7 @@ def commit(page,key,text):
         page._solverPreviewSummary.setText(shown(exc))
         if key=='MACH_NUMBER':
             page.su2_mach.selectAll()
-            page.su2_mach.setToolTip('MACH_NUMBER · '+str(exc))
+            page.su2_mach.setToolTip(str(exc)+'\nSU2 name: MACH_NUMBER')
 
 
 def populate(box,values,current,enabled,reason,retained=False,key=''):
@@ -105,20 +244,22 @@ def populate(box,values,current,enabled,reason,retained=False,key=''):
         box.setToolTip(reason)
 
 
-FLOW_TIP=('Compressible or incompressible flow.\nFor heat conduction choose HEAT_EQUATION and for structural mechanics '
-          'ELASTICITY, under SU2 settings → Solver → Solver Type.')
+FLOW_TIP=('Compressible or incompressible flow.\nFor heat conduction choose Heat in a solid and for structural '
+          'mechanics Structure, under Physics.')
 
 
 def show_flow_type(page,unset):
-    """Without a solver no flow type is chosen. It follows from the solver, so there is nothing to pick yet."""
+    """The first choice of a case, so the box is always active. Without a solver nothing is chosen yet."""
     from su2flow_ui.coredb.general_db import GeneralDB
     box=page._flowTypeCombo
-    box.setEnabled(not unset)
+    doc=document()
+    held=flow_type(doc.session.case) if doc.bound is None else None     # a RANS case without a model
     box.setPlaceholderText('Not chosen')
     box.setToolTip(FLOW_TIP)
-    if unset or box.currentIndex()<0:
+    if unset or held is not None or box.currentIndex()<0:
+        compressible=GeneralDB.isCompressible() if held is None else held
         with QSignalBlocker(box):
-            box.setCurrentIndex(-1 if unset else box.findData('compressible' if GeneralDB.isCompressible() else 'incompressible'))
+            box.setCurrentIndex(-1 if unset else box.findData('compressible' if compressible else 'incompressible'))
 
 
 FAMILY={'HEAT_EQUATION':'heat transfer','ELASTICITY':'structural','MULTIPHYSICS':'multiphysics'}
@@ -138,6 +279,8 @@ def preview(page):
     solver=case.get('SOLVER').value
     unset=doc.bound is None and solver in (None,'NONE')
     show_flow_type(page,unset)
+    from . import physics_choice
+    physics_choice.show(page,case)
     compressible=page._flowTypeCombo.currentData()=='compressible'
     mode='transient' if page._ui.transient_.isChecked() else 'steady'
     advanced=doc.bound is None and not unset
@@ -145,21 +288,20 @@ def preview(page):
     turbulence='—'
     family='compressible' if compressible else 'incompressible'
     if unset:
-        solver='Choose a solver'
+        solver='Choose a flow type'
         family='—'
-        message=('Choose a solver under SU2 settings to keep this configuration.'
-                 if doc.loaded or case.modified else
-                 'Choose a solver under SU2 settings or File → New SU2 configuration…')
-        message+='\nSolver Type HEAT_EQUATION is heat conduction, ELASTICITY is structural mechanics.'
+        message=(FIRST_STEP+' Models has the turbulence model and the energy equation.\n'
+                 'Physics above also has Heat in a solid, which is heat conduction, and Structure.')
     elif advanced:
         mode='transient' if case.get('TIME_DOMAIN').value else 'steady'
         family=FAMILY.get(solver,'incompressible' if solver.startswith('INC_') else 'compressible')
-        message=f'{solver} · {mode} · Edit in SU2 settings'
+        message=f'{solver} · {mode} · Edit under More settings'
         if solver in ('RANS','INC_RANS','FEM_LES'):
             key='KIND_SGS_MODEL' if solver=='FEM_LES' else 'KIND_TURB_MODEL'
             turbulence=str(case.get(key).value or '—')
             if not doc.session.field(key)['selection']['selectable']:
-                message=f'{solver} · Choose {key} in Models → SU2 settings.'
+                message=(f'{solver} · Choose SA or SST in Models → Viscous model.' if solver!='FEM_LES' else
+                         f'{solver} · Choose {key} in Models → More settings.')
     else:
         try:
             solver,turbulence=MODELS[selected_model()]
@@ -167,10 +309,10 @@ def preview(page):
             message=' · '.join([solver,mode]+([turbulence] if turbulence!='NONE' else []))
         except (KeyError,ValueError):
             solver='—'
-            message='The saved turbulence model has no SU2 equivalent. Choose one in Models → Turbulence.'
+            message='The saved turbulence model has no equivalent. Choose one in Models → Viscous model.'
             page._execFailed=True
-    page.revert.setVisible(bool(doc.pending))
     refresh(page,doc,advanced,compressible)
+    show_review(page,doc,unset)
     fluid=case.get('FLUID_MODEL').value if solver not in ('HEAT_EQUATION','ELASTICITY','MULTIPHYSICS') else None
     zones=', '.join(doc.session.zones().values()) or 'single zone'
     for name,text in dict(execution='SU2 8.6.0 · '+PLATFORM,solver=solver,application='SU2_CFD',family=family,
@@ -196,19 +338,19 @@ def refresh(page,doc,advanced,compressible):
             (page._ui.transient_ if transient else page._ui.steady).setChecked(True)
     problem=value('MATH_PROBLEM')
     enabled=not advanced and not compressible
-    page.su2_form.setRowVisible(page._flowTypeCombo,not advanced)
+    page.su2_form.setRowVisible(page._flowTypeCombo,not advanced or flow_type(case) is not None)
     page.su2_form.setRowVisible(page.su2_algorithm,not advanced)
     algorithm=value('KIND_INCOMP_SYSTEM') if enabled else 'DENSITY_BASED'
     options=session.options('KIND_INCOMP_SYSTEM') if enabled else [algorithm]
     if problem!='DIRECT':
         options=[v for v in options if v!='PRESSURE_BASED']
     populate(page.su2_algorithm,options,algorithm,enabled,
-             'KIND_INCOMP_SYSTEM · Incompressible flow formulation.' if enabled else
-             'Compressible SU2 flow uses the density-based formulation.',key='KIND_INCOMP_SYSTEM')
+             'Incompressible flow formulation.\nSU2 name: KIND_INCOMP_SYSTEM' if enabled else
+             'Compressible flow uses the density-based formulation.',key='KIND_INCOMP_SYSTEM')
     pressure=algorithm=='PRESSURE_BASED'
     populate(page.su2_problem,session.options('MATH_PROBLEM'),problem,not pressure,
              'Pressure-based incompressible flow requires Direct.' if pressure else
-             'MATH_PROBLEM · Choose the direct or adjoint equations.')
+             'Choose the flow solution or the adjoint equations.\nSU2 name: MATH_PROBLEM')
     # Keep a path back to Direct when an imported configuration is incompatible.
     if pressure and problem!='DIRECT':
         populate(page.su2_problem,['DIRECT'],problem,True,'Select Direct or change the incompressible formulation.')
@@ -229,13 +371,13 @@ def refresh(page,doc,advanced,compressible):
                 explain(box,'CONV_NUM_METHOD_FLOW')
             box.setPlaceholderText(str(scheme)+' (incompatible)')
             box.setCurrentIndex(-1)
-            box.setToolTip('CONV_NUM_METHOD_FLOW · Select a compatible scheme before running.')
+            box.setToolTip('Select a compatible scheme before running.\nSU2 name: CONV_NUM_METHOD_FLOW')
     page.su2_form.setRowVisible(page.su2_mach,compressible and not advanced)
     mach=case.get('MACH_NUMBER')
     text=doc.pending.get(('master','MACH_NUMBER'),mach.raw if mach.is_set else '')
     if text!=page.su2_mach.text():
         page.su2_mach.setText(text)
     if ('master','MACH_NUMBER') not in doc.pending:
-        page.su2_mach.setToolTip('MACH_NUMBER · Freestream Mach number.')
+        page.su2_mach.setToolTip('Freestream Mach number.\nSU2 name: MACH_NUMBER')
     page.su2_mach.setPlaceholderText('Default '+str(float(mach.value)) if not mach.is_set else '')
 

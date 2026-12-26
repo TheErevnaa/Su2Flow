@@ -4,7 +4,7 @@ from su2flow_ui.base.model.model import Models
 from su2flow_ui.view.setup.models.energy_dialog_ui import Ui_EnergyDialog
 from su2flow_ui.view.widgets.fit_height import fitHeight
 from .boundary_names import shown
-from .operating import energy
+from .operating import FLOW,energy
 
 KEY='INC_ENERGY_EQUATION'
 
@@ -29,9 +29,22 @@ def status():
         return 'Review energy setting'
     if solver=='ELASTICITY':
         return 'Off'
+    if solver in (None,'NONE'):
+        return 'Choose the Flow Type first'
     if enabled is None:
         return 'Solver settings'
-    return ('Include' if enabled else 'Not Include')+(' (automatic)' if reason else '')
+    return ('Include' if enabled else 'Off')+(' (automatic)' if reason else '')
+
+
+def way(solver):
+    """(target, text) of the link to the page that decides about the energy, or None when this form or SU2 does."""
+    if solver in FLOW or solver=='HEAT_EQUATION':
+        return None
+    if solver=='MULTIPHYSICS':
+        return 'master/'+KEY,'Open More settings of Models'
+    if solver in (None,'NONE'):
+        return 'general','Open General'
+    return 'master/SOLVER','Open the solver in General'
 
 
 class EnergyDialog(QDialog):
@@ -39,10 +52,16 @@ class EnergyDialog(QDialog):
         super().__init__(parent)
         ui=self._ui=Ui_EnergyDialog()
         ui.setupUi(self)
+        from .desktop_general import Links
         self.note=QLabel(self)
         self.note.setWordWrap(True)
+        self.go=Links()
+        self.go.hide()
+        self.go.linkActivated.connect(self.follow)
         self.setMinimumWidth(300)
         ui.verticalLayout_2.insertWidget(1,self.note)
+        ui.verticalLayout_2.insertWidget(2,self.go)
+        ui.verticalLayout_2.insertStretch(3,1)       # the free height goes below the text
         fitHeight(self)
         doc=document()
         try:
@@ -59,10 +78,21 @@ class EnergyDialog(QDialog):
         if self.repair:
             reason+=' Choose OK to change INC_ENERGY_EQUATION to NO.'
         self.note.setText(shown(reason or 'Solve for temperature in incompressible flow.'))
+        from .desktop_general import link
+        target=way(solver)
+        if target:
+            self.go.setText(link(*target))
+            self.go.show()
         if enabled is not None:
             (ui.include if enabled else ui.notInclude).setChecked(True)
         ui.groupBox.setEnabled(not reason)
         ui.groupBox.setToolTip('INC_ENERGY_EQUATION'+(' · '+reason if reason else ''))
+
+    def follow(self,target):
+        from .desktop_general import follow
+        window=document().window
+        self.reject()
+        follow(window,target)
 
     def accept(self):
         if self.original is None:

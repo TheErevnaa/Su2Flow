@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from su2flow_ui.view.theming.icons import drawnIcon
 from su2flow_ui.base.render.image_recipes_store import timePlaces, timeSlack
+from su2flow.unit_label import with_unit
 
 logger = logging.getLogger(__name__)
 
@@ -997,10 +998,8 @@ class AnimationsPage(QWidget):
         self._editor.setFrameShape(QFrame.Shape.StyledPanel)
         box = QVBoxLayout(self._editor)
         box.addLayout(self._buildHeader())
-        self._note = QLabel('')
+        self._note = PathNote()
         self._note.setObjectName('results.animations.note')
-        self._note.setWordWrap(True)
-        box.addWidget(self._note)
         box.setSpacing(8)
         for title, key, builder, expanded in (
                 (self.tr('What'), 'what', self._buildWhat, True),
@@ -1009,10 +1008,16 @@ class AnimationsPage(QWidget):
                 (self.tr('Output'), 'output', self._buildOutput, False),
                 (self.tr('Saved to'), 'saved', self._buildSaved, True)):
             box.addWidget(self._group(title, key, builder(), expanded))
-        box.addLayout(self._buildGo()); box.addWidget(self._planNote)  # S12-D8: the plan note on its own row under the buttons
         box.addStretch(1)
         scroll.setWidget(self._editor)
         outer.addWidget(scroll, 1)
+        foot = QWidget()                    # Preview and Render stay in view below the scrolled part
+        foot.setObjectName('results.animations.footer')
+        below = QVBoxLayout(foot)
+        below.setContentsMargins(0, 0, 0, 0)
+        below.addWidget(self._note)
+        below.addLayout(self._buildGo()); below.addWidget(self._planNote)  # S12-D8: the plan note on its own row under the buttons
+        outer.addWidget(foot)
 
     def _group(self, title: str, key: str, form: QFormLayout, expanded: bool) -> QWidget:
         """A collapsible section holding one form (UI-C-010: grouped, Output collapsed)."""
@@ -1146,11 +1151,10 @@ class AnimationsPage(QWidget):
         for w in (self._timeFrom, self._timeTo):
             w.setDecimals(6)
             w.setKeyboardTracking(False)
-            w.setSuffix(' s')
             row.addWidget(w)
         self._step = QComboBox()
         self._step.setObjectName('results.animations.step')
-        lay.addRow(self.tr('From · to'), span)
+        lay.addRow(with_unit(self.tr('From · to'), 's'), span)
         lay.addRow(self.tr('Step'), self._step)
         for w in (self._timeFrom, self._timeTo):
             w.valueChanged.connect(self._formChanged)
@@ -1438,7 +1442,11 @@ class AnimationsPage(QWidget):
                 self._counter = max(self._counter, int(tail))
         self._current = None
         if not self._recipes:
-            self.newRecipe('time', persist=False)
+            self.newRecipe('orbit' if self._oneTime() else 'time', persist=False)
+
+    def _oneTime(self) -> bool:
+        """A result with nothing to play: at most one time, and the case is not a transient one."""
+        return len(self._times) <= 1 and not _caseIsTransient()
 
     # ---- gallery -------------------------------------------------------- #
     def _rebuildList(self, select=None) -> None:
@@ -1489,7 +1497,8 @@ class AnimationsPage(QWidget):
             'found in the case')
 
     def _seconds(self, recipe) -> float:
-        return self.frameTotal(recipe) / max(1.0, recipe.fps)
+        from .animations_render import playedFps
+        return self._writtenFrames(recipe) / max(1.0, playedFps(recipe.fmt, recipe.fps))
 
     def _thumb(self, seconds: Optional[float], progress: Optional[float],
                image: Optional[QPixmap] = None, film: bool = True) -> QIcon:
@@ -1518,7 +1527,7 @@ class AnimationsPage(QWidget):
                 painter.drawText(pix.rect().adjusted(0, 0, -4, -2),
                                  Qt.AlignmentFlag.AlignRight
                                  | Qt.AlignmentFlag.AlignBottom,
-                                 f'{seconds:.1f} s')
+                                 f'{seconds:.2f} s')
             if progress is not None:
                 height = 4
                 painter.fillRect(0, THUMB.height() - height, THUMB.width(),
@@ -1801,6 +1810,14 @@ class AnimationsPage(QWidget):
         from .animations_render import FFMPEG_FORMATS
         kind = recipe.type
         isTime = kind == 'time'
+        one = self._oneTime()
+        from su2flow_ui.view.widgets.combo_items import setComboItemEnabled
+        at = self._type.findData('time')
+        self._type.setItemText(at, self.tr('Time playback (one time only)') if one
+                               else self.tr(TYPE_LABELS['time']))
+        setComboItemEnabled(self._type, at, not one)
+        if 'time' in self._sections:
+            self._sections['time'].setVisible(not one)
         for w in (self._timeFrom, self._timeTo, self._step):
             w.setEnabled(isTime and len(self._times) > 0)
         self._turns.setVisible(kind == 'orbit')
@@ -1812,7 +1829,7 @@ class AnimationsPage(QWidget):
         self._camera.setVisible(isTime)
         if kind == 'camera':
             self._keyframes.setText(self.tr('{0} key frames ·').format(
-                len(self._namedViews())))
+                len(self._keyViews())))
         lay = self._outputForm
         lay.setRowVisible(self._bitrate, recipe.fmt in FFMPEG_FORMATS)
         # FA-RR2-11: Quality is the encoder's quality scale (MP4, AVI, WebM)
@@ -1838,6 +1855,14 @@ class AnimationsPage(QWidget):
             return dict(getter()) if getter is not None else {}
         except Exception:
             return {}
+
+    def _keyViews(self) -> list:
+        """The key frames the camera path of this film flies through."""
+        getter = getattr(self._backend, 'cameraKeyViews', None)
+        try:
+            return list(getter()) if getter is not None else list(self._namedViews())
+        except Exception:
+            return []
 
     def _cameraAnimator(self, recipe):
         getter = getattr(self._backend, 'cameraAnimator', None)
@@ -1919,8 +1944,9 @@ class AnimationsPage(QWidget):
         self._path.setText(shown)
         total = self.frameTotal(recipe)
         fps = max(1.0, playedFps(recipe.fmt, recipe.fps))
-        self._length.setText(self.tr('{0} frames · {1:.1f} s of video').format(
-            total, total / fps))
+        written = self._writtenFrames(recipe)
+        self._length.setText(self.tr('{0} frames · {1:.2f} s of video').format(
+            written, written / fps))
         picked = timeIndices(self._times, recipe.timeFrom, recipe.timeTo,
                              recipe.step) if recipe.type == 'time' else []
         if len(picked) > 1:
@@ -1931,7 +1957,7 @@ class AnimationsPage(QWidget):
             self._speed.setText('—')
         frames = self._writtenFrames(recipe)
         mb = self.estimateMB(recipe)
-        self._estimate.setText(self.tr('{0} frames · {1:.1f} s · ≈ {2} MB').format(
+        self._estimate.setText(self.tr('{0} frames · {1:.2f} s · ≈ {2} MB').format(
             frames, frames / fps, f'{mb:.1f}' if mb < 10 else f'{mb:.0f}'))
         hint = ''
         if recipe.type == 'time' and not self._times:
@@ -2093,7 +2119,7 @@ class AnimationsPage(QWidget):
         self._firstFrame = None
         if Path(path).suffix.lower() == '.gif' or image is None:
             return
-        saved_thumbs.storeThumb(saved_thumbs.animationKey(path), image)
+        saved_thumbs.storeThumb(saved_thumbs.animationKey(path), image, saved_thumbs.GALLERY_SIZE)
 
     def render(self, *_a) -> Optional[RenderJob]:
         return self._launch(preview=False)
@@ -2173,6 +2199,7 @@ class AnimationsPage(QWidget):
             logger.debug('animations: announce failed', exc_info=True)
         self.refreshRecordings()                # loads the form again and clears its note
         self._showNote(savedNote(self.tr, path, size, warning))
+        say(self._note, self._note.text(), path)
         self.renderFinished.emit(path)
 
     def _onFailed(self, message: str) -> None:
@@ -2246,7 +2273,7 @@ def registerPages(registry) -> None:
 # Narrow-sheet widgets, imported last so the lines cited above keep their
 # numbers; the names are resolved when the page is built at run time.
 from su2flow_ui.view.widgets.narrow_widgets import (  # noqa: E402
-    WrapBox, WrapCheckBox, WrapRowLayout, chevronInText)
+    PathNote, WrapBox, WrapCheckBox, WrapRowLayout, chevronInText, say)
 from su2flow_ui.view.results.workspace.path_field import (  # noqa: E402
     ElidedPathEdit, pathBlock)
 

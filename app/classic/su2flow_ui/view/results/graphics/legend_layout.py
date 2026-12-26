@@ -61,8 +61,17 @@ def storedPlacement(options) -> tuple[str, float, float, float, float]:
     options = options or {}
     orientation = orientationOf(options)
     dx, dy, dw, dh = DEFAULTS[orientation]
+    if orientation == 'vertical' and 'colormap.x' not in options:
+        dx, dy, dw, dh = uprightSlot(clearFractions(), dw, dh)
     return (orientation, _float(options, 'colormap.x', dx), _float(options, 'colormap.y', dy),
             _float(options, 'colormap.w', dw), _float(options, 'colormap.h', dh))
+
+
+def uprightSlot(clear, width: float, height: float) -> tuple[float, float, float, float]:
+    """An upright bar without a place of its own: at the right side of the free part, beside the model."""
+    left, bottom, right, top = clear if clear is not None else (0.0, 0.0, 1.0, 1.0)
+    height = min(height, top - bottom - 2 * MARGIN)
+    return right - MARGIN - width, bottom + (top - bottom - height) / 2, width, height
 
 
 def axesSide() -> float:

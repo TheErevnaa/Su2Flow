@@ -80,7 +80,7 @@ async def quality_fields_write(time: str, fields: list) -> dict:
             'args': list(result.get('args') or ()) if isinstance(result, dict) else []}
 
 
-async def copy_settings(graphic, targets: list) -> dict:
+async def copy_settings(graphic, targets: list, colours=True, look=True, field=False) -> dict:
     """Copy the graphic's settings onto ``targets`` (each saved + redrawn)."""
     from su2flow_ui.base.graphic import copy_settings as CS
     from .ops import resolve_graphic
@@ -95,7 +95,8 @@ async def copy_settings(graphic, targets: list) -> dict:
             text = 'settings copy needs two graphics of the same kind'     # copyGraphic's own refusal
             raise ValidationFailed(text, errors=[FieldError(f'targets[{i}]', 'not_a_choice', text, rule='wrong_kind')],
                                    cause=ValueError(text))
-    done = await CS.copyTo(source, live)
+    parts = [name for name, on in (('colours', colours), ('look', look), ('field', field)) if on]
+    done = await CS.copyTo(source, live, parts)
     return {str(k): list(v) for k, v in done.items()}
 
 
@@ -228,7 +229,12 @@ def operations() -> list:
                                  'x-also-in-process': 'a live Graphic'}),
                    Param('targets', 'array', description='graphic uuids of the same kind (in-process: live '
                                                          'Graphics)', schema={'type': 'array', 'minItems': 1,
-                                                                           'x-also-in-process': 'live Graphics'})),  # FF-0524
+                                                                           'x-also-in-process': 'live Graphics'}),  # FF-0524
+                   Param('colours', 'boolean', required=False, default=True,
+                         description='copy colours and range (the range only for the same field, or with field)'),
+                   Param('look', 'boolean', required=False, default=True,
+                         description='copy opacity, edges, light and the other display settings'),
+                   Param('field', 'boolean', required=False, default=False, description='copy the field too')),
                   result='object', errors=('validation_failed', 'not_found', 'no_case'), writes=True,
                   needs_case=True, transaction='layer', long_running=True,
                   description='edit: copy the settings of a graphic onto other graphics of its kind, each saved and '

@@ -12,7 +12,7 @@ import sys
 
 from .local_runtime import in_su2_wsl
 
-REASON=('SU2Flow runs SU2 8.6.0 in its own WSL environment only. '
+REASON=('SU2Flow runs the solver in its own WSL environment only. '
         'This other WSL call was not started.')
 # These answer from the registry and start no distribution.
 _LISTING={'-l','--list','--status','--version','-v','--verbose','-q','--quiet','--running','--all','--online','-o'}

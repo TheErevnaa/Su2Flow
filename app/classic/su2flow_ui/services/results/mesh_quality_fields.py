@@ -157,4 +157,4 @@ def compute(mesh) -> Dict[str, np.ndarray]:
 async def generate(case_root: Path, time: str, names: Sequence[str], run_utility=None
                    ) -> Dict[str, object]:
     """The chosen fields at ``time``; su2flow.desktop_quality_fields installs the calculation."""
-    raise MeshQualityError('Load an SU2 mesh first.')
+    raise MeshQualityError('Load a mesh first.')

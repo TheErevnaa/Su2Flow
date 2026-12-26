@@ -1,7 +1,9 @@
 """Captions of value boxes: above the box, smaller and muted. The place below the box is free for a message."""
 import re
-from PySide6.QtCore import QEvent,Qt
+from PySide6.QtCore import QEvent,QSize,QTimer,Qt
 from PySide6.QtWidgets import QGridLayout
+from . import box_notes
+from .box_need import BOX_WIDTH,box_need
 from .desktop_flame_labels import ScalarCaption
 
 AXIS=re.compile(r'(.*?)\b([XYZ])\b(.*)')
@@ -61,6 +63,8 @@ class BoxGrid(QGridLayout):
         self.wide,self.vector_name=wide,vector_name
         self.boxes,self.captions,self.titles=[],[],[]
         self.shape=None
+        self.room=0                         # the width at the last count of the boxes per row
+        self.parts=()
         for column in range(6):
             self.setColumnStretch(column,1)
 
@@ -71,6 +75,7 @@ class BoxGrid(QGridLayout):
             widget.deleteLater()
 
     def clear(self):
+        box_notes.drop(self)
         for widget in (*self.boxes,*self.captions,*self.titles):
             self.removeWidget(widget)
         self._drop((*self.boxes,*self.captions,*self.titles))
@@ -91,22 +96,65 @@ class BoxGrid(QGridLayout):
                 self.captions[at].setText(text)
 
     def _arrange(self,boxes,shape):
+        box_notes.drop(self)
         for widget in (*self.boxes,*self.captions,*self.titles):
             self.removeWidget(widget)
-        self._drop((*self.captions,*self.titles))
+        if boxes!=self.boxes or shape!=self.shape:
+            self._drop((*self.captions,*self.titles))
+            self.captions,self.titles=[BoxCaption(box=box) for box in boxes],[ScalarCaption('') for titled,_ in shape if titled]
         self.boxes,self.shape=boxes,shape
-        self.captions,self.titles=[BoxCaption(box=box) for box in boxes],[]
-        for n,(titled,cells) in enumerate(shape):
+        self.parts=self.fitting(self.room)
+        titles,n=iter(self.titles),0
+        for (titled,cells),part in zip(shape,self.parts):
             gap=4 if n else 0                               # more room between two rows than between a caption and its box
             if titled:
-                title=ScalarCaption('')
+                title=next(titles)
                 title.setContentsMargins(0,gap,0,0)
-                self.titles.append(title)
-                self.addWidget(title,3*n,0,1,6)
+                self.addWidget(title,4*n,0,1,6)
                 gap=0
-            span=6 if len(boxes)==1 or cells[0] in self.wide else 2 if len(cells)==3 else 3
-            for column,at in enumerate(cells):
-                self.captions[at].setContentsMargins(0,gap,0,0)
-                self.addWidget(self.captions[at],3*n+1,column*span,1,span)
-                # a list with a long choice takes two lines, and the box beside it stays at its caption
-                self.addWidget(boxes[at],3*n+2,column*span,1,span,Qt.AlignTop)
+            span=6 if len(boxes)==1 or cells[0] in self.wide else 6//part if len(cells)>1 else 3
+            for start in range(0,len(cells),part):
+                for column,at in enumerate(cells[start:start+part]):
+                    self.captions[at].setContentsMargins(0,gap,0,0)
+                    self.addWidget(self.captions[at],4*n+1,column*span,1,span)
+                    # a list with a long choice takes two lines, and the box beside it stays at its caption
+                    self.addWidget(boxes[at],4*n+2,column*span,1,span,Qt.AlignTop)     # row 4n+3 is for box_notes
+                gap=0
+                n+=1
+        for box in boxes:
+            box_notes.say(box)
+
+    def fitting(self,width):
+        """How many boxes of each line stand side by side. Fewer than usual where a stored text or a name has no room."""
+        found=[]
+        for _,cells in self.shape or ():
+            part=len(cells)
+            if width>0 and part>1:
+                need=max(max(BOX_WIDTH,box_need(self.boxes[at]),word_width(self.captions[at])) for at in cells)
+                while part>1 and (width-(part-1)*max(0,self.horizontalSpacing()))/part<need:
+                    part-=1
+            found.append(part)
+        return tuple(found)
+
+    def minimumSize(self):
+        """A narrow page is no wider for this row: its boxes then stand in more rows."""
+        least=super().minimumSize()
+        one=max((max(box.minimumWidth(),box.minimumSizeHint().width()) for box in self.boxes),default=0)
+        margins=self.contentsMargins()
+        return QSize(min(least.width(),one+margins.left()+margins.right()),least.height())
+
+    def setGeometry(self,rect):
+        super().setGeometry(rect)
+        if rect.width()!=self.room:             # by the width alone, never while the user types
+            self.room=rect.width()
+            if self.boxes and self.fitting(self.room)!=self.parts:
+                QTimer.singleShot(0,self,self.again)
+
+    def again(self):
+        if self.boxes and self.fitting(self.room)!=self.parts:
+            self._arrange(self.boxes,self.shape)
+
+
+def word_width(label):
+    label.ensurePolished()
+    return max((label.fontMetrics().horizontalAdvance(word) for word in label.text().split()),default=0)+2

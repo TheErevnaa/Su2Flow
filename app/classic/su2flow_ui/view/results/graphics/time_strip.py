@@ -152,6 +152,20 @@ class TimeStrip(QWidget):
     def controller(self):
         return self._controller
 
+    def _takeAgain(self):
+        """The view shows a graphic and the bar has no live clock (the clock was closed): ask the view."""
+        view = self._view
+        if (self._live() is None and view is not None and shiboken6.isValid(view)
+                and getattr(view, '_graphic', None) is not None):
+            try:
+                self.setController(view.timeController())
+            except Exception:       # noqa: BLE001 - the bar stays as it is
+                logger.exception('time controller unavailable')
+
+    def showEvent(self, event):
+        self._takeAgain()
+        super().showEvent(event)
+
     def setController(self, controller) -> None:
         if controller is not None and controller.isDisposed():
             controller = None            # never cache a disposed controller
@@ -268,7 +282,9 @@ class TimeStrip(QWidget):
         c = self._live()
         if c is None:
             self.setEnabled(False)
-            self._timeLabel.setText(self.tr('no graphic'))
+            view = self._view
+            shown = view is not None and shiboken6.isValid(view) and getattr(view, '_graphic', None) is not None
+            self._timeLabel.setText(self.tr('Steady result') if shown else self.tr('no graphic'))
             self._playButton.setText('▶')
             self._syncRecording()
             return
@@ -296,7 +312,8 @@ class TimeStrip(QWidget):
             self._playButton.setToolTip(self._playTip(c))
             from su2flow_ui.view.results.graphics.time_play_mode import syncPlayModeCombo
             syncPlayModeCombo(self._playMode, c)
-            self._timeLabel.setText(self._preparingText(c) if preparing else _withUnit(c.timeText()))
+            self._timeLabel.setText(self._preparingText(c) if preparing
+                                    else _withUnit(c.timeText()) if multi else self.tr('Steady result'))
             self._slider.setToolTip(self._sliderTip(c))
         finally:
             self._updating = False

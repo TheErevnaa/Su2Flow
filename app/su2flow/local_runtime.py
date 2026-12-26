@@ -30,9 +30,26 @@ def in_su2_wsl():
     return getattr(_context,'depth',0)>0
 
 
+def stored():
+    """The distribution and program folder saved under Settings > Solver Environment."""
+    settings=sys.modules.get('su2flow_ui.coredb.app_settings')      # a worker has no window and no settings
+    return settings.AppSettings.getSolverEnvironment() if settings else {}
+
+
+def usual():
+    """What applies where nothing is saved: the environment variables, then the defaults."""
+    return dict(distribution=os.environ.get('SU2FLOW_WSL_DISTRO') or 'Ubuntu-22.04',
+                bin_dir=os.environ.get('SU2FLOW_WSL_RUN' if sys.platform=='win32' else 'SU2_RUN') or None)
+
+
 def distribution():
     """The WSL distribution that runs SU2."""
-    return os.environ.get('SU2FLOW_WSL_DISTRO') or 'Ubuntu-22.04'
+    return stored().get('distribution') or usual()['distribution']
+
+
+def program_folder():
+    """The chosen SU2 program folder, or None to search for SU2. On Linux the runner reads SU2_RUN itself."""
+    return stored().get('bin_dir') or usual()['bin_dir']
 
 
 def hidden():
@@ -97,7 +114,7 @@ def ensure_started(distro=None,timeouts=START_TIMEOUTS):
                     process=subprocess.Popen(argv,stdin=subprocess.DEVNULL,stdout=output,
                                              stderr=subprocess.STDOUT,**hidden())
             except OSError as exc:
-                raise ValueError('WSL could not be started on this computer. SU2 was not launched. '+str(exc)) from exc
+                raise ValueError('WSL could not be started on this computer. The solver was not launched. '+str(exc)) from exc
             try:
                 code=process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
@@ -107,10 +124,10 @@ def ensure_started(distro=None,timeouts=START_TIMEOUTS):
                 return
             output.seek(0)
             detail=_message(output.read())
-            raise ValueError(f'The WSL distribution {distro} could not be started. SU2 was not launched. '
+            raise ValueError(f'The WSL distribution {distro} could not be started. The solver was not launched. '
                              +(detail or f'WSL returned code {code}.'))
     raise ValueError(f'The WSL distribution {distro} did not answer within {sum(timeouts)} seconds. '
-                     'The check was ended and SU2 was not launched. Check that WSL works, then run again.')
+                     'The check was ended and the solver was not launched. Check that WSL works, then run again.')
 
 
 def _translate_wsl_path(folder, distro):
@@ -124,7 +141,7 @@ def _translate_wsl_path(folder, distro):
         except subprocess.TimeoutExpired as exc:
             raise ValueError(
                 f'WSL path conversion timed out after 30 seconds in {distro}. '
-                'SU2 was not launched. Check the distribution and network share, '
+                'The solver was not launched. Check the distribution and network share, '
                 'or move the case to a Windows drive and retry.'
             ) from exc
         output.seek(0)
@@ -145,11 +162,12 @@ def command(folder,run=False,distro=None,bin_dir=None):
             linux=str(folder)
         else:
             linux=_translate_wsl_path(folder,distro)
-        bin_dir=bin_dir or os.environ.get('SU2FLOW_WSL_RUN')
+        bin_dir=bin_dir or program_folder()
         env=['env','SU2_RUN='+bin_dir] if bin_dir else []
         return ['wsl.exe','--distribution',distro,'--cd',linux,'--exec',*env,*args]
     if sys.platform!='linux':
         raise ValueError('Use Windows with WSL or native Linux.')
+    bin_dir=bin_dir or stored().get('bin_dir')
     return (['env','SU2_RUN='+bin_dir] if bin_dir else [])+args
 
 def launch(folder,run=False,**kwargs):

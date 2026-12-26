@@ -11,7 +11,7 @@ It prepares, runs and reads SU2 cases. On Windows SU2 runs inside WSL. On Linux 
 - Sets up physics, materials, boundary conditions, zones, numerics and output, and writes the SU2 configuration.
 - Checks the settings before a run and explains what is wrong.
 - Runs the solver, adjoints, mesh deformation and shape optimization, with live residuals.
-- Shows results: contours, vectors, pathlines, sections, plots, forces, images, films and reports.
+- Shows results: contours, vectors, streamlines, sections, plots, forces, images, films and reports.
 - Has a local interface for scripts, described in `ApiReference.html`.
 
 ## Start
@@ -34,7 +34,7 @@ or `sh SU2Flow.sh` on Linux. [INSTALL.md](INSTALL.md) has the details and shows 
 ## Limits of this version
 
 - The Linux window was tested in Ubuntu under WSL, not on a PC that runs Linux itself.
-- This version was tested without new solver runs. Runs with SU2 passed on an earlier version.
+- One short solver run was made with this version. More runs with SU2 passed on an earlier version.
 - The source copy holds no FoamMesh key and cannot open `.foammesh` and `.foamesh` files. Use a `.su2` file.
 
 ## Licence

@@ -15,7 +15,7 @@ def zones(path):
             base = one(f, b'CGNSBase_t')
             cell, dim = map(int, array(base, size=2))
             if dim not in (2, 3) or cell != dim - 1:
-                raise ValueError('Expected an SU2 surface CGNS file.')
+                raise ValueError('Expected a surface CGNS file.')
             for zone in groups(base, b'Zone_t'):
                 name = zone.name.rsplit('/', 1)[1]
                 if array(one(zone, b'ZoneType_t')).tobytes() != b'Unstructured':
@@ -33,7 +33,7 @@ def zones(path):
                     raise ValueError('The surface file holds nonfinite values.')
                 found[name] = xyz.astype(float), fields
     except (OSError, KeyError, TypeError, RuntimeError) as exc:
-        raise ValueError('Invalid or incomplete SU2 surface CGNS file.') from exc
+        raise ValueError('Invalid or incomplete surface CGNS file.') from exc
     if not found:
         raise ValueError('The surface file holds no boundaries.')
     return found

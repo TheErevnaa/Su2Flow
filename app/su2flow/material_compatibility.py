@@ -4,8 +4,8 @@ import json
 from .materials import LIBRARY
 
 REACTIONS = {
-    'Reaction mechanisms': 'SU2 8.6.0 has no input for reaction equations or Arrhenius rates. A Cantera mechanism file '
-                           'works only with FLUID_CANTERA in an SU2 build that includes Cantera.',
+    'Reaction mechanisms': 'The solver has no input for reaction equations or Arrhenius rates. A Cantera mechanism file '
+                           'works only with FLUID_CANTERA in a build that includes Cantera.',
     'Formation enthalpies': 'FLUID_MIXTURE uses constant Cp from 298.15 K and has no formation enthalpy input.',
     'Equilibrium or NASA-9 species data in flamelets': 'FLUID_FLAMELET reads finished look-up tables. The library has none. '
                                                        'Supply the table with FILENAMES_INTERPOLATOR.',
@@ -13,9 +13,9 @@ REACTIONS = {
 }
 UNSUPPORTED = {
     'Diffusion coefficients': 'The library has no binary diffusion data. Set diffusivity, Schmidt or Lewis numbers yourself.',
-    'CRITICAL_DENSITY': 'SU2 8.6.0 parses this option but never reads it (CConfig.cpp 1374 is its only use).',
-    'STANDARD_AIR': 'SU2 fixes gamma at 1.4 and the gas constant at 287.058 J/(kg K).',
-    'COOLPROP': 'It needs an SU2 build with CoolProp. SU2Flow cannot confirm that from the configuration.',
+    'CRITICAL_DENSITY': 'The solver parses this option but never reads it (CConfig.cpp 1374 is its only use).',
+    'STANDARD_AIR': 'The solver fixes gamma at 1.4 and the gas constant at 287.058 J/(kg K).',
+    'COOLPROP': 'It needs a build with CoolProp. SU2Flow cannot confirm that from the configuration.',
     'DATADRIVEN_FLUID and MUTATIONPP': 'They read external data sets that the library does not contain.',
 }
 
@@ -49,7 +49,7 @@ def _describe(row):
         if (row.get('availability') or {}).get('thermo') == 'nasa9':
             return ['CP_POLYCOEFFS with MOLECULAR_WEIGHT'], {
                 'Viscosity and conductivity': 'This record holds thermodynamic data only.',
-                'FLUID_MIXTURE': 'SU2 takes constant Cp per species. Use a fluid record at one temperature.'}
+                'FLUID_MIXTURE': 'The solver takes constant Cp per species. Use a fluid record at one temperature.'}
         return [], {'CP_POLYCOEFFS': 'No NASA-9 heat capacity in this record.'}
     if category.startswith('solid'):
         from .solid_materials import catalogue

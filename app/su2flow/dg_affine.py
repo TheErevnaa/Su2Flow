@@ -3,8 +3,8 @@
 import numpy as np
 from su2flow.late_imports import cKDTree
 
-TYPES = "SU2 affine DG subcell types"
-IDS = "SU2 affine DG subcell nodes"
+TYPES = "Affine DG subcell types"
+IDS = "Affine DG subcell nodes"
 
 
 def lattice(kind, p):

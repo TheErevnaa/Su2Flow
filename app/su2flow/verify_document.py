@@ -19,7 +19,7 @@ async def verify(window,case):
         state=doc.attach(draft(False,False,model))
         assert state==(False,False,model)
         assert current().case.get('SOLVER','master').raw.startswith('INC_')
-    verify_design(window,case.parents[1])
+    await verify_design(window,case.parents[1])
     await verify_library(window)
     state=doc.open(source)
     assert state==(True,True,'SpalartAllmaras'),state
@@ -467,9 +467,10 @@ async def verify_library(window):
         finally:
             stop(window)
 
-def verify_design(window,root):
+async def verify_design(window,root):
     import json,zipfile,hashlib
-    from .desktop_design import DesignDialog,RecordDialog
+    from .desktop_design import RecordDialog,step_history
+    from .checks.optimization_common import LISTS,opened,records as record_list,run_page
     from .verify_ffd import verify as verify_ffd
     verify_ffd(Path(__file__).resolve().parents[2])
     doc=window.su2_document
@@ -477,32 +478,25 @@ def verify_design(window,root):
     source=folder/'inv_NACA0012_basic.cfg'
     original=source.read_bytes()
     doc.open(source)
-    dialog=DesignDialog(window)
-    from .desktop_fields import ParameterGroup,DESIGN_RECORDS
-    from PySide6.QtWidgets import QWidget,QFormLayout,QPushButton
-    group=dialog.findChild(ParameterGroup)
+    from .component_api import DESIGN_RECORDS
+    from .optimization_pages import place
     for key,kind in DESIGN_RECORDS.items():
-        body=QWidget()
-        group.field(QFormLayout(body),key,'master',True)
-        button=body.findChild(QPushButton,'su2_'+key)
-        assert button and button.isEnabled(),key
-        button.click()
-        assert dialog.tabs.currentWidget()==dialog.records[kind],key
-    print('Six design field routes opened the original record tabs')
-    objectives=dialog.records['Objective']
+        assert place(doc.session.nav,key)[0]=='MENU_OPTIMIZATION_'+LISTS[kind],key
+        assert (await opened(window,LISTS[kind])).records.kind==kind,key
+    print(len(DESIGN_RECORDS),'design keys lead to the page with their list')
+    objectives=await record_list(window,'Objective')
     index=next(i for i,o in enumerate(objectives.records) if o['fields']['side']=='optimizer')
     editor=RecordDialog(objectives,'Objective',index)
     editor.controls['scale'].setText('2.5')
     editor.commit()
     assert objectives.records[index]['fields']['scale']==2.5,editor.error.text()
-    dialog.history(False)
+    step_history(doc,False)
     assert doc.session.case.to_bytes('master')==original
-    dialog.history(True)
+    step_history(doc,True)
     assert objectives.records[index]['fields']['scale']==2.5
-    assert dialog.records['DesignVariable'].table.rowCount()>1
-    dialog.tabs.setCurrentWidget(dialog.records['DesignVariable'])
-    assert dialog.grab().save(str(Path(__file__).resolve().parents[2]/'native-design.png'))
-    records=dialog.records['DesignVariable']
+    records=await record_list(window,'DesignVariable')
+    assert records.table.rowCount()>1
+    assert records.window().grab().save(str(Path(__file__).resolve().parents[2]/'native-design.png'))
     base=doc.session.preview()
     add=RecordDialog(records,'DesignVariable')
     add.controls['side'].setCurrentText('solver')
@@ -554,7 +548,7 @@ def verify_design(window,root):
     assert restored.controls['markers'].values()==[first,'lower']
     restored.reject()
     print('Separate marker entries, invalid paste, removal and reopen passed')
-    dialog.history(False)
+    step_history(doc,False)
     assert doc.session.preview()==base
     from .desktop_design import Records
     from .design_variables import schema
@@ -602,16 +596,16 @@ def verify_design(window,root):
             tested+=1
     table.deleteLater()
     print('Design variable components, direction change, refusal and undo passed',tested)
-    package=dialog.package
-    package.mode.setCurrentText('deformation')
-    assert package.mode.currentText()=='deformation'
+    package=(await run_page(window)).package
+    package.choose('deformation')
+    assert package.workflow()=='deformation'
     package.extras.rows[0].setText('additional file.txt')
     package.extras.add()
     package.extras.rows[1].setText('second.txt')
     assert package.params()['extras']==['additional file.txt','second.txt']
     for path in package.extras.rows:
         path.clear()
-    package.mode.setCurrentText('optimization')
+    package.choose('optimization')
     assert package.review(),package.report.toPlainText()
     package.optimizer.setCurrentText('CG')
     assert 'unconstrained' in package.guidance.text()
@@ -631,7 +625,6 @@ def verify_design(window,root):
                 assert hashlib.sha256(z.read(name)).hexdigest()==digest
             print('Design record edit, undo, redo and offline local archive passed',z.namelist())
     assert source.read_bytes()==original
-    dialog.deleteLater()
 
 async def verify_quality(window):
     from .desktop_quality import MeshQualityDialog,MeshInfoDialog,highlight

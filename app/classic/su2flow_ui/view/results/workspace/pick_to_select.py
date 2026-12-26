@@ -198,8 +198,9 @@ class PickToSelect(QObject):
         onGraphics = page.activeCategory() is ResultsCategory.GRAPHICS and graphic is not None
         if onGraphics and (fixed or plane or geometryOf(scaffold) is not None):
             page._tree.selectObject(graphic)
-            if plane:
-                self._openHandles(surface)
+            if plane:           # a click only selects: "Move this plane" opens Section
+                from su2flow import move_plane
+                move_plane.selected(page, graphic)
             elif not fixed:
                 self._openSurfaceHandles(scaffold)
             return True

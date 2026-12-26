@@ -4,6 +4,8 @@ import math
 import re
 from uuid import UUID
 
+from . import deformed
+
 
 def split_values(text):
     return [value for value in re.split(r"[,;\s]+", text.strip()) if value]
@@ -90,14 +92,22 @@ def stored_state(graphic):
     }
     if errors:
         state["display_warnings"] = errors
+    state["deformed_factor"] = deformed.shown_factor(graphic.displayItems.values())
     return state
+
+
+def shape_edits(patch, ids, edits):
+    """deformed_factor applies to every surface of the graphic."""
+    if "deformed_factor" in patch:
+        for uid in ids:
+            edits.setdefault(str(uid), {}).update(deformed.properties(patch["deformed_factor"]))
 
 
 def display_patch(patch):
     spec = {
         key: value
         for key, value in patch.items()
-        if key not in ("opacity", "ticks", "explicit_levels", "contour_mode")
+        if key not in ("opacity", "ticks", "explicit_levels", "contour_mode", "deformed_factor")
     }
     render = {
         "colormap." + key: encode(key, patch[key])
@@ -116,14 +126,14 @@ def display_patch(patch):
             continue
         values = patch[key]
         if not isinstance(values, dict) or not values:
-            raise ValueError(f"Supply {key} as a nonempty map keyed by scaffold UUID.")
+            raise ValueError(f"Supply {key} as a nonempty map keyed by surface UUID.")
         for raw, value in values.items():
             try:
                 uid = str(UUID(raw)) if isinstance(raw, str) else None
             except ValueError:
                 uid = None
             if uid is None or prop in edits.get(uid, {}):
-                raise ValueError(f"Use distinct scaffold UUIDs in {key}.")
+                raise ValueError(f"Use distinct surface UUIDs in {key}.")
             if key == "explicit_levels":
                 text = encode(key, value)
             elif value in ("filled", None):
@@ -141,7 +151,7 @@ def display_patch(patch):
 def _items(api, graphic, edits, errors):
     items = {str(uid): item for uid, item in graphic.displayItems.items()}
     if edits.keys() - items.keys():
-        raise ValueError("Choose a scaffold belonging to this graphic.")
+        raise ValueError("Choose a surface belonging to this graphic.")
     for uid, properties in edits.items():
         api._apply_render_options(
             items[uid].properties, properties, "properties", errors
@@ -150,6 +160,7 @@ def _items(api, graphic, edits, errors):
 
 def create_contour(api, field, name, ids, settings):
     spec, edits = display_patch(settings or {})
+    shape_edits(settings or {}, ids, edits)
     if edits:
         # Preserve the service's native validation, storage and reportAdded transaction.
         # The request has its own builder. No changes are made to the shared service.
@@ -166,10 +177,11 @@ def create_contour(api, field, name, ids, settings):
 
 def commit(api, graphic_id, patch, if_match):
     spec, edits = display_patch(patch)
-    if not edits:
+    if not edits and "deformed_factor" not in patch:
         return api.set(graphic_id, spec, if_match=if_match)
 
     def apply(graphic, errors):
+        shape_edits(patch, graphic.displayItems, edits)
         if spec:
             api._apply_spec(graphic, spec, errors, creating=False)
         _items(api, graphic, edits, errors)

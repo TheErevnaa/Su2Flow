@@ -69,7 +69,7 @@ def rows(case, scope, model, values, turbulent):
         if value('FLUID_MODEL') == 'FLUID_MIXTURE':
             notes.append('The last value belongs to the remaining species.')
         elif len(set(values)) > 1:
-            notes.append('SU2 uses only the first value unless FLUID_MODEL= FLUID_MIXTURE (CFluidModel.cpp 165).')
+            notes.append('The solver uses only the first value unless FLUID_MODEL= FLUID_MIXTURE (CFluidModel.cpp 165).')
     elif count > 1 and model != 'UNITY_LEWIS':
-        notes.append('SU2 uses this one value for every species.')
+        notes.append('The solver uses this one value for every species.')
     return result, notes

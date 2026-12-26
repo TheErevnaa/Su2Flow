@@ -96,7 +96,7 @@ class SaveToLibraryDialog(QDialog):
         self._phaseCombo.addItems(list(self._specs))
         self._phaseCombo.setPlaceholderText(self.tr('Choose {0}').format(self.tr(' or ').join(self._specs)))
         self._phaseCombo.setCurrentIndex(-1)
-        self._phaseCombo.setToolTip(self.tr('SU2 does not store the phase of a fluid with constant density.'))
+        self._phaseCombo.setToolTip(self.tr('The solver does not store the phase of a fluid with constant density.'))
         form.addRow(self.tr('Phase'), self._phaseCombo)
         form.setRowVisible(self._phaseCombo, bool(self._specs))
         form.addRow(self.tr('Note'), self._noteEdit)
@@ -221,6 +221,10 @@ class UserLibraryDialog(QDialog):
         self._tree.setHeaderLabels([self.tr('Material'), self.tr('Id')])
         self._tree.setRootIsDecorated(True)
         ll.addWidget(self._tree)
+        from su2flow import material_keep
+        keepRow = QHBoxLayout()
+        self._keepButton = material_keep.add(self, keepRow)
+        ll.addLayout(keepRow)
         listButtons = QHBoxLayout()
         self._importButton = QPushButton(self.tr('Import...'))
         self._importButton.setObjectName('userLibraryImport')
@@ -337,6 +341,7 @@ class UserLibraryDialog(QDialog):
         return False
 
     def reload(self, select: str | None = None):
+        from su2flow import material_keep
         select = select or self.currentId()
         self._catalog.refresh()
         self._tree.clear()
@@ -359,8 +364,7 @@ class UserLibraryDialog(QDialog):
         if not (select and self.select(select)):
             self._showEntry(None)
         if not self._lib.root.is_dir() or not self._lib.ids():
-            self._status.setText(self.tr('Your library is empty. Use "Save to My Library" in the menu of the '
-                                         'Materials page, or Import.'))
+            self._status.setText(self.tr(material_keep.EMPTY))
         elif self._catalog.skipped:
             self._setError('\n'.join(self._catalog.skipped))
 

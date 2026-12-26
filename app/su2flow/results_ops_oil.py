@@ -36,10 +36,10 @@ def zone_walls(window):
         region = f'zone{number}' if len(zones) > 1 else ''
         walls[region] = set()
         if zone.ndime != 3:
-            reasons[region] = 'Oil flow needs a 3D case. The walls of a 2D SU2 mesh are lines.'
+            reasons[region] = 'Oil flow needs a 3D case. The walls of a 2D mesh are lines.'
             continue
         if session is None:
-            reasons[region] = 'Load the matching SU2 configuration to identify viscous walls.'
+            reasons[region] = 'Load the matching case settings to identify viscous walls.'
             continue
         case = session.case
         try:
@@ -97,12 +97,12 @@ def wall_surface(block, patch, region=''):
     if parts[0] is None:
         parts = [data.GetArray(f'{FIELD}_{axis}') for axis in 'xyz']
     if any(part is None for part in parts):
-        raise ValueError(f'The solution has no {FIELD}. Request PRIMITIVE in VOLUME_OUTPUT and run SU2 again.')
+        raise ValueError(f'The solution has no {FIELD}. Request PRIMITIVE in VOLUME_OUTPUT and run again.')
     values = np.column_stack([vtk_to_numpy(part) for part in parts]).astype(float)
     if values.shape[1] != 3 or not np.isfinite(values).all():
         raise ValueError(f'{FIELD} on {patch} is not a finite 3D vector.')
     if not values.any():
-        raise ValueError(f'{FIELD} is zero everywhere on {patch}. SU2 writes it on viscous walls only.')
+        raise ValueError(f'{FIELD} is zero everywhere on {patch}. The solver writes it on viscous walls only.')
     surface = found.NewInstance()
     surface.CopyStructure(found)
     array = numpy_to_vtk(values, deep=True)
@@ -172,7 +172,7 @@ def install():
                 why = refusal(window, _region(window, patch))
             except (LookupError, ValueError):       # an unknown marker
                 why = ''
-            why = why or 'Choose a viscous wall of the SU2 configuration.'
+            why = why or 'Choose a viscous wall of the case settings.'
         return why
 
     def wall_ids():

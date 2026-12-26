@@ -23,7 +23,7 @@ class DirectionSpecificationMethod(Enum):
 
 DirectionSpecificationMethodTexts = {
     DirectionSpecificationMethod.DIRECT:    QCoreApplication.translate('base', 'Direct'),
-    DirectionSpecificationMethod.AOA_AOS:   QCoreApplication.translate('base', 'AOA and AOS')
+    DirectionSpecificationMethod.AOA_AOS:   QCoreApplication.translate('base', 'angle of attack and sideslip')
 }
 
 

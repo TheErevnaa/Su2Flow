@@ -172,11 +172,12 @@ LINSOL = 'Iterations and residual of the linear solver'
 
 
 def _residuals(choices, variables, only_rms=()):
+    from .words import variable
     for name in variables:
-        choices['RMS_' + name] = 'Root mean square residual for ' + name
-        choices['MAX_' + name] = 'Maximum residual for ' + name
+        choices['RMS_' + name] = 'RMS residual: ' + variable(name)
+        choices['MAX_' + name] = 'Maximum residual: ' + variable(name)
     for name in only_rms:
-        choices['RMS_' + name] = 'Root mean square residual for ' + name
+        choices['RMS_' + name] = 'RMS residual: ' + variable(name)
 
 
 def _heat(case, scope, choices):
@@ -254,13 +255,13 @@ def _custom(case, scope, choices, types):
 
 
 def chart_axis(case, scope, key, fields):
-    """Why the residual chart would stay empty. An empty list keeps the SU2 default, which has ITER."""
+    """What the charts miss without the iteration. An empty list keeps the SU2 default, which has ITER."""
     names = {str(name).strip() for name in fields} - {''}
     transient = case.get('TIME_DOMAIN', scope).value is True
     axis = 'TIME_ITER' if transient else 'INNER_ITER'
     if key != 'HISTORY_OUTPUT' or not names or case.zone_scopes() or names & {'ITER', axis}:
         return []
-    return ['The residual and force charts need ITER in this list.']
+    return ['Add ITER. Without it the charts count the rows instead of the iterations.']
 
 
 def overlaps(key, fields, available):

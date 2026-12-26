@@ -122,7 +122,7 @@ def check_inputs(kind, params, regions):
     if len(set(patches)) != len(patches):
         raise ValueError('Choose each wall only once.')
     if not any(set(patches).issubset(names) for names in regions):
-        raise ValueError('Choose exact walls available together in one SU2 zone.')
+        raise ValueError('Choose exact walls available together in one zone.')
     if kind == 'wallLayer':
         layers = params.get('layers')
         if type(layers) is not int or not 1 <= layers <= 1000000:
@@ -167,7 +167,7 @@ def region_for(blocks, selected, kind, names):
         return selected
     candidates = [r for r, b in blocks.items() if set(names).issubset(b['boundary'])]
     if len(candidates) != 1:
-        raise ValueError('Choose one SU2 zone containing all selected boundaries.')
+        raise ValueError('Choose one zone containing all selected boundaries.')
     return candidates[0]
 
 
@@ -204,7 +204,7 @@ def layer_mask(mesh, zones, names, walls, layers):
         else:
             matches.add(tuple(sorted(seed)))
     if len(matches) != 1:
-        raise ValueError('The SU2 wall point IDs do not match this mesh. Reload the matching zone.')
+        raise ValueError('The wall point IDs do not match this mesh. Reload the matching zone.')
     marked = np.zeros(len(xyz), dtype=bool)
     marked[list(matches.pop())] = True
     cells = mesh.GetCells()
@@ -212,7 +212,7 @@ def layer_mask(mesh, zones, names, walls, layers):
     vertices = vtk_to_numpy(cells.GetConnectivityArray())
     counts = np.diff(offsets)
     if not len(counts) or np.any(counts <= 0):
-        raise ValueError('The SU2 wall layer requires nonempty mesh cells.')
+        raise ValueError('The wall layer requires nonempty mesh cells.')
     selected = np.zeros(len(counts), dtype=bool)
     for _ in range(layers):
         reached = np.logical_or.reduceat(marked[vertices], offsets[:-1])
@@ -236,7 +236,7 @@ def _compute(record, block, zones):
         if all(n in patches for n in names):
             candidates.append((zone['internalMesh'], [patches[n] for n in names]))
     if len(candidates) != 1:
-        raise ValueError('Select one SU2 zone containing every chosen wall.')
+        raise ValueError('Select one zone containing every chosen wall.')
     mesh, walls = candidates[0]
     if any(w is None or not w.GetNumberOfCells() for w in walls):
         raise ValueError('One of the selected walls is empty.')

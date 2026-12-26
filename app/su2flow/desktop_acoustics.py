@@ -8,7 +8,7 @@ from .acoustics import analyze, history_options, physical_rows, su2
 class AcousticDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle('SU2 pressure spectra')
+        self.setWindowTitle('Pressure spectra')
         self.resize(480, 550)
         self.root = parent.root
         self.name = parent.files.currentText()
@@ -104,7 +104,7 @@ class AcousticDialog(QDialog):
             self.result_data = analyze(self.root, self.name,
                 [item.text() for item in self.probes.selectedItems()], **options)
         except Exception as exc:
-            QMessageBox.warning(self, 'SU2 pressure spectra', shown(exc))
+            QMessageBox.warning(self, 'Pressure spectra', shown(exc))
             return
         self.accept()
 

@@ -26,10 +26,10 @@ def keep(base,raw,name):
     folder=base/FOLDER/digest
     for part in (base,base/FOLDER,folder):
         if part.is_symlink():
-            raise ValueError('Invalid SU2 inputs directory.')
+            raise ValueError('Invalid inputs directory.')
         part.mkdir(exist_ok=True)
     if folder.resolve().parent.parent!=base.resolve():
-        raise ValueError('Invalid SU2 inputs directory.')
+        raise ValueError('Invalid inputs directory.')
     target=folder/name
     if not (target.exists() or target.is_symlink()):
         temp=folder/('.'+name+'.part')
@@ -149,6 +149,6 @@ async def delete_mesh(window):
         window.su2_transform_busy=False
     files=[p.relative_to(project).as_posix() for p in kept]
     window.renderingView().refresh()
-    window.appendConsole(f'Removed SU2 mesh {name} from the project. A copy is in {files[0]}. '
-                         'The SU2 configuration is unchanged.\n')
+    window.appendConsole(f'Removed mesh {name} from the project. A copy is in {files[0]}. '
+                         'The case settings are unchanged.\n')
     return dict(name=name,sha256=digest,kept=files,cleared_su2flow_monitors=True)

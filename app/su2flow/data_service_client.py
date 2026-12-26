@@ -39,7 +39,7 @@ LOCAL_AFTER = (protocol.MEMORY_REFUSED, 'Crashed', 'Stopped')
 class StaleReply(DataServerError):
     """The SU2 data was replaced while the request was running."""
 
-    def __init__(self, message='The SU2 data was replaced while this request was running.'):
+    def __init__(self, message='The data was replaced while this request was running.'):
         super().__init__('StaleReply', message)
 
 
@@ -112,7 +112,7 @@ class Su2DataServerClient(DataServerClient):
         from su2flow_ui.base.render.time_cache import GLOBAL_TIME_CACHE
         from su2flow_ui.volume_ops import client as volumes
         if self.off is None:
-            self.told(f'SU2 data process · {reason} SU2 results are read in the main process now.\n')
+            self.told(f'Data process · {reason} results are read in the main process now.\n')
         self.off = 'failed' if final or self.off == 'failed' else 'memory'
         with volumes._lock:
             self._lost.update(volumes._rehold)
@@ -182,7 +182,7 @@ class Su2DataServerClient(DataServerClient):
         self._su2.pop(key, None)
         total = sum(map(len, blobs.values()))
         if any(len(data) > MAX_SOURCE for data in blobs.values()) or 2 * total > free_memory():
-            self.refuse(descriptor['case'], 'The SU2 sources are too large to copy to the data server.')
+            self.refuse(descriptor['case'], 'The sources are too large to copy to the data server.')
             raise MemoryError(self._refused[key])
         self._su2[key] = descriptor, blobs
         if self._proc is not None and self._proc.poll() is None:

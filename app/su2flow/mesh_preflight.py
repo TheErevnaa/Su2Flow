@@ -16,7 +16,7 @@ def snapshot(case):
     """Capture primitive values while the desktop still owns the case."""
     scopes=case.zone_scopes()
     if any(case.get('MESH_FORMAT',s).value!='SU2' for s in scopes or ['master']):
-        return dict(skip='Boundary preflight requires SU2 mesh files.')
+        return dict(skip='Boundary preflight requires mesh files.')
     if not scopes:
         spec=zone_spec(case,'master')
         from .fem_mesh import compatible
@@ -72,7 +72,7 @@ def inspect(stream, spec):
     if spec['periodic'] or spec['disks'] or spec.get('inlets'):
         zones = MultiZoneMesh.parse(stream.readlines()).zones
         if len(zones)!=1:
-            raise ValueError('Expected one SU2 mesh zone for the boundary check.')
+            raise ValueError('Expected one mesh zone for the boundary check.')
         zone = zones[0]
         names = [m.name for m in zone.markers]
     else:
@@ -310,6 +310,6 @@ def inspect_zones(spec,checksums,open_input):
         advisories.extend(f'Interface {left} / {right} · {text} (advisory)' for text in geometry['advisories'])
     return dict(state='review' if warnings else 'checked',zones=results,interfaces=interfaces,
                 warnings=warnings,advisories=advisories,
-                limits='Boundary ownership and initial geometry only. SU2 sets no limit on gaps or facet sizes. '
+                limits='Boundary ownership and initial geometry only. The solver sets no limit on gaps or facet sizes. '
                        'Coupling physics is unverified.')
 

@@ -18,7 +18,7 @@ def schema(kind, report_types=()):
     from su2flow_ui.services.results_api import reports
 
     if kind not in _KINDS:
-        raise ValueError("Unsupported SU2 report kind. Choose " + ", ".join(_KINDS))
+        raise ValueError("Unsupported report kind. Choose " + ", ".join(_KINDS))
     options = {}
     for spec in reports._schema(kind):
         item = dict(type=spec.type, default=spec.default)
@@ -170,7 +170,7 @@ def validate(kind, options, *, saved=False, patch=False, report_types=()):
     for key, value in options.items():
         if key in readback or (patch and value is None):
             continue
-        if kind == "flux" and key == "field" and value == "phi":
+        if kind == "flux" and key == "field" and value in ("phi", "automatic"):
             continue  # The automatic choice as older projects saved it.
         _check(key, value, writable[key], saved)
     return dict(options)

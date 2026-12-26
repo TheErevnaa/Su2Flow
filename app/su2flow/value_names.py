@@ -37,7 +37,8 @@ def name(case, key, scope, index):
     number = index+1
     if key in FLUID:
         if case.get('FLUID_MODEL', scope).value == 'FLUID_MIXTURE':
-            return f'Species {number}'
+            from .plain_names import species
+            return species(case, index, scope)
         one = 'Solid' if case.get('SOLVER', scope).value == 'HEAT_EQUATION' else 'Fluid'
         return one if index == 0 else f'{one} {number}'
     if key in SOLID:

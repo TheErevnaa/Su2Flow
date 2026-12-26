@@ -7,7 +7,7 @@ CONTRACT=dict(type='object',nullable=True,schema=dict(additionalProperties=False
     launcher=dict(type='string',enum=list(LAUNCHERS)),threads=dict(type='integer',minimum=1),
     oversubscribe=dict(type='boolean'))),description=(
     'MPI launcher, OpenMP threads per rank and oversubscribe, as in Run locally. launcher and oversubscribe need '
-    'more than one rank. oversubscribe needs Open MPI, several threads need an SU2 build with OpenMP.'))
+    'more than one rank. oversubscribe needs Open MPI, several threads need a build with OpenMP.'))
 
 
 def validate(options,ranks):

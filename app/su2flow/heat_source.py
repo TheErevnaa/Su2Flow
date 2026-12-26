@@ -8,7 +8,7 @@ AXES='HEAT_SOURCE_AXES'
 POWER='HEAT_SOURCE_VAL'
 ANGLE='HEAT_SOURCE_ROTATION_Z'
 KEYS=(POWER,ANGLE,CENTER,AXES)
-LIMIT='SU2 8.6.0 uses zero for the rotated point Z coordinate. In 3D the source does not follow mesh Z.'
+LIMIT='The solver uses zero for the rotated point Z coordinate. In 3D the source does not follow mesh Z.'
 
 
 def number(key,value):
@@ -85,7 +85,7 @@ def loaded_zone(window):
 def preview(window,case):
     zone=loaded_zone(window)
     if zone is None or case.zone_scopes():
-        raise ValueError('Load a single-zone SU2 mesh and configuration for heat source coverage.')
+        raise ValueError('Load a single-zone mesh and configuration for heat source coverage.')
     errors,warnings=audit(case)
     if errors:
         raise ValueError(errors[0])

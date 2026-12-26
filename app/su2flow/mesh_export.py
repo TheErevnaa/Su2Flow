@@ -23,7 +23,7 @@ def plan(case, ranks, inputs, warnings):
                 case.get('MESH_FORMAT', z).value == 'SU2' for z in zones):
             return dict(zone_mesh_boundaries=names)
         missing = [name for name in names if name not in inputs]
-        warnings.append('Multizone mesh output requires separate SU2_DEF boundary files for each zone.'
+        warnings.append('Multizone mesh output requires separate boundary files of the mesh deformation run for each zone.'
                         + (f' Missing: {", ".join(missing)}.' if missing else ' Verify that they match each mesh.'))
         return {}
     ordinary = (case.get('MESH_FORMAT').value=='SU2' and ranks==1
@@ -42,7 +42,7 @@ def plan(case, ranks, inputs, warnings):
         warnings.append('Using the supplied boundary.dat for mesh export. Verify that it matches this mesh.')
         return {}
     if not ordinary:
-        raise ValueError('MESH and MESH_BINARY need matching SU2_DEF boundary.dat. Add it in Solver package for this mesh.')
+        raise ValueError('MESH and MESH_BINARY need the matching boundary.dat of the mesh deformation run. Add it in Solver package for this mesh.')
     return dict(mesh_boundary=NAME)
 
 
@@ -56,7 +56,7 @@ def _records(stream):
 def _take(rows, key):
     name,sep,value=next(rows,'').partition('=')
     if not sep or name.strip()!=key or not value.strip():
-        raise ValueError(f'Expected {key} in the SU2 boundary data.')
+        raise ValueError(f'Expected {key} in the boundary data.')
     return value.strip()
 
 
@@ -84,9 +84,9 @@ def encode(source, *, periodic=False):
                 count=int(value)
                 break
         else:
-            raise ValueError('Missing NMARK for SU2 mesh export.')
+            raise ValueError('Missing NMARK for mesh export.')
         if dim not in (2,3) or not points or points<0 or count<1:
-            raise ValueError('Invalid SU2 physical mesh counts.')
+            raise ValueError('Invalid physical mesh counts.')
         output=BytesIO()
         output.write(f'NMARK= {count}\n'.encode())
         names=set()
@@ -112,7 +112,7 @@ def encode(source, *, periodic=False):
                     raise ValueError(f'Invalid boundary connectivity on {tag}.')
                 output.write(('\t'.join(map(str,[record[0],*nodes,i]))+'\n').encode())
         if any(row.partition('=')[0].strip() in ('MARKER_TAG','NMARK','IZONE') for row in rows):
-            raise ValueError('Unexpected extra boundaries or zones in the SU2 mesh.')
+            raise ValueError('Unexpected extra boundaries or zones in the mesh.')
         return output.getvalue()
 
 
@@ -134,7 +134,7 @@ def _verify_layouts(report, spec, open_input):
     for label, mesh, name, markers in jobs:
         try:
             if report.get('native_fem') or mesh is None:
-                raise ManualBoundaryCheck('a native FEM mesh' if report.get('native_fem') else
+                raise ManualBoundaryCheck('a high-order mesh' if report.get('native_fem') else
                                           'several zones in one mesh file')
             compare(mesh, name, markers, open_input)
             done.append(name)
@@ -155,7 +155,7 @@ def generate(report, spec, open_input):
         except ManualBoundaryCheck as exc:
             report['warnings'].append(
                 f'Check the supplied boundary.dat manually for {exc}. '
-                'Automatic periodic checks cover only serial 2D SU2 physical line boundaries.')
+                'Automatic periodic checks cover only serial 2D physical line boundaries.')
         else:
             report['periodic_boundary_records_verified'] = True
         return None
@@ -166,7 +166,7 @@ def generate(report, spec, open_input):
         report['warnings'].append('Check boundary.dat manually for this finite element mesh.')
         return None
     if report.get('native_fem') or 'mesh' not in spec:
-        raise ValueError('Supply an SU2_DEF boundary.dat for this mesh.')
+        raise ValueError('Supply the boundary.dat of a mesh deformation run for this mesh.')
     with open_input(spec['mesh']) as stream:
         expected = encode(stream)
     if not verify:
@@ -176,6 +176,6 @@ def generate(report, spec, open_input):
         limit = len(expected) + expected.count(b'\n')
         supplied = stream.read(limit + 1)
     if len(supplied)>limit or supplied.replace(b'\r\n',b'\n')!=expected:
-        raise ValueError('boundary.dat does not match the SU2_DEF records for the staged mesh. '
-                         'Regenerate it with SU2_DEF or omit it to generate the records automatically.')
+        raise ValueError('boundary.dat does not match the records of the mesh deformation run for the staged mesh. '
+                         'Regenerate it with the mesh deformation run or omit it to generate the records automatically.')
     return None

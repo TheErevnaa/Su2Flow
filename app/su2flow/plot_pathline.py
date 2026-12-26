@@ -10,7 +10,7 @@ def _point_vectors(dataset, name):
     if dataset.GetPointData().HasArray(name):
         return dataset
     if not dataset.GetCellData().HasArray(name):
-        raise ValueError(f"No vector field {name} in this SU2 solution. Choose Velocity.")
+        raise ValueError(f"No vector field {name} in this result. Choose Velocity.")
     from vtkmodules.vtkFiltersCore import vtkCellDataToPointData
 
     convert = vtkCellDataToPointData()
@@ -113,7 +113,7 @@ def install():
     def setup(row, editor):
         init(row, editor)
         row.seed_inputs = register(editor, row.seed, "Seed point")
-        row.field.setToolTip("Velocity field. U uses recorded SU2 Velocity when U is absent.")
+        row.field.setToolTip("Velocity field. U uses recorded Velocity when U is absent.")
         combo = row.direction
         combo.setMinimumContentsLength(7)
         combo.currentTextChanged.connect(combo.setToolTip)

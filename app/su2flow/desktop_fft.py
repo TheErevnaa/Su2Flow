@@ -38,6 +38,9 @@ def amplitude(data, column, *, window="hann", output="hz", time_from=None,
         raise ValueError("Length and speed apply only to Strouhal output.")
     if column not in data.columns or not isinstance(data[column], pd.Series):
         raise ValueError(f"Choose a unique scalar column. Available: {', '.join(map(str, data.columns))}")
+    from .plot_histories import spectrum_reason
+    if spectrum_reason(data):
+        raise ValueError(spectrum_reason(data))
     span = plot_builder.timeWindow(data[[column]], time_from, time_to)
     times = span.index.to_numpy(dtype=float)
     valid = np.isfinite(times) & np.isfinite(span[column].to_numpy(dtype=float))

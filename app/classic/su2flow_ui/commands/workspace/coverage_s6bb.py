@@ -223,7 +223,7 @@ _I = 'results.images.'
 _I_SEG = {   # segmented rows: object name <key>.<value>
     'ftype': ('raster', 'vector'), 'colour': ('colour', 'gray', 'mono'), 'orient': ('landscape', 'portrait'),
     'vec3d': ('raster', 'vector'), 'smode': ('window', 'pixels', 'print'),
-    'crop': ('none', 'tight', 'aspect', 'custom'), 'aspect': ('16:9', '4:3', '3:2', '1:1', 'A4'),
+    'frame': ('fit', 'screen'), 'crop': ('none', 'tight', 'aspect', 'custom'), 'aspect': ('16:9', '4:3', '3:2', '1:1', 'A4'),
     'bg': ('screen', 'white', 'transparent', 'colour'), 'exists': ('number', 'overwrite', 'ask'),
     'after': ('open', 'clip'),
     'size': ('1280x720', '1920x1080', '2560x1440', '3840x2160', '1080x1080', '1600x1200'),   # Common sizes
@@ -270,11 +270,12 @@ PART_C2 = _add({
     'workspace.images.preview.step': [_IPP + 'QToolButton:prevButton', _IPP + 'QToolButton:nextButton',
                                       _IW + _I + 'preview.prev', _IW + _I + 'preview.next'],
     'workspace.images.preview.show': [_IACT],
-    'workspace.images.export': [_IW + _I + n for n in ('export', 'export2', 'exportAs', 'preview.exportOne')]
+    'workspace.images.export': [_IW + _I + n for n in ('export2', 'exportAs', 'preview.exportOne')]
                                + [_IPP + 'QPushButton:exportOneButton',
                                   _IS + 'ImagesPage:action:With the settings below', _IACT],
     'workspace.images.copy': [_IPP + 'QPushButton:copyButton', _IW + _I + 'preview.copy', _IACT],
     'workspace.images.show_in_folder': [_IW + _I + 'showFolder'],
+    'workspace.images.draw': [_IW + _I + 'draw'],
     'workspace.images.item.edit': _PRESS + [_IGM + 'mouseDoubleClickEvent', _IACT],
     'workspace.images.item.duplicate': _PRESS,
 })

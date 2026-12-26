@@ -73,7 +73,7 @@ def checkProjectPath(path: Union[str, Path, None]) -> List[PathIssue]:
     if _isUncShare(text):
         issues.append(PathIssue(
             ERROR, str(PureWindowsPath(text).anchor or text),
-            'The project is on a network share ({0}). SU2 runs in WSL and '
+            'The project is on a network share ({0}). The solver runs in WSL and '
             'cannot reach it. Choose a folder on a local drive.'.format(
                 PureWindowsPath(text).anchor or text)))
 
@@ -124,6 +124,24 @@ def projectPathError(path: Union[str, Path, None]) -> Optional[str]:
     if path is not None and str(path).strip() and _isExistingFolder(path):
         return writeProbeError(path)   # A1-09: a folder being opened must take a write
     return None
+
+
+def enclosingProject(path: Union[str, Path]) -> Optional[Path]:
+    """The project folder that ``path`` lies in, or None. A project keeps its settings in this file."""
+    for folder in Path(path).parents:
+        try:
+            if (folder/'configuration.h5').is_file():
+                return folder
+        except OSError:
+            return None
+    return None
+
+
+def insideProjectError(path: Union[str, Path]) -> Optional[str]:
+    """Why no new project can be made here: a project folder holds the runs and results of one project."""
+    folder = enclosingProject(path)
+    return None if folder is None else (
+        'This place is inside the project {0}. Choose a folder outside it, for example {1}.'.format(folder, folder.parent))
 
 
 logger = logging.getLogger(__name__)

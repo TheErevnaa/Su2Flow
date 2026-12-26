@@ -3,9 +3,9 @@
 
 import logging
 
-from PySide6.QtCore import QCoreApplication, QRect, Qt
+from PySide6.QtCore import QCoreApplication, QPoint, QRect, Qt
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QLineEdit,
-                               QMessageBox, QPlainTextEdit, QTableWidget, QTextEdit)
+                               QMessageBox, QPlainTextEdit, QTableWidget, QTextEdit, QWidget)
 
 logger = logging.getLogger(__name__)
 
@@ -26,12 +26,13 @@ def closeDialog(dialog):
             logger.debug(f"Error calling deleteLater on dialog: {e}")
 
 
-def showModelessEditor(owner, dialog, key=None, item=None):
+def showModelessEditor(owner, dialog, key=None, item=None, source=None):
     """Show a retained, recoverable editor without blocking the Mesh tab.
 
     ``item`` names what the editor edits (a boundary, a zone, a model): an
     open editor of the same item is brought to the front instead of a second
-    one being opened (A2-04, A2-05; see ``mayOpenEditor``)."""
+    one being opened (A2-04, A2-05; see ``mayOpenEditor``). ``source`` is the
+    button that opens it, when that is not the one just pressed on the page."""
     dialog._editorItem = item
     dialog.setWindowModality(Qt.WindowModality.NonModal)
     dialog.setModal(False)
@@ -42,8 +43,9 @@ def showModelessEditor(owner, dialog, key=None, item=None):
         owner._modelessEditors = editors
     editors.add(dialog)
 
+    from su2flow_ui.view.widgets.layout_sizing import chosen_by_user, place_window
     geometry_key = key or type(dialog).__name__
-    restored = False
+    kept = None
     try:
         from su2flow_ui.coredb.app_settings import AppSettings
         values = AppSettings.getEditorGeometries().get(geometry_key)
@@ -52,25 +54,20 @@ def showModelessEditor(owner, dialog, key=None, item=None):
             geometry = QRect(*values)
             if geometry.isValid() and any(
                     screen.availableGeometry().intersects(geometry)
-                    for screen in QApplication.screens()):
-                dialog.setGeometry(geometry)
-                restored = True
+                    for screen in QApplication.screens()) and not any(
+                    geometry.topLeft() == screen.availableGeometry().topLeft() + QPoint(20, 40)
+                    for screen in QApplication.screens()):     # the place of every window before, not a choice
+                kept = geometry
     except Exception:
         logger.debug('Editor geometry restore skipped', exc_info=True)
 
-    if not restored:
-        screen = (owner.screen() if hasattr(owner, 'screen') else None) \
-            or QApplication.primaryScreen()
-        if screen is not None:
-            available = screen.availableGeometry()
-            hint = dialog.sizeHint()
-            width = min(max(480, hint.width()), max(480, available.width() - 320))
-            height = min(max(420, hint.height()), max(420, available.height() - 80))
-            dialog.setGeometry(available.left() + 20, available.top() + 40,
-                               width, height)
+    owner = owner if isinstance(owner, QWidget) else None
+    place_window(dialog, source or owner, kept)
 
     def remember(*_):
         editors.discard(dialog)
+        if not chosen_by_user(dialog):
+            return
         try:
             from su2flow_ui.coredb.app_settings import AppSettings
             values = AppSettings.getEditorGeometries()

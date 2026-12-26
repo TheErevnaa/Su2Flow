@@ -113,6 +113,9 @@ def discover(folder, report):
         if status.is_symlink() or not status.is_file():
             return []
         record = json.loads(status.read_text(encoding='utf8'))
+        if isinstance(record, dict) and inventory not in record and (record.get('cancelled') or record.get('exit_code')):
+            from .run_su2 import motion_inventory       # the runner lists the files only after a good end
+            record[inventory] = motion_inventory(folder, spec)
         if not isinstance(record, dict) or not isinstance(record.get(inventory), dict):
             return []
         sizes = record[inventory]
@@ -139,6 +142,9 @@ def discover(folder, report):
             expected = {name: size for name, size in sizes.items() if name.endswith(ext)}
             if expected != {path.name: path.stat().st_size for _, path in rows}:
                 return []
+            if not steady:
+                from .run_times import finished
+                rows = finished(folder, rows)
         if rows:
             return rows if steady else timeline(rows)
     return []

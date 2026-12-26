@@ -28,13 +28,21 @@ def _needs_run(kind, fields):
     return kind == "force" or bool(fields & {"totalPressure", "wallShearStress"})
 
 
-def _report_folder(window, saved):
+def _active(window, kind):
+    """The run a report reads: the one of the loaded result for forces, else the last run."""
+    if kind == "force":
+        from .quantity_force import run_folder
+        return run_folder(window)
+    return getattr(window.su2_job, "folder", None)
+
+
+def _report_folder(window, saved, kind=None):
     """Only a detached job can use the report's exact project-relative copy."""
     project = Path(window._project.path).resolve(strict=True)
     base = project / "SU2Runs"
-    active = getattr(window.su2_job, "folder", None)
+    active = _active(window, kind)
     if saved and not _RUN_NAME.fullmatch(saved):
-        raise ValueError("Invalid saved SU2 run name")
+        raise ValueError("Invalid saved run name")
     if active:
         active = Path(active)
         if saved and active.name != saved:
@@ -44,7 +52,7 @@ def _report_folder(window, saved):
         ):
             raise ValueError("Run folder outside this project")
     elif not saved:
-        raise ValueError("No tracked SU2 run")
+        raise ValueError("No tracked run")
     folder = base / (saved or active.name)
     for path in (base, folder):
         _stat(path)
@@ -129,7 +137,7 @@ def _made(window, kind, options):
     rules = []
     if (kind == "force" and options.get("specificationMethod") == "AoA_AoS"
             and qc.number(options.get("AoS"))):
-        rules.append("sideslip as in SU2")
+        rules.append("sideslip as in the solver")
     if kind == "volume":
         from .quantity_point import field_token
         from .quantity_volume import EXTREMES
@@ -172,14 +180,20 @@ def _source(window, kind, options, cached):
             data.append(("mesh", window.su2_raw_mesh))
     if config:
         doc = window.su2_document
-        if getattr(doc, "pending", None):
+        if getattr(doc, "pending", None) and kind != "force":
             raise ValueError("Pending configuration changes")
         case = doc.session.case
-        key.extend((id(case), len(doc.session.events)))
+        if kind != "force":     # a force report reads the settings of its run
+            key.extend((id(case), len(doc.session.events)))
         data.append(("mesh", window.su2_raw_mesh))
     current = None
     if run:
-        folder = _report_folder(window, options.get("su2Run"))
+        folder = _report_folder(window, options.get("su2Run"), kind)
+        if kind == "force":
+            from .quantity_force import on_walls, run_case
+            case = run_case(folder)
+            if on_walls(folder, case):
+                data.extend(_volumes(window, kind, options))
         key.extend((folder, window._project.path, window.su2_geometry[0],
                     (folder / 'cancel.request').exists()))
         if (kind == "force" and options.get("timeMode") == "current"
@@ -211,27 +225,28 @@ def _source(window, kind, options, cached):
         hasher.update(sha256(case.to_bytes("master").replace(b"\r\n", b"\n")).digest())
     files = []
     if run:
-        from .quantity_force import _file, _run
+        from .quantity_force import _file, _run, force_run
 
         # Reuse all run provenance checks without mutating the desktop job or
         # assigning a historical run to the solver controls.
         context = SimpleNamespace(_project=window._project, su2_job=SimpleNamespace(folder=folder),
                                   su2_document=window.su2_document, su2_geometry=window.su2_geometry,
                                   su2_raw_mesh=window.su2_raw_mesh)
-        root = _run(context).path
+        root = (force_run if kind == "force" else _run)(context).path
         files = [_file(root, name) for name in ("manifest.json", "run-status.json", "case.cfg")]
         files.append(_file(root, json.loads(files[0].read_text("utf8"))["mesh"]))
         if kind == "force" or "wallShearStress" in fields:
             from .output_names import history_name, output_path
             history = output_path(root,history_name(case))
-            files.append(history)
-            with history.open("rb") as stream:
-                for block in iter(lambda: stream.read(1024 * 1024), b""):
-                    hasher.update(block)
+            if kind != "force" or history.exists():     # else the report comes from the walls in ``data``
+                files.append(history)
+                with history.open("rb") as stream:
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        hasher.update(block)
         if kind == "collateral":
             volume = _file(root, str(case.get("VOLUME_FILENAME").value) + window.su2_solution[0])
             if volume.read_bytes() != window.su2_solution[1]:
-                raise ValueError("Active volume differs from the SU2 run")
+                raise ValueError("Active volume differs from the run")
             files.append(volume)
     for label, raw in data:
         hasher.update(json.dumps(label).encode())
@@ -261,7 +276,7 @@ def stamp(window, kind, options):
         if digest:
             options["su2Source"] = digest
             if kind in RUN_KINDS and _needs_run(kind, set(qc.words(options.get("fields")))):
-                name = Path(window.su2_job.folder).name
+                name = Path(_active(window, kind)).name
                 if _RUN_NAME.fullmatch(name):
                     options["su2Run"] = name
 

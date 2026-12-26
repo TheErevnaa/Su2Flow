@@ -109,7 +109,10 @@ def columns(session,key,scope,index,row,rows=None):
             if key in ('MARKER_INLET_SPECIES','MARKER_WALL_SPECIES'):
                 paired=key=='MARKER_WALL_SPECIES'
                 width=2 if paired else 1
-                count=(len(row)-1)//width if row else len(case.get('SPECIES_INIT',scope).value or ())
+                count=(len(row)-1)//width if row else 0
+                if rows is None or not row:         # an open list editor pads its row by itself
+                    from .species_inlets import scalar_count
+                    count=max(count,scalar_count(case,scope))
                 for n in range(max(1,count)):
                     if case.get('KIND_SCALAR_MODEL',scope).value=='FLAMELET':
                         from .flame_labels import boundary
@@ -120,9 +123,11 @@ def columns(session,key,scope,index,row,rows=None):
                             name+=' '+({'VALUE':'value','FLUX':'flux'}.get(choice,'flux or value'))
                         result.append((name,'float',()))
                         continue
+                    from .plain_names import species
+                    name=species(case,n,scope)
                     if paired:
-                        result.append((f'Species {n+1} condition','enum',spec.enum_values))
-                    result.append((f'Species {n+1} '+('flux or value' if paired else 'mass fraction'),'float',()))
+                        result.append((f'{name} condition','enum',spec.enum_values))
+                    result.append((f'{name} '+('flux or value' if paired else 'mass fraction'),'float',()))
                 continue
             parts=field.get('components',())
             for rule in field.get('components_when',()):
@@ -194,6 +199,27 @@ class ListDraft:
         if spec.name == 'USER_SOURCE_NAMES':
             return cls(source_pairs(rows))
         return cls(tuple(rows))
+
+    @classmethod
+    def fault(cls,spec,raw):
+        """Why a saved list cannot be shown in boxes, or nothing. A template file can hold a mark such as __NAME__."""
+        try:
+            cls.read(spec,raw)
+        except ValueError as exc:
+            return str(exc)
+        return ''
+
+    def filled(self,spec):
+        """Without the new rows that nobody has typed in. Where the place of a row counts, only the last rows go."""
+        kind=1 if spec.name=='CUSTOM_OUTPUTS' else None         # a new output already has its type
+        def blank(row):
+            return not any(str(text).strip() for j,text in enumerate(row) if j!=kind)
+        rows=list(self.rows)
+        while rows and blank(rows[-1]):
+            rows.pop()
+        if spec.codec!='aligned_list' and spec.name!='USER_SOURCE_NAMES':
+            rows=[row for row in rows if not blank(row)]
+        return self if len(rows)==len(self.rows) else ListDraft(tuple(rows))
 
     def serialize(self,session,key,scope,*,defer_context=False):
         spec=session.case.table.get(key)

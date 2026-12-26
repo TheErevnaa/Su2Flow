@@ -13,10 +13,10 @@ def complete_block(block):
     if ref is None:
         return block
     if client.isRemote(ref):
-        raise ValueError('SU2 volumes stay in the desktop process. Reload the SU2 result.')
+        raise ValueError('Volumes stay in the desktop process. Reload the result.')
     held = client.viewOf(ref).block
     if held is None:
-        raise ValueError('The held SU2 volume has no region blocks.')
+        raise ValueError('The held volume has no region blocks.')
     return held
 
 

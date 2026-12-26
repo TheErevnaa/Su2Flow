@@ -22,6 +22,9 @@ chevronInText
 """
 from __future__ import annotations
 
+from pathlib import Path
+import re
+
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QPainter, QPalette
 from PySide6.QtWidgets import (QCheckBox, QLabel, QLayout, QSizePolicy, QSpacerItem, QStyle,
@@ -311,6 +314,39 @@ class ElidedLabel(QLabel):
             painter, rect, int(self.alignment()) | int(Qt.AlignmentFlag.AlignVCenter),
             self.palette(), self.isEnabled(), self.elidedText(rect.width()),
             self.foregroundRole())
+
+
+class PathNote(QLabel):
+    """A wrapping line that may hold a path. A path breaks after each folder, so it never makes a page wider.
+    ``text()`` stays as it was given."""
+
+    def __init__(self, text: str = '', parent=None):
+        super().__init__(parent)
+        self.setWordWrap(True)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        self._given = text
+        super().setText(re.sub(r'([\\/])(?=\S)', '\\1\u200b', text))
+        self.setToolTip('')
+
+    def clear(self) -> None:
+        self.setText('')
+
+    def text(self) -> str:
+        return self._given
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+
+def say(note: PathNote, text: str, path) -> None:
+    """``text`` with only the file name of ``path``. The hint holds the full path."""
+    path = Path(path)
+    for form in (str(path), path.as_posix()):
+        text = text.replace(form, path.name)
+    note.setText(text)
+    note.setToolTip(str(path))
 
 
 class WrapBox(QWidget):

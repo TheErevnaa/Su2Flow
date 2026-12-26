@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtCore import Qt, Signal, Slot, QTimer
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
                                QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGroupBox,
                                QHBoxLayout, QHeaderView, QLabel, QPushButton,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
                                QVBoxLayout, QWidget)
 from su2flow_ui.base.render import camera_lens
 from su2flow_ui.view.results.workspace.input_feedback import ExactSpinBox
+from su2flow.unit_label import with_unit
 
 def _spin(lo=-1.0e12, hi=1.0e12, decimals=6):
     spin = ExactSpinBox(decimals=decimals, shown=7)
@@ -74,7 +75,6 @@ class CameraDialog(QDialog):
         self.viewUp = _Vector('results.camera.viewUp')
         self.viewAngle = _spin(1.0, 179.0, 2)
         self.viewAngle.setObjectName('results.camera.viewAngle')
-        self.viewAngle.setSuffix('°')
         self.parallel = QCheckBox(self.tr('Parallel (orthographic)'))
         self.parallel.setObjectName('results.camera.parallel')
         self.parallelScale = _spin(1.0e-12, 1.0e12, 6)
@@ -82,7 +82,6 @@ class CameraDialog(QDialog):
         self.roll = QDoubleSpinBox(minimum=-360.0, maximum=360.0, decimals=2)      # read only
         self.roll.setMinimumWidth(90)
         self.roll.setObjectName('results.camera.roll')
-        self.roll.setSuffix('°')
         self.roll.setReadOnly(True)
         self.roll.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.NoButtons)
         # GW.6 (results/19): Placement (X / Y / Z heads), Projection (the
@@ -105,7 +104,7 @@ class CameraDialog(QDialog):
         projection.setObjectName('results.camera.projectionGroup')
         projForm = QFormLayout(projection)
         projForm.addRow(self.parallel)
-        projForm.addRow(self.tr('View angle'), self.viewAngle)
+        projForm.addRow(with_unit(self.tr('View angle'), 'deg'), self.viewAngle)
         projForm.addRow(self.tr('Parallel scale'), self.parallelScale)
         self.viewAngle.setMaximumWidth(160)
         self.parallelScale.setMaximumWidth(160)
@@ -114,7 +113,7 @@ class CameraDialog(QDialog):
         currentForm = QFormLayout(current)
         self.roll.setFrame(False)
         self.roll.setMaximumWidth(160)
-        currentForm.addRow(self.tr('Roll'), self.roll)
+        currentForm.addRow(with_unit(self.tr('Roll'), 'deg'), self.roll)
         self.distance = QLabel()
         self.distance.setObjectName('results.camera.distance')
         currentForm.addRow(self.tr('Distance'), self.distance)
@@ -308,12 +307,53 @@ class FieldValuesDialog(QDialog):
         lay.addLayout(row)
         self.resize(460, 320)
 
+    place = None            # where the user left the window
+
+    def showEvent(self, event):
+        if FieldValuesDialog.place is not None:
+            self.move(FieldValuesDialog.place)
+        super().showEvent(event)
+        QTimer.singleShot(0, self._fitTable)   # the columns have their true widths only once the window is drawn
+
+    def hideEvent(self, event):
+        FieldValuesDialog.place = self.pos()
+        super().hideEvent(event)
+
+    def _fitTable(self):
+        """The width of the columns and the height of the rows, up to 80 percent of the screen."""
+        table = self.table
+        # a stretched last column never shrinks below the width it once had, so measure without the stretch
+        table.horizontalHeader().setStretchLastSection(False)
+        table.resizeColumnsToContents()
+        table.resizeRowsToContents()
+        margins = self.layout().contentsMargins()
+        width = table.horizontalHeader().length() + 2 * table.frameWidth() + margins.left() + margins.right()
+        height = (table.horizontalHeader().sizeHint().height() + table.verticalHeader().length()
+                  + 2 * table.frameWidth())
+        other = self.layout().totalSizeHint().height() - table.sizeHint().height()
+        screen = self.screen().availableGeometry()
+        width = max(width, self.layout().totalMinimumSize().width(), self.header.sizeHint().width()
+                    + margins.left() + margins.right())
+        height += other
+        if height > 0.8 * screen.height():
+            width += table.verticalScrollBar().sizeHint().width()
+        self.resize(min(int(width), int(0.8 * screen.width())), min(int(height), int(0.8 * screen.height())))
+        if self.isVisible():    # what the shown table still lacks, such as a wider scroll bar of the style
+            self.layout().activate()
+            lacking = table.horizontalHeader().length() - table.viewport().width()
+            if lacking > 0:
+                self.resize(min(self.width() + lacking, int(0.8 * screen.width())), self.height())
+        table.horizontalHeader().setStretchLastSection(True)
+
     def setValues(self, header, rows):
         self.header.setText(header)
         _fillTable(self.table, rows)
         if not rows:
             self.table.setRowCount(1)
-            self.table.setItem(0, 0, QTableWidgetItem(self.tr('no field on this surface')))
+            # a point of the model without any field: nothing has been loaded yet
+            none = 'No results are loaded' if '(cell' in header else 'no field on this surface'
+            self.table.setItem(0, 0, QTableWidgetItem(self.tr(none)))
+        self._fitTable()
 
 
 class FindByIdDialog(QDialog):

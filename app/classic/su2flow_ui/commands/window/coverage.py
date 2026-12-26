@@ -30,7 +30,7 @@ COVERS = {
         's:su2flow_ui/view/main_window/recent_projects.py:<module>:action:action',
     ] + _sc('Ctrl+O'),
     'window.project.save': [_UI + 'actionSave', _F + 'actionSave#0'] + _sc('Ctrl+S'),
-    'window.project.save_as': [_F + 'Save Project As...#0', _PY + 'file_picker:Choose Location for SU2Flow Project']
+    'window.project.save_as': [_F + 'Copy Project With Results...#0', _PY + 'file_picker:Choose Location for SU2Flow Project']
     + _sc('Ctrl+Shift+S'),
     'window.project.save_copy': [_UI + 'actionSaveAs', _F + 'actionSaveAs#0'],
     'window.project.close': [_UI + 'actionCloseProject', _F + 'actionCloseProject#0'] + _sc('Ctrl+E'),

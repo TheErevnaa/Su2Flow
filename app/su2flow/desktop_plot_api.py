@@ -78,7 +78,7 @@ async def _await_action(ed, host, control):
         async def observed(*args, **kwargs):
             points = await original(*args, **kwargs)
             if points is None and asyncio.current_task() is caller:
-                raise PlotActionError("plot_trace_unavailable", ed._status.text() or "No pathline was traced.")
+                raise PlotActionError("plot_trace_unavailable", ed._status.text() or "No streamline was traced.")
             return points
     else:
         row, key = ed._tabs["wall"], "onScanned"
@@ -145,7 +145,7 @@ def _probe_ref(value):
         ref = relative(value)
         if ref is not None and value == ref.as_posix():
             return ref
-    raise ValueError("Choose a case-relative SU2 probe from the FFT file list.")
+    raise ValueError("Choose a case-relative probe from the FFT file list.")
 
 
 def _probe_choices():
@@ -164,6 +164,9 @@ def _probe_choices():
         except (OSError, ValueError):
             continue
         choices[ref.as_posix()] = pair
+    from . import plot_histories
+    for history in plot_histories.histories():
+        choices[plot_histories.portable(history.path)] = history.path
     return choices
 
 
@@ -172,9 +175,9 @@ def _probe_columns(pair):
     try:
         frame = readOutputSeries(pair)
     except (ValueError, RuntimeError, OSError) as exc:
-        raise ValueError("The selected SU2 probe cannot be read.") from exc
+        raise ValueError("The selected probe cannot be read.") from exc
     if frame.empty or not frame.columns.is_unique:
-        raise ValueError("Select a nonempty SU2 probe with unique columns.")
+        raise ValueError("Select a nonempty probe with unique columns.")
     return ["", *map(str, frame.columns)]
 
 
@@ -192,16 +195,16 @@ def _set_probe(ed, host, control, value):
         if answer.get("saved") is False:
             raise ValueError("The FFT settings could not be saved.")
         return dict(control=control, value=value, saved=answer.get("saved"))
-    if control != "column":
-        _probe_ref(value)
     choices = _probe_choices()
+    if control != "column" and value not in choices:
+        _probe_ref(value)
     ref = _current_probe(ed, choices) if control == "column" else value
     if ref not in choices:
-        raise ValueError("Choose a complete SU2 probe pair in the active project.")
+        raise ValueError("Choose a complete probe pair in the active project.")
     columns = _probe_columns(choices[ref])
     if control == "column":
         if value not in columns:
-            raise ValueError("Choose a column of the selected SU2 probe.")
+            raise ValueError("Choose a column of the selected probe.")
         field, text = "column", value
     else:
         if ed.tab("fft")._column.text() not in columns:
@@ -215,7 +218,7 @@ def _set_probe(ed, host, control, value):
 
 def _rescan_history(ed, host, plot):
     from PySide6.QtCore import Qt, QSignalBlocker
-    from . import desktop_probes, probe_paths
+    from . import desktop_probes, plot_histories, probe_paths
     probe_paths.root(*desktop_probes._location())
     tab = ed.tab("time")
     tree = tab._tree
@@ -223,15 +226,15 @@ def _rescan_history(ed, host, plot):
     with QSignalBlocker(tree):
         result = host.controlTrigger(RESCAN)
         items = {}
-        for i in range(tree.topLevelItemCount()):
-            item = tree.topLevelItem(i)
+        for item in plot_histories.walk(tree):
             items[item.data(0, Qt.ItemDataRole.UserRole)] = item
         for path in selected:
             if path in items:
                 items[path].setSelected(True)
     tab._selectedPaths = selected
     return dict(result, plot=plot, entries=len(items), selected=len(tab.selectedPaths()),
-                missing=sum(path not in items for path in selected))
+                missing=sum(path not in items for path in selected),
+                choices=[dict(path=plot_histories.portable(path), name=item.text(0)) for path, item in items.items()])
 
 
 def _history_live(ed, host, plot, value):

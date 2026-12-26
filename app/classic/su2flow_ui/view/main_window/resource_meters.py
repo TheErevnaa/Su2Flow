@@ -115,7 +115,7 @@ class ResourceMeters(QWidget):
         """The meters in words, as they read on the bar."""
         held = self._reading
         if held is not None and held.source == 'wsl_off':
-            return self.tr('WSL off')
+            return self.tr('WSL not running')
         cpu = held.cpu if held is not None else None
         ram = held.ram if held is not None else None
         return self.tr('CPU {0}  RAM {1}').format(_share(cpu), _share(ram))
@@ -200,6 +200,10 @@ class ResourceMeters(QWidget):
         box: list = []
         self._box = box
         meter, running = self._meter, self._askRunning()
+        # What comes from the settings file is read here. The thread can outlive the window and must not hold that file.
+        prepare = getattr(meter, 'prepare', None)
+        if prepare is not None:
+            prepare()
 
         def work():
             try:

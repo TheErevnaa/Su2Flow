@@ -64,7 +64,7 @@ def install_regions(pp, editor):
             options = quantities(grid(window, region=selected))
             dim = _dimension(window, selected)
             ed._weight.setItemText(ed._weight.findData('vol'), 'Cell area' if dim == 2 else 'Cell volume')
-            ed._weight.setToolTip('SU2 cell values use the arithmetic mean of the vertex values.')
+            ed._weight.setToolTip('Cell values use the arithmetic mean of the vertex values.')
         loading = ed._loading
         ed._loading = True
         try:

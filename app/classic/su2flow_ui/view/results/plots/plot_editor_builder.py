@@ -1168,7 +1168,7 @@ def _wallSampleKey(editor) -> tuple:
     """What the cut points of a wall plot depend on: the plot, its region and the
     wall settings (patch, cutting plane, start, direction)."""
     tab = editor._tabs['wall']
-    return (str(editor._uuid), _currentRegion(editor), tab._patch.currentText().strip(),
+    return (str(editor._uuid), _currentRegion(editor), tab._also.allNames(),
             tab._normal.currentText(), tab._origin.text().strip(), tab._start.currentText(),
             tab._startPoint.text().strip(), tab._dir.currentText())
 

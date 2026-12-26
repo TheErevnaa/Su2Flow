@@ -37,17 +37,19 @@ from typing import Any, Callable, Optional
 from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QImage,
                            QImageReader, QKeyEvent, QKeySequence, QPainter, QPen)
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox,
+from PySide6.QtWidgets import (QBoxLayout, QApplication, QButtonGroup, QCheckBox,
                                QComboBox, QDoubleSpinBox, QFileDialog, QFrame,
                                QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMenu,
                                QPushButton, QScrollArea, QSizePolicy, QSlider,
                                QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
+from su2flow_ui.view.results.workspace import images_more
 from su2flow_ui.view.theming.icons import themedIcon
 from su2flow_ui.base.render.image_recipes_store import timePlaces, timeSlack, timeText as writtenTime
 from su2flow_ui.view.theming.status_colors import token
 from su2flow_ui.view.results.workspace.path_field import ElidedPathEdit, pathBlock
 from su2flow_ui.view.results.workspace.themed_style import bindMuted, bindStyle
+from su2flow.unit_label import with_unit
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +69,8 @@ KIND_GFX, KIND_CHART, KIND_SCENE, KIND_FILE = 'gfx', 'chart', 'scene', 'file'
 
 GROUP_ORDER = ('Contours', 'Vectors', 'Pathlines', 'Mesh', 'Custom',
                'Plots', 'Monitors and residuals', 'Scenes', 'Saved files')
-GROUP_SHORT = {'Monitors and residuals': 'Monitors'}
+GROUP_SHORT = {'Monitors and residuals': 'Monitors',
+               'Points': 'Point fields', 'Cells': 'Cell fields'}
 
 
 # ====================================================================== #
@@ -242,10 +245,10 @@ class SelectionModel(QObject):
             self.changed.emit()
             return
         anchor = self.item(self._anchor) if self._anchor else None
-        kind = (anchor.kind if anchor else KIND_GFX) if key == 'same' else key
+        kind = (images_more.kindOf(anchor) if anchor else KIND_GFX) if key == 'same' else key
         for item in shown:
-            hit = item.kind == kind and (key != 'same' or anchor is None
-                                         or anchor.kind != KIND_GFX or item.grp == anchor.grp)
+            hit = images_more.kindOf(item) == kind and (key != 'same' or anchor is None
+                                                        or kind != KIND_GFX or item.grp == anchor.grp)
             (self._sel.add if hit else self._sel.discard)(item.id)
         self.changed.emit()
 
@@ -316,6 +319,7 @@ class ExportSettings:
     mmw: float = 85.0
     dpi: int = 300
     aa: int = 8
+    frame: str = 'fit'          # fit: the model fills the picture; screen: the view as it is
     crop: str = 'none'
     margin: int = 12
     aspect: str = '16:9'
@@ -367,6 +371,10 @@ class ExportSettings:
             setattr(self, name, value)
         self.preset = key
         self.fix()
+
+    def fits(self) -> bool:
+        """The picture fits the model. A drawn region and "The current view for all" mean the view on the screen."""
+        return self.frame == 'fit' and self.crop != 'custom' and self.cam != 'current'
 
     def noAlpha(self) -> bool:
         return self.fmt in NO_ALPHA
@@ -495,10 +503,13 @@ def describeOutput(s: ExportSettings, view=VIEW_SIZE, content=CONTENT_FRACTION) 
           else 'RGBA' if alpha else 'RGB')
     tail = ' - the width is fixed, the height follows the crop' \
         if s.smode != 'window' and s.crop != 'none' else ''
+    follows = s.fits() and s.crop == 'none' and s.smode != 'pixels'
+    if follows:
+        tail = ' - the shape follows the model'
     if cropIsEmpty(s, view):
         return 'The region is empty: give it a width and a height'
     # SCN-12: a tight crop is measured on the rendered pixels, so its size is an estimate
-    about = 'about ' if s.crop == 'tight' or (s.crop == 'aspect' and s.smode == 'window') else ''
+    about = 'about ' if follows or s.crop == 'tight' or (s.crop == 'aspect' and s.smode == 'window') else ''
     return f'{about}{w} x {h} px - {mm(w)} x {mm(h)} mm at {s.dpi} DPI - {s.fmt.upper()} - {ch}{tail}'
 
 
@@ -548,7 +559,9 @@ def buildSpec(s: ExportSettings, path: str = '', view=VIEW_SIZE,
         # SCN-12/13: how the writer reaches the size the form shows
         'sizeMode': s.smode,
         'mult': int(s.mult),
-        'heightFollows': s.smode != 'window' and s.crop == 'tight',
+        'heightFollows': s.smode != 'window' and s.crop == 'tight'
+        or s.smode == 'print' and s.crop == 'none' and s.fits(),
+        'fit': s.fits(),
     }
     if s.crop == 'aspect':
         extra['aspectRatio'] = aspectRatio(s)
@@ -565,7 +578,7 @@ def buildSpec(s: ExportSettings, path: str = '', view=VIEW_SIZE,
         cropRegion=region, background=background, transparent=transparent,
         removeWhite=bool(s.rmw), title=((s.ttl or '{name}') if s.title else ''),
         ruler=bool(s.ruler), legend=bool(s.legend), annotations=bool(s.ann),
-        asSeen=False, multiPagePdf=bool(s.pdf1 and s.fmt == 'pdf'), zip=bool(s.zip),
+        asSeen=s.frame == 'screen', multiPagePdf=bool(s.pdf1 and s.fmt == 'pdf'), zip=bool(s.zip),
         afterExport=after, jpegQuality=int(s.jq), extra=extra)
 
 
@@ -593,17 +606,21 @@ def exportCounts(s: ExportSettings, items, timeCount: int = 1, times=None,
 _BAD_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 
 
-def fileNameFor(item: ImageItem, s: ExportSettings, index: int, timeText: str = '') -> str:
+def fileNameFor(item: ImageItem, s: ExportSettings, index: int, timeText: str = '',
+                timeCount: Optional[int] = None) -> str:
     """The file name: the pattern filled in, made safe, capped in length, with
     the format's extension (applied here, not while the pattern is typed)."""
     stem = Path(item.name).stem if item.kind == KIND_FILE else item.name
     fieldName = item.field or ('plot' if item.kind == KIND_CHART else 'view')
+    # one time: the standard pattern needs none; a typed pattern stays
+    single = timeCount == 1 or (timeCount == 0 and not timeText)
+    pattern = '{name}_{field}' if single and patternStem(s.pattern) == DEFAULT_PATTERN else s.pattern
 
     def expand(pattern) -> str:
         text = (patternStem(pattern).replace('{name}', stem).replace('{field}', fieldName)
                 .replace('{time}', timeText or 'now').replace('{n}', f'{index + 1:03d}'))
         return _BAD_NAME.sub('_', text).strip(' .')
-    text = expand(s.pattern) or expand(DEFAULT_PATTERN)
+    text = expand(pattern) or expand(DEFAULT_PATTERN)
     text = text[:MAX_NAME_STEM].rstrip(' .') or f'image_{index + 1:03d}'
     return f'{text}.{s.fmt}'
 
@@ -654,6 +671,7 @@ def resolveCollision(path: Path, policy: str, ask: Optional[Callable] = None,
 THUMB_W, THUMB_H = 168, 100
 _THUMBS: 'OrderedDict[str, QImage]' = OrderedDict()
 _THUMB_LIMIT = 400
+_EMPTY: set = set()          # items without a picture of their own
 
 
 def _placeholder(item: ImageItem) -> QImage:
@@ -665,10 +683,8 @@ def _placeholder(item: ImageItem) -> QImage:
             p.setPen(QPen(QColor(token('chart.grid')), 1))
             for y in range(20, THUMB_H, 20):
                 p.drawLine(6, y, THUMB_W - 6, y)
-            p.setPen(QPen(QColor(token('accent')), 2))
-            pts = [QPoint(6 + i * 8, int(THUMB_H / 2 + 28 * math.sin(i / 2.2 + len(item.name))))
-                   for i in range(21)]
-            p.drawPolyline(pts)
+            p.setPen(QColor(token('text.secondary')))
+            p.drawText(img.rect(), Qt.AlignmentFlag.AlignCenter, 'Not drawn yet')     # never an invented curve
         else:
             top, bottom = QColor(token('viewport.top')), QColor(token('viewport.bottom'))
             p.fillRect(img.rect(), top)
@@ -685,7 +701,8 @@ def _placeholder(item: ImageItem) -> QImage:
                 p.drawRoundedRect(model, 6, 6)
             else:
                 p.setPen(QColor(token('text.secondary')))
-                p.drawText(img.rect(), Qt.AlignmentFlag.AlignCenter, 'Not displayed yet')
+                p.drawText(img.rect(), Qt.AlignmentFlag.AlignCenter,
+                           'Drawing...' if item.id in images_more.DRAWING else 'Not displayed yet')
             if item.kind == KIND_SCENE:
                 p.setPen(QColor(token('text.primary')))
                 p.drawText(img.rect(), Qt.AlignmentFlag.AlignCenter, 'scene')
@@ -708,8 +725,10 @@ def thumbnailFor(item: ImageItem) -> QImage:
         img = saved_thumbs.loadThumb(saved_thumbs.sceneKey(getattr(item.ref, 'uid', '')))
     elif item.kind == KIND_GFX:
         img = saved_thumbs.loadThumb(item.id)       # taken when it was last on screen
+    _EMPTY.discard(item.id)
     if img is None:
         img = _placeholder(item)
+        _EMPTY.add(item.id)
     _THUMBS[item.id] = img
     while len(_THUMBS) > _THUMB_LIMIT:
         _THUMBS.popitem(last=False)
@@ -757,6 +776,7 @@ def contentFractionFor(item: Optional[ImageItem]) -> tuple:
 # Gallery
 # ====================================================================== #
 CARD_W, CARD_H, GAP, HEADER_H, PAD = 172, 150, 8, 26, 4
+CARD_LEAST = 150                # a card gives up width so that two stand in a narrow column
 BOX = 15
 
 
@@ -796,7 +816,8 @@ class GalleryView(QWidget):
     # -- geometry ------------------------------------------------------
     def _relayout(self) -> None:
         width = max(CARD_W + 2 * PAD, self.width())
-        perRow = max(1, (width - 2 * PAD + GAP) // (CARD_W + GAP))
+        perRow = max(1, (width - 2 * PAD + GAP) // (CARD_LEAST + GAP))
+        cardW = min(CARD_W, (width - 2 * PAD - (perRow - 1) * GAP) // perRow)
         self._cards, self._headers = [], []
         y, last, col = PAD, None, 0
         for item in self._model.shown():
@@ -810,7 +831,7 @@ class GalleryView(QWidget):
             if col >= perRow:
                 col = 0
                 y += CARD_H + GAP
-            self._cards.append((item.id, QRect(PAD + col * (CARD_W + GAP), y, CARD_W, CARD_H)))
+            self._cards.append((item.id, QRect(PAD + col * (cardW + GAP), y, cardW, CARD_H)))
             col += 1
         total = y + (CARD_H + PAD if self._cards else PAD + 24)
         if self.minimumHeight() != total:
@@ -1067,9 +1088,55 @@ class ExportPreview(QWidget):
         self._item: Optional[ImageItem] = None
         self._view = VIEW_SIZE
 
+    def timeText(self) -> str:
+        """The time on screen (thumb_follow sets it); empty for a steady result."""
+        return ''
+
     def setState(self, settings: ExportSettings, item: Optional[ImageItem], view) -> None:
         self._settings, self._item, self._view = settings, item, view
+        if self.real is not None:
+            self.real.poke()
         self.update()
+
+    real = None             # preview_export: draws the picture with the export function
+
+    def _drawReal(self, p) -> bool:
+        """The small export, whole; for a custom part with the dashed box over it."""
+        image = self.real.image() if self.real is not None else None
+        if image is None:
+            return False
+        if self._settings.crop == 'custom':
+            frame = self._frame()
+        else:
+            avail = self.rect().adjusted(4, 4, -4, -4)
+            size = image.size().scaled(avail.size(), Qt.AspectRatioMode.KeepAspectRatio)
+            frame = QRect(avail.topLeft(), size).translated((avail.width() - size.width()) // 2,
+                                                             (avail.height() - size.height()) // 2)
+        if image.hasAlphaChannel():
+            p.fillRect(frame, QColor('#ffffff'))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.save()
+            p.setClipRect(frame)
+            for y in range(0, frame.height(), 8):
+                for x in range((y // 8) % 2 * 8, frame.width(), 16):
+                    p.fillRect(frame.left() + x, frame.top() + y, 8, 8, QColor('#d9dbe0'))
+            p.restore()
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        ratio = self.devicePixelRatioF()
+        p.drawImage(frame, image.scaled(frame.size() * ratio, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                        Qt.TransformationMode.SmoothTransformation))
+        if self._settings.crop == 'custom':
+            x0, y0, x1, y1 = self.cropFraction()
+            box = QRectF(frame.left() + x0*frame.width(), frame.top() + y0*frame.height(),
+                         (x1 - x0)*frame.width(), (y1 - y0)*frame.height())
+            pen = QPen(QColor(token('accent')), 2)
+            pen.setStyle(Qt.PenStyle.DashLine)
+            p.setPen(pen)
+            p.drawRect(box)
+        p.setPen(QPen(QColor(token('border')), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(frame.adjusted(0, 0, -1, -1))
+        return True
 
     def contentFraction(self) -> tuple:
         return contentFractionFor(self._item)
@@ -1123,7 +1190,8 @@ class ExportPreview(QWidget):
                 box = frac(CONTENT_FRACTION)        # RG-86: the picture keeps its proportions inside the box
                 scaled = thumb.scaled(box.size().toSize(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
                 p.drawImage(QPointF(box.center().x() - scaled.width() / 2, box.center().y() - scaled.height() / 2), scaled)
-        if s.legend:
+        real = item is not None and item.id.startswith(('gfx:', 'scene:', 'chart:')) and item.id not in _EMPTY
+        if s.legend and not real:      # a real picture shows its own
             from PySide6.QtGui import QLinearGradient
             lr = frac(LEGEND_FRACTION)
             grad = QLinearGradient(lr.left(), lr.bottom(), lr.left(), lr.top())
@@ -1135,18 +1203,18 @@ class ExportPreview(QWidget):
         small = QFont(self.font())
         small.setPointSizeF(max(6.0, small.pointSizeF() - 2))
         p.setFont(small)
-        if s.stamp:
-            p.drawText(QPoint(int(w * .02), int(h * .08)), 't = 12.0 s')
+        if s.stamp and self.timeText():
+            p.drawText(QPoint(int(w * .02), int(h * .08)), self.timeText())
         if s.title:
             p.drawText(QPoint(int(w * .30), int(h * .08)), s.ttl or (item.name if item else ''))
-        if s.axes:
+        if s.axes and not real:
             p.setPen(QPen(ink, 2))
             p.drawLine(int(w * .03), int(h * .94), int(w * .09), int(h * .94))
             p.drawLine(int(w * .03), int(h * .94), int(w * .03), int(h * .80))
         if s.ruler:
             p.setPen(QPen(ink, 2))
             p.drawLine(int(w * .40), int(h * .93), int(w * .52), int(h * .93))
-        if s.ann:
+        if s.ann and not real:
             p.setPen(ink)
             p.drawText(QPoint(int(w * .52), int(h * .42)), '<  annotation')
         if s.crop != 'none':
@@ -1172,6 +1240,9 @@ class ExportPreview(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor(token('bg.base')))
+        if self._drawReal(p):
+            p.end()
+            return
         frame = self._frame()
         p.drawImage(frame.topLeft(), self.render_image(frame))
         p.setPen(QPen(QColor(token('border')), 1))
@@ -1195,9 +1266,10 @@ class PreviewPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(3)
-        head = QHBoxLayout()
-        title = QLabel('<b>Preview</b>')
-        head.addWidget(title)
+        self._head = head = QHBoxLayout()
+        from su2flow_ui.view.results.workspace.images_layout import foldButton
+        self.foldButton = foldButton('Preview', 'results.images.preview.fold')
+        head.addWidget(self.foldButton)
         head.addStretch(1)
         self.prevButton = QToolButton()
         self.prevButton.setObjectName('results.images.preview.prev')
@@ -1209,22 +1281,29 @@ class PreviewPanel(QWidget):
         self.nextButton.setToolTip('Next selected item')
         self.countLabel = QLabel()
         self.countLabel.setObjectName('results.images.preview.count')
+        self.countLabel.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.countLabel.setWordWrap(True)
         for w in (self.prevButton, self.countLabel, self.nextButton):
             head.addWidget(w)
         lay.addLayout(head)
+        self._body = QWidget()                      # all below the heading: folded in a low window
+        lay.addWidget(self._body, 1)
+        lay = QVBoxLayout(self._body)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(3)
         self.canvas = ExportPreview()
-        lay.addWidget(self.canvas)
+        lay.addWidget(self.canvas, 1)
         self.fileLabel = QLabel()
         self.fileLabel.setObjectName('results.images.preview.file')
         self.fileLabel.setWordWrap(True)
+        self.fileLabel.setMinimumWidth(60)          # a long name does not widen the column
         self.sizeLabel = QLabel()
         self.sizeLabel.setObjectName('results.images.preview.size')
         row = QHBoxLayout()
         row.addWidget(self.fileLabel, 1)
         row.addWidget(self.sizeLabel)
         lay.addLayout(row)
-        foot = QHBoxLayout()
+        self._foot = foot = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.noteLabel = QLabel()
         self.noteLabel.setWordWrap(True)
         bindMuted(self.noteLabel)
@@ -1233,13 +1312,32 @@ class PreviewPanel(QWidget):
         self.exportOneButton.setObjectName('results.images.preview.exportOne')
         self.copyButton = QPushButton('Copy')
         self.copyButton.setObjectName('results.images.preview.copy')
-        foot.addWidget(self.exportOneButton)
-        foot.addWidget(self.copyButton)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        buttons.addWidget(self.exportOneButton)
+        buttons.addWidget(self.copyButton)
+        foot.addLayout(buttons)
         lay.addLayout(foot)
         self.prevButton.clicked.connect(lambda: self.step(-1))
         self.nextButton.clicked.connect(lambda: self.step(1))
         self.exportOneButton.clicked.connect(lambda: self._emit(self.exportOneRequested))
         self.copyButton.clicked.connect(lambda: self._emit(self.copyRequested))
+
+    def setOpen(self, on: bool) -> None:
+        from su2flow_ui.view.results.workspace.images_layout import setFold
+        opened = on and self._body.isHidden()
+        self._body.setVisible(on)
+        setFold(self.foldButton, on, 'the preview')
+        if opened and self.canvas.real is not None:     # nothing was drawn while it was folded
+            self.canvas.real.poke()
+            self._refreshNote()
+
+    def openHeight(self, width: int, canvas: int) -> int:
+        """The height with the body open and a canvas of ``canvas``."""
+        lay = self._body.layout()
+        rows = [lay.itemAt(i) for i in range(lay.count()) if lay.itemAt(i).widget() is not self.canvas]
+        heights = [r.heightForWidth(width) if r.hasHeightForWidth() else r.sizeHint().height() for r in rows]
+        return self._head.heightForWidth(width) + canvas + sum(heights) + 3 * (len(rows) + 1)
 
     def _emit(self, signal) -> None:
         item = self.currentItem()
@@ -1277,11 +1375,26 @@ class PreviewPanel(QWidget):
         self._settings, self._view, self._fileText = settings, view, fileText
         self._refreshLabels()
 
+    def _refreshNote(self) -> None:
+        """While the picture is drawn the last one stays, with a note."""
+        real = self.canvas.real
+        text = getattr(self, '_note', '')
+        if real is not None and real.waiting():
+            from su2flow_ui.view.results.workspace.preview_export import WAITING
+            text = WAITING
+        elif real is not None and real.image() is not None and self.canvas._settings.crop != 'custom' \
+                and not self.canvas._settings.fits():
+            text = 'The picture as it is written.'
+        self.noteLabel.setText(text)
+
     def _refreshLabels(self) -> None:
         item = self.currentItem()
         many = len(self._items) > 1
         self.prevButton.setVisible(many and self._selectedCount > 1)
         self.nextButton.setVisible(many and self._selectedCount > 1)
+        steps = many and self._selectedCount > 1    # without the arrows the text has the whole line
+        self._head.setStretch(1, 1 if steps else 0)
+        self._head.setStretchFactor(self.countLabel, 0 if steps else 1)
         if self._selectedCount > 1:
             self.countLabel.setText(f'{self._index + 1} / {len(self._items)}')
         else:
@@ -1296,11 +1409,23 @@ class PreviewPanel(QWidget):
         name = item.name if item else ''
         fileText = getattr(self, '_fileText', '')
         if item is not None and hasattr(self, '_settings'):
-            fileText = fileNameFor(item, settings, self._index)     # FA-RR2-10: the shown item's name
-        self.fileLabel.setText(f'{name} → {fileText}' if item else '')
-        self.noteLabel.setText('No crop: the whole view is written.' if settings.crop == 'none'
+            fileText = fileNameFor(item, settings, self._index,     # FA-RR2-10: the shown item's name
+                                   timeCount=getattr(self, 'timeCount', None))
+        text = f'{name} → {fileText}' if item else ''
+        self.fileLabel.setText(re.sub(r'([_.\-/])', '\\1\u200b', text))     # a long name may break after these signs
+        self.fileLabel.setToolTip(text)
+        self.noteLabel.setText('The model fills the picture. A saved scene is written as it was saved.'
+                               if settings.fits() and settings.crop == 'none'
+                               else 'No crop: the whole view is written.' if settings.crop == 'none'
                                else 'Dashed box: the part that is written. Grey: trimmed.')
+        self._note = self.noteLabel.text()
+        self._refreshNote()
         self.exportOneButton.setEnabled(item is not None)
+        several = self._selectedCount > 1           # with one it is the main Export button
+        self.exportOneButton.setVisible(several)
+        way = QBoxLayout.Direction.TopToBottom if several else QBoxLayout.Direction.LeftToRight
+        if self._foot.direction() != way:           # two buttons leave no room for the note beside them
+            self._foot.setDirection(way)
         self.copyButton.setEnabled(item is not None)
 
 
@@ -1484,8 +1609,6 @@ class ExportForm(QWidget):
             sp.setObjectName(f'results.images.{key}')
             sp.setRange(lo, hi)
             sp.setSingleStep(step)
-            if suffix:
-                sp.setSuffix(' ' + suffix)
             lay.addWidget(sp)
             spins[key] = sp
             sp.valueChanged.connect(lambda v, k=key: self._set(k, float(v) if double else int(v)))
@@ -1499,7 +1622,7 @@ class ExportForm(QWidget):
                 if sp.value() != getattr(s, k):     # setting it again would discard a number being typed
                     sp.setValue(getattr(s, k))
                 sp.blockSignals(False)
-        return self._add(_Row(label, box, cond, sync, keys[0]))
+        return self._add(_Row(with_unit(label, suffix), box, cond, sync, keys[0]))
 
     def _check(self, label, key, text, cond=None):
         c = WrapCheckBox(text)
@@ -1641,6 +1764,8 @@ class ExportForm(QWidget):
         self._combo('Anti-aliasing', 'aa', [(0, 'Off'), (2, '2x'), (4, '4x'), (8, '8x')])
         self._info(lambda s: describeOutput(s, self.view, self.content), key='output')
         S('Crop')
+        self._seg('Framing', 'frame', [('fit', 'Fit the model'), ('screen', 'As on the screen')],
+                  cond=lambda s: s.crop != 'custom' and s.cam != 'current')
         self._seg('Crop', 'crop', [('none', 'None'), ('tight', 'Tight to content'), ('aspect', 'Fixed aspect'),
                                    ('custom', 'Region')])
         self._spins('Margin', ['margin'], 0, 500, 2, 'px', cond=lambda s: s.crop in ('tight', 'aspect'))
@@ -1782,9 +1907,10 @@ class ViewSource:
     """A Results view to export: its render window plus the SceneManager that
     owns the time stamp and annotations (image_export unwraps ``renderWindow``)."""
 
-    def __init__(self, renderWindow, sceneManager=None):
+    def __init__(self, renderWindow, sceneManager=None, modelBounds=None):
         self.renderWindow = renderWindow
         self.sceneManager = sceneManager
+        self.modelBounds = modelBounds      # asked when the picture is taken; None: the view as it is
 
 
 class WorkspaceImageProvider(QObject):
@@ -1881,7 +2007,13 @@ class WorkspaceImageProvider(QObject):
         if window is None:
             return None
         # the scene comes along so the export can drop the time stamp / annotations (SCN-10)
-        return ViewSource(window, getattr(self._currentView(), '_sceneManager', None))
+        return ViewSource(window, getattr(self._currentView(), '_sceneManager', None),
+                          lambda: self.modelBounds(item))
+
+    def modelBounds(self, item):
+        """What a picture of ``item`` has to fit. None: a saved scene keeps its camera."""
+        from su2flow_ui.view.results.graphics import picture_fit
+        return None if item.kind == KIND_SCENE else picture_fit.shownBounds(self._currentView()._view.renderer())
 
     # -- times (SCN-02) --------------------------------------------------
     def _timeController(self):
@@ -1932,6 +2064,7 @@ class WorkspaceImageProvider(QObject):
         """Put the item's own graphic on the canvas before it is captured (each
         selected graphic is written, not N copies of whatever is on screen)."""
         self._snapshotView()                       # AH RX P1-11
+        self._hideSurfaces()
         if item.kind == KIND_SCENE:
             return self._prepareScene(item)
         viewport = getattr(self._workspace, '_viewport', None)
@@ -1957,9 +2090,17 @@ class WorkspaceImageProvider(QObject):
     def finishExport(self) -> None:
         """Bring back the graphic that was on the canvas before the export."""
         self._eyesBack()
+        self._surfacesBack()
+        snap = self.__dict__.get('_viewBefore')
+        viewport = getattr(self._workspace, '_viewport', None)
+        if snap and hasattr(self._workspace, '_openScene') \
+                and [m.graphicUuid for m in snap[0]] != list(viewport.activeGraphicUids()):
+            self._sceneApplied = True              # the graphics that lay over the shown one come back too
         if self._restoreSceneView():               # AH RX P1-11
             self.__dict__.pop('_shownBefore', None)
             return
+        if snap and snap[1] and viewport is not None and hasattr(viewport, 'restoreCamera'):
+            viewport.restoreCamera(snap[1])
         if not hasattr(self, '_shownBefore'):
             return
         before = self.__dict__.pop('_shownBefore')
@@ -1985,6 +2126,35 @@ class WorkspaceImageProvider(QObject):
         self.__dict__.setdefault('_eyesBefore', []).append((graphic, graphic_eye.snapshot(graphic)))
         graphic_eye.setShown(graphic, True)
 
+    def onlyMesh(self) -> None:
+        """A picture of a field drawn on the mesh itself: every graphic and shown surface goes until
+        ``finishExport`` or the next ``prepare``. Nothing is saved."""
+        from su2flow_ui.base.graphic.graphics_db import GraphicsDB
+        from su2flow_ui.view.results.graphics import graphic_eye
+        self._snapshotView()
+        self._hideSurfaces()
+        viewport = getattr(self._workspace, '_viewport', None)
+        for uid in viewport.activeGraphicUids() if viewport is not None else ():
+            resolve = getattr(self._workspace, '_resolveGraphic', GraphicsDB().getVisualReport)
+            graphic = resolve(uid)
+            if graphic is not None and graphic_eye.isShown(graphic):
+                self.__dict__.setdefault('_eyesBefore', []).append((graphic, graphic_eye.snapshot(graphic)))
+                graphic_eye.setShown(graphic, False)
+                self._followEye(uid)
+
+    def _hideSurfaces(self) -> None:
+        """Surfaces shown by their eye and previews of a tool belong to no item."""
+        if '_layersBefore' in self.__dict__:
+            return
+        from su2flow_ui.base.render.export_overlays import hideProps
+        from su2flow_ui.services.results.viewport_service import ResultsViewportService
+        layers = ResultsViewportService().layers
+        self._layersBefore = hideProps([actor for key in layers.keys() if not key.startswith('base:')
+                                        for actor in layers.actors(key)])
+
+    def _surfacesBack(self) -> None:
+        self.__dict__.pop('_layersBefore', lambda: None)()
+
     def _followEye(self, uid) -> None:
         view = self._currentView()
         if hasattr(view, 'syncGraphicShown'):
@@ -1992,7 +2162,7 @@ class WorkspaceImageProvider(QObject):
 
     def _eyesBack(self) -> None:
         from su2flow_ui.view.results.graphics import graphic_eye
-        for graphic, state in self.__dict__.pop('_eyesBefore', []):
+        for graphic, state in reversed(self.__dict__.pop('_eyesBefore', [])):
             graphic_eye.restore(graphic, state)
             self._followEye(graphic.uuid)
 
@@ -2192,6 +2362,9 @@ class ImagesPage(QWidget):
             '· drag on empty space to box-select · <b>Ctrl+A</b> all · <b>Esc</b> none '
             '· right-click for more')
 
+    ABOUT = ('Everything that can be saved as a picture: graphics, plots, monitor charts, scenes and '
+             'the files already saved. Select what you want and export it in one go.')
+
     def __init__(self, workspace=None, provider=None, exportFn: Optional[Callable] = None,
                  parent=None, recipeBackend=None):
         super().__init__(parent)
@@ -2211,11 +2384,6 @@ class ImagesPage(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(6, 6, 6, 6)
         outer.setSpacing(6)
-        note = QLabel('Everything that can be saved as a picture: graphics, plots, monitor charts, scenes and '
-                      'the files already saved. Select what you want and export it in one go.')
-        note.setWordWrap(True)
-        bindMuted(note)
-        outer.addWidget(note)
         self._chipHolder = WrapBox()                # RG-117: whole words, on as many lines as they need
         self._chipRow = WrapRowLayout(self._chipHolder, spacing=4)
         self._chipHolder.setObjectName('results.images.chips')
@@ -2237,6 +2405,8 @@ class ImagesPage(QWidget):
         bodyLay = QVBoxLayout(body)
         bodyLay.setContentsMargins(0, 0, 0, 0)
         self.gallery = GalleryView(self.model)
+        self.drawButton = images_more.drawButton(self)
+        bodyLay.addWidget(self.drawButton, 0, Qt.AlignmentFlag.AlignLeft)
         bodyLay.addWidget(self.gallery)
         self._initRecipes(workspace, recipeBackend)
         bodyLay.addWidget(self.recipeEditor)
@@ -2244,9 +2414,8 @@ class ImagesPage(QWidget):
         bodyLay.addStretch(1)
         self.scroll.setWidget(body)
         outer.addWidget(self.scroll, 1)
-        self.statusLabel = QLabel()
+        self.statusLabel = PathNote()
         self.statusLabel.setObjectName('results.images.status')
-        self.statusLabel.setWordWrap(True)
         outer.addWidget(self.statusLabel); _addShowFolder(self, outer)
 
         self.model.changed.connect(self._onSelectionChanged)
@@ -2285,6 +2454,7 @@ class ImagesPage(QWidget):
         self.selectMenu.setObjectName('results.images.selectMenu.menu')
         for key, text in (('all', 'All shown'), ('none', 'None'), ('inv', 'Invert'), (None, 'By kind'),
                           ('gfx', 'Graphics on the model'), ('chart', 'Plots and monitor charts'),
+                          ('su2point', 'Point fields'), ('su2cell', 'Cell fields'),
                           ('scene', 'Scenes'), ('file', 'Saved files'),
                           ('same', 'Same kind as the last clicked')):
             if key is None:
@@ -2321,15 +2491,10 @@ class ImagesPage(QWidget):
         act.triggered.connect(lambda _c=False: self.exportSelected())
         self.exportAsButton.setMenu(self.exportAsMenu)
         lay.addWidget(self.exportAsButton)
-        self.exportButton = QPushButton()
-        self.exportButton.setObjectName('results.images.export')
-        self.exportButton.setDefault(False)
-        self.exportButton.clicked.connect(lambda: self.exportSelected())
-        lay.addWidget(self.exportButton)
         return bar
 
     def _buildExportBox(self) -> QWidget:
-        self.exportBox = QGroupBox('Export')
+        self.exportBox = QGroupBox()
         self.exportBox.setObjectName('results.images.exportBox')
         lay = QVBoxLayout(self.exportBox)
         self.preview = PreviewPanel()
@@ -2352,6 +2517,7 @@ class ImagesPage(QWidget):
         foot.addWidget(self.saveSettingsButton)
         self.exportButton2 = QPushButton()
         self.exportButton2.setObjectName('results.images.export2')
+        self.exportButton2.setDefault(True)
         self.exportButton2.clicked.connect(lambda: self.exportSelected())
         foot.addWidget(self.exportButton2)
         lay.addWidget(footHolder)
@@ -2360,19 +2526,24 @@ class ImagesPage(QWidget):
     # -- settings persistence: with the project (ProjectImageStore), else in-process ---
     _SAVED: dict = {}
 
-    def _loadSettings(self) -> ExportSettings:
+    def savedSettings(self) -> Optional[dict]:
+        """What Save settings kept: with the project, else for this session."""
         stored = self.store.settings() if getattr(self, 'store', None) is not None else None
         # FA-A53-1: a project without saved settings starts from the defaults
         # (its own media folder), never from another project's in-process copy
         persistent = bool(getattr(getattr(self, 'store', None), 'persistent', False))
-        data = stored or (None if persistent else ImagesPage._SAVED)
+        return stored or (None if persistent else ImagesPage._SAVED)
+
+    def _loadSettings(self) -> ExportSettings:
+        data = self.savedSettings()
         s = ExportSettings.fromDict(data) if data else ExportSettings()
         if not s.folder:
             s.folder = self._provider.defaultFolder() if hasattr(self._provider, 'defaultFolder') else ''
         return s
 
     def saveSettings(self) -> None:
-        ImagesPage._SAVED = self.form.settings.toDict()
+        from su2flow_ui.view.results.workspace.images_layout import FOLD
+        ImagesPage._SAVED = {**self.form.settings.toDict(), FOLD: self.folds.settingsOpen}
         self.store.setSettings(ImagesPage._SAVED)
         self._status('Export settings saved for this session (no project is open).' if not self.store.persistent
                      else 'Export settings saved with the project.' if self.store.saved
@@ -2432,6 +2603,7 @@ class ImagesPage(QWidget):
         return self.countLabel.text()
 
     def _onSelectionChanged(self) -> None:
+        images_more.syncDrawButton(self)
         self._rebuildChips()
         n, hid = self.model.count(), self.model.hiddenCount()
         self.countLabel.setText(f'{n} selected' + (f' ({hid} not shown)' if hid else ''))
@@ -2455,6 +2627,13 @@ class ImagesPage(QWidget):
         return _honestCounts(self._provider, self.form.settings, self.model.selectedItems(), timeCount,
                              times, canStep)
 
+    def _timeCount(self):
+        """How many times the result has; None when it cannot be told."""
+        try:
+            return len(self._provider.timeValues())
+        except Exception:      # noqa: BLE001 - no provider or no case
+            return None
+
     def _canStepTimes(self) -> bool:
         """The provider can put another written time on the canvas (SCN-02)."""
         p = self._provider
@@ -2471,10 +2650,7 @@ class ImagesPage(QWidget):
         listing = selected or shown[:1]
         self.form.content = contentFractionFor(listing[0] if listing else None)
         self.form.refresh()
-        self.exportBox.setTitle(f'Export {c["n"]} selected' if c['n'] else 'Export - select items above')
-        text = f'Export {c["files"]} ▸'
-        self.exportButton.setText(text)
-        self.exportButton.setEnabled(c['n'] > 0); self.exportButton.setVisible(c['n'] > 0)
+        self.exportTitle = f'Export {c["n"]} selected' if c['n'] else 'Export - select items above'
         self.exportButton2.setText(f'Export {c["files"]} file{"" if c["files"] == 1 else "s"}' if c['n'] else 'Export')
         self.exportButton2.setEnabled(c['n'] > 0)
         self.exportAsButton.setEnabled(True)
@@ -2483,7 +2659,8 @@ class ImagesPage(QWidget):
             f'{" x " + str(c["nt"]) + " times (graphics and scenes)" if s.times != "current" else ""}'
             f' = {c["files"]} file{"" if c["files"] == 1 else "s"}{" + .zip" if s.zip else ""}')
         first = listing[0] if listing else None
-        fileText = fileNameFor(first, s, 0) if first else ''
+        self.preview.timeCount = self._timeCount()
+        fileText = fileNameFor(first, s, 0, timeCount=self.preview.timeCount) if first else ''
         self.preview.setItems(listing, c['n'])
         self.preview.setState(s, view, fileText)
 
@@ -2533,7 +2710,11 @@ class ImagesPage(QWidget):
             self._provider.cameraMode = s.cam
         except AttributeError:
             pass
-        folder = Path(s.folder or (self._provider.defaultFolder() if hasattr(self._provider, 'defaultFolder') else '') or '.')
+        folder = s.folder or (self._provider.defaultFolder() if hasattr(self._provider, 'defaultFolder') else '')
+        if not folder:                      # no project: never the folder of the program
+            from su2flow.file_places import folder as place
+            folder = place(self)
+        folder = Path(folder)
         try:                                                       # SCN-03
             if folder.exists() and not folder.is_dir():
                 raise NotADirectoryError(0, 'it is a file, not a folder', str(folder))
@@ -2561,7 +2742,7 @@ class ImagesPage(QWidget):
 
         def runOne(index, item, src, stamp, prepare=True):
             timeText = '' if stamp is None else writtenTime(stamp)
-            name = fileNameFor(item, s, index, timeText)
+            name = fileNameFor(item, s, index, timeText, self._timeCount())
             path = resolveCollision(folder / name, s.exists, self.askOverwrite, taken)
             taken.append(str(path))
             spec = dataclasses.replace(spec0, path=str(path), title=titleFor(spec0, item, timeText))
@@ -2643,7 +2824,7 @@ class ImagesPage(QWidget):
         folder, then the pages are bound into one PDF; the folder is removed."""
         from su2flow_ui.base.render.image_export import ExportResult
         try:                       # AH RX P2-04: a failed set-up still ends the export
-            path = resolveCollision(folder / (Path(fileNameFor(sources[0][1], s, 0)).stem + '.pdf'),
+            path = resolveCollision(folder / (Path(fileNameFor(sources[0][1], s, 0, timeCount=self._timeCount())).stem + '.pdf'),
                                     s.exists, self.askOverwrite)
             pageDir = Path(tempfile.mkdtemp(prefix='.su2flow-pdf-', dir=folder))
         except BaseException as exc:
@@ -2897,7 +3078,7 @@ class ImagesPage(QWidget):
                               f'those formats (or export it from Plots)')
                 continue
             try:
-                path = resolveCollision(folder / fileNameFor(item, s, index), s.exists, self.askOverwrite, taken)
+                path = resolveCollision(folder / fileNameFor(item, s, index, timeCount=self._timeCount()), s.exists, self.askOverwrite, taken)
                 taken.append(str(path))
                 written.append(str(await _exportSavedPlot(_savedPlotId(item), path, s.fmt)))
             except Exception as exc:                       # noqa: BLE001
@@ -2964,7 +3145,7 @@ class ImagesPage(QWidget):
         add('asCutout', 'Export the selection as: Cut-out', lambda: self.exportAs('cutout'))
         menu.addSeparator()
         add('copy', 'Copy to the clipboard', lambda: self.copyToClipboard(itemId))
-        add('preview', 'Preview', lambda: self.preview.showItem(itemId))
+        add('preview', 'Preview', lambda: self._showInPreview(itemId))
         add('edit', 'Edit the recipe', lambda: self._edit(itemId))
         add('folder', 'Show in the folder',
             lambda: self.openFolderHook(self.form.settings.folder or ''))
@@ -3040,13 +3221,15 @@ class ImagesPage(QWidget):
             self.form.rebuildPresets()
             self.form.setSettings(self._loadSettings())     # FA-A53-1: also with no saved settings
             self.recipeEditor.close()
+            if hasattr(self, 'folds'):
+                self.folds.restore()
 
     # Save as preset...
     def _askName(self) -> str:
         if self.askPresetName is not None:
             return self.askPresetName() or ''
-        from PySide6.QtWidgets import QInputDialog
-        text, ok = QInputDialog.getText(self, 'Save as preset', 'Name of the preset:')
+        from su2flow.button_state import ask_name
+        text, ok = ask_name(self, 'Save as preset', 'Name of the preset:')
         return text if ok else ''
 
     def savePreset(self, name: Optional[str] = None) -> str:
@@ -3089,12 +3272,18 @@ class ImagesPage(QWidget):
             else:
                 menu.addAction(act)
 
+    def _showInPreview(self, itemId: str) -> None:
+        self.folds.openPreview()
+        self.preview.showItem(itemId)
+
     # Draw the region on the model
     def drawRegion(self):
         from su2flow_ui.view.results.workspace import image_recipes as IR
         target = self.recipeBackend.viewWidget() if self.recipeBackend is not None else None
         if target is None or not target.isVisible():
             target = self.preview
+            self.folds.openPreview()
+            self.layout().activate()
             self._status('The model view is not shown: draw the region on the preview instead.')
         overlay = IR.RegionDrawOverlay(target)
         overlay.regionDrawn.connect(self._regionDrawn)
@@ -3127,6 +3316,9 @@ class ImagesPage(QWidget):
             return
         if recipe is None:
             return
+        if item.kind == KIND_GFX and hasattr(spec, 'extra'):
+            from su2flow_ui.view.results.graphics import picture_fit
+            picture_fit.note(recipe, spec, result)
         for p in getattr(result, 'paths', []) or []:
             if Path(p).suffix.lower() != '.zip':
                 self.store.setRecipe(p, recipe, save=False)
@@ -3155,6 +3347,7 @@ class ImagesPage(QWidget):
         recipe.file = self.store.keyFor(item.path)
         self._recipeItem = item
         self.recipeEditor.load(recipe, note)
+        self.folds.showList()
         return recipe
 
     def _recipeSpec(self, recipe, path: Path):
@@ -3167,8 +3360,10 @@ class ImagesPage(QWidget):
             if ext in [f for f, _ in formats]:
                 s.ftype, s.fmt = ftype, ext
         s.fix()
-        return dataclasses.replace(buildSpec(s, str(path), (w, h), CONTENT_FRACTION), path=str(path),
-                                   widthPx=w, heightPx=h, afterExport='none')
+        from su2flow_ui.view.results.graphics import picture_fit
+        return picture_fit.again(recipe, dataclasses.replace(
+            buildSpec(s, str(path), (w, h), CONTENT_FRACTION), path=str(path), widthPx=w, heightPx=h,
+            afterExport='none'))
 
     def _runRecipe(self, coro, done, what: str):
         from su2flow_ui.view.results.workspace import image_recipes as IR
@@ -3282,7 +3477,7 @@ def registerPages(registry) -> None:
 # Narrow-sheet widgets, imported last so the lines cited above keep their
 # numbers; the names are resolved when the classes are built at run time.
 from su2flow_ui.view.widgets.narrow_widgets import (  # noqa: E402
-    WrapBox, WrapCheckBox, WrapRowLayout, chevronInText, fitFormsAndCombos)
+    PathNote, WrapBox, WrapCheckBox, WrapRowLayout, chevronInText, fitFormsAndCombos)
 
 
 def _sceneApplied(provider, item, errors) -> bool:
@@ -3426,8 +3621,8 @@ class ImagesCommandHost:
             'settings': self._settings(), 'rows': self._rows(),
             'presets': [{'key': k, 'name': v['n'], 'description': v.get('d', ''), 'user': k in IR.USER_PRESETS}
                         for k, v in list(PRESETS.items()) + list(IR.USER_PRESETS.items())],
-            'export': {'enabled': p.exportButton.isEnabled(), 'text': p.exportButton2.text(),
-                       'title': p.exportBox.title(), 'summary': p.summaryLabel.text()},
+            'export': {'enabled': p.exportButton2.isEnabled(), 'text': p.exportButton2.text(),
+                       'title': p.exportTitle, 'summary': p.summaryLabel.text()},
             'preview': {'item': current.id if current is not None else None, 'index': preview._index,
                         'count': len(preview._items)},
             'recipe': {'open': ed.isOpen(), 'file': (ed.loaded().file if ed.loaded() is not None else None),
@@ -3624,6 +3819,7 @@ def _imgPreviewShow(self, item) -> dict:
     preview = self._page.preview
     if not any(i.id == item for i in preview._items):
         raise NotFound(f'{item!r} is not among the items the preview shows', field='item')
+    self._page.folds.openPreview()
     self._run(preview.showItemLocal, item)
     return self._previewState()
 
@@ -3976,7 +4172,7 @@ def _gw6FormTitles(form) -> None:
 def _gw6PageRegroup(page) -> None:
     hint = page.findChild(QLabel, 'results.images.hint')
     if hint is not None:
-        page.gallery.setToolTip(re.sub(r'<[^>]+>', '', page.HINT))
+        page.gallery.setToolTip(f'<p>{page.ABOUT}</p><p>{page.HINT}</p>')
         hint.hide()
     outer = page.layout()
     pinned = QFrame()
@@ -3991,6 +4187,8 @@ def _gw6PageRegroup(page) -> None:
         pl.addWidget(w)
     outer.insertWidget(outer.indexOf(page.scroll) + 1, pinned)
     page._gw6Pinned = pinned
+    from su2flow_ui.view.results.workspace.images_layout import ImagesFolds
+    page.folds = ImagesFolds(page)
 
 
 _ExportFormInitNoGw6 = ExportForm.__init__
@@ -4092,6 +4290,7 @@ def _showWrittenFolder(self) -> bool:
 ImagesPage.showWrittenFolder = _showWrittenFolder
 _routeMethod(ImagesPage, 'showWrittenFolder', 'workspace.images.show_in_folder')
 ImagesCommandHost.showWrittenFolder = lambda self: {'shown': bool(self._run(self._page.showWrittenFolderLocal))}
+ImagesCommandHost.drawPictures = lambda self: {'pictures': images_more.drawCount(self._page)}
 
 
 def _offerFolder(page, folder) -> None:
@@ -4109,5 +4308,29 @@ def _keepPicture(item, spec, result) -> None:
     from su2flow_ui.view.results.workspace import saved_thumbs
     for path in list(getattr(result, 'paths', None) or [])[:1]:
         image = saved_thumbs.decodeScaled(path)
-        if image is not None and saved_thumbs.storeThumb(item.id, image):
+        if image is not None and saved_thumbs.storeThumb(item.id, image, state=_graphicState(item)):
             dropThumbnails(item.id)
+
+
+# ---- the pictures follow what they show (thumb_follow) ----
+_thumbnailUnmarked = thumbnailFor
+
+
+def _graphicState(item) -> str:
+    from su2flow_ui.base.graphic.graphics_db import GraphicsDB
+    from su2flow_ui.view.results.workspace import thumb_follow
+    graphic = GraphicsDB().getVisualReports().get(getattr(item.ref, 'owner_uid', None))
+    return thumb_follow.stateOf(graphic) if graphic is not None else ''
+
+
+def thumbnailFor(item: ImageItem) -> QImage:
+    """The picture of an item; an earlier state of its graphic is marked as out of date."""
+    from su2flow_ui.view.results.workspace import thumb_follow
+    image = _thumbnailUnmarked(item)
+    if item.id in _EMPTY and _THUMBS.get(item.id) is not image:
+        _EMPTY.discard(item.id)
+    return thumb_follow.marked(image) if thumb_follow.isStale(item.id) else image
+
+
+from su2flow_ui.view.results.workspace import thumb_follow as _thumbFollow  # noqa: E402
+_thumbFollow.install(ImagesPage)

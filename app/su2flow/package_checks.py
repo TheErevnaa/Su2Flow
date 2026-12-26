@@ -33,13 +33,13 @@ def audit_formats(case):
 LEVELS={'DUAL_TIME_STEPPING-1ST_ORDER':1,'TIME_STEPPING':1,'DUAL_TIME_STEPPING-2ND_ORDER':2}
 
 
-def _solution(case,scope):
+def _solution(case,scope,key='SOLUTION_FILENAME'):
     """Stem and extension from CConfig::GetFilename (9004-9073), or None when they are not known."""
     from .output_names import restart_stem
     def get(key):
         return case.get(key,scope).value
     zones=case.zone_scopes()
-    stem=get('SOLUTION_FILENAME')
+    stem=get(key)
     if not stem or get('TIME_MARCHING')=='HARMONIC_BALANCE':
         return None
     stem=restart_stem(stem)
@@ -92,7 +92,7 @@ def restart_names(case,scope):
     start=int(get('RESTART_ITER'))
     if start<levels:
         raise ValueError(f'RESTART_ITER must be at least {levels} for {get("TIME_MARCHING")}. '
-                         'SU2 reads that many earlier time levels.')
+                         'The solver reads that many earlier time levels.')
     kinds=(ext,'.csv') if ext!='.csv' and old_geometry(case,scope) else (ext,)
     return [f'{stem}_{start-level:05d}{e}' for level in range(levels,0,-1) for e in kinds]
 

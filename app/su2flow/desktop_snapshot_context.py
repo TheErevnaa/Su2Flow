@@ -8,11 +8,12 @@ from .boundary_names import shown
 from .result_fields import HIDDEN, SOURCE as DRAWN_FROM, arrays, grids
 import re
 from uuid import UUID
+from .graphic_results import MESH, mesh_identity
 
 SOURCE = "su2.snapshot"
 MARKER = "snapshot"
 COORDINATE = "Coordinate"
-RELOAD = "Reload the matching SU2 solution and mesh."
+RELOAD = "Reload the matching result and mesh."
 NO_TIME = "An imported snapshot has no recorded time."
 REPLAY = ContextVar("su2_snapshot_replay", default=None)
 
@@ -103,10 +104,16 @@ def _usable(grid, name):
     if array is not None:
         parts = (2, 3) if name == "Velocity" else (1, 2, 3)
         return array.GetNumberOfComponents() in parts and array.GetNumberOfTuples() == grid.GetNumberOfPoints()
-    if name == "Velocity" and grid.GetPointData().GetArray("Velocity_x") is not None:
-        return True
+    if name == "Velocity":
+        from .graphic_vectors import has_velocity
+        data = grid.GetPointData()
+        if has_velocity({data.GetArrayName(i) for i in range(data.GetNumberOfArrays())}):
+            return True
     array = grid.GetCellData().GetArray(name)
     return array is not None and array.GetNumberOfTuples() == grid.GetNumberOfCells()
+
+
+NO_FIELD = object()
 
 
 @dataclass(frozen=True)
@@ -125,10 +132,12 @@ class SnapshotContext:
             or identity(w) != self.source
         ):
             raise SnapshotError("snapshot_source_changed", RELOAD)
+        if self.field is NO_FIELD:      # a mesh picture uses no field (A45)
+            return self
         if not self.field or not any(_usable(grid, self.field) for grid in grids(w)):
             raise SnapshotError(
                 "snapshot_field_unavailable",
-                f"{self.field or 'This field'} is not in the loaded SU2 result.",
+                f"{self.field or 'This field'} is not in the loaded result.",
             )
         return self
 
@@ -152,8 +161,9 @@ def tagged(graphic):
 def match(graphic, field=None):
     from su2flow_ui.app import app
     from su2flow_ui.case_io.solver_field import getSolverFieldName
+    from .graphic_results import follow
 
-    if not tagged(graphic):
+    if not tagged(graphic) or follow(graphic, app.window):
         return None
     if (
         not standalone(app.window)
@@ -161,6 +171,8 @@ def match(graphic, field=None):
         or graphic.renderOptions.get(SOURCE) != identity(app.window)
     ):
         raise SnapshotError("snapshot_source_changed", RELOAD)
+    if field is None and graphic.renderOptions.get("mesh.display") == "true":
+        return SnapshotContext(app.window, app.window.su2_snapshot, NO_FIELD, identity(app.window)).verify()
     key = getSolverFieldName(field if field is not None else graphic.field)
     from su2flow_ui.base.graphic.graphic_kind import kindOf
 
@@ -194,6 +206,20 @@ def refusal(graphic):
     return None
 
 
+def beside(current, graphic):
+    """Why ``graphic`` cannot be laid over ``current``. None when it can. The mesh has no time: it fits every result."""
+    problem = refusal(graphic)
+    if problem or current is None:
+        return problem
+    if refusal(current):
+        return "The graphic on the view belongs to another result. Show this one alone first."
+    from su2flow_ui.base.graphic.graphic_kind import findMeshDisplayGraphic
+
+    if tagged(current) != tagged(graphic) and findMeshDisplayGraphic((current, graphic)) is None:
+        return "One of the two graphics has recorded times, the other has none."
+    return None
+
+
 def steady_only(graphic):
     """Tracing through written times needs a recorded series."""
     from su2flow_ui.base.render.unsteady_pathlines import settings
@@ -202,7 +228,7 @@ def steady_only(graphic):
         if settings(getattr(item, "properties", None) or {}).unsteady:
             raise SnapshotError(
                 "snapshot_no_time",
-                NO_TIME + " Choose steady pathlines or load a time series.",
+                NO_TIME + " Choose steady streamlines or load a time series.",
             )
 
 
@@ -231,6 +257,7 @@ def _snapshot_api(api, ctx, preset):
             graphic = super()._new_graphic(*args, **kwargs)
             graphic.time = MARKER
             graphic.renderOptions[SOURCE] = ctx.verify().source
+            graphic.renderOptions[MESH] = mesh_identity(ctx.window)
             return graphic
 
     return Current(api.api)
@@ -295,18 +322,16 @@ def _install_reader():
         return await graphic_mesh(MARKER, graphic.region, poly, inner, data)
 
     from su2flow_ui.base.graphic.graphics_db import GraphicsDB
+    from .graphic_results import install as remember_result, read_again
+
+    remember_result()
 
     async def update_all(db):
-        # A graphic of another steady solution stays as it is. It must not stop the loading of this one.
+        # A graphic of another mesh stays as it is. It must not stop the loading of this one.
         for graphic in list(db.getVisualReports().values()):
             if refusal(graphic) is not None:
                 continue
-            try:
-                await graphic.updatePolyMesh()
-            except SnapshotError:
-                if refusal(graphic) is None:
-                    raise
-                # Another result was loaded during this read.
+            await read_again(graphic)
 
     GraphicsDB.updatePolyMeshAll = update_all
 
@@ -436,7 +461,7 @@ def _install_editor():
     dialog.GraphicDialog._valid = valid
     dialog.GraphicDialog._build = build_snapshot
     with_unit = time_slider._withUnit
-    time_slider._withUnit = lambda t: "Snapshot" if t == MARKER else with_unit(t)
+    time_slider._withUnit = lambda t: "Steady" if t == MARKER else with_unit(t)
 
     quick = quick_graphic.newQuickGraphic
 
@@ -451,7 +476,7 @@ def _install_editor():
                 continue
             available.append(field)
         if not available:
-            raise ValueError("The loaded SU2 result has no field to display.")
+            raise ValueError("The loaded result has no field to display.")
         graphic = quick(preset, [MARKER], available)
         if preset == "vectors" and getSolverFieldName(graphic.vectorField) == "U":
             _velocity_context(app.window)
@@ -492,19 +517,7 @@ def _install_view():
     )
     from su2flow_ui.view.results.graphics.graphic_view import VisualReportView as View
 
-    def invalidate(window):
-        for host in window.findChildren(Host):
-            view = host.currentView()
-            graphic = getattr(view, "_graphic", None)
-            if not tagged(graphic):
-                continue
-            try:
-                match(graphic)
-            except ValueError:
-                host.clear()
-                window.appendConsole(
-                    "Snapshot source changed. Reload its matching solution to reopen the saved graphic.\n"
-                )
+    from .graphic_results import changed as invalidate
 
     publish = su2_results.publish
 
@@ -532,18 +545,27 @@ def _install_view():
         return show(host, graphic, force)
 
     def overlay(host, graphic):
-        current = getattr(host.currentView(), "_graphic", None)
-        if current is not None and tagged(current) != tagged(graphic):
-            return False
-        try:
-            match(graphic)
-            match(current)
-        except ValueError:
+        problem = beside(getattr(host.currentView(), "_graphic", None), graphic)
+        if problem:
+            from su2flow_ui.view.results.graphics import results_notice
+
+            results_notice.tell(f"{graphic.name}: {problem}", host)
             return False
         return add(host, graphic)
 
     Host.showGraphic = display
     Host.addGraphic = overlay
+
+    from su2flow_ui.view.results.graphics import graphic_view
+
+    follow = graphic_view._followShownTime
+
+    def follow_shown(view, graphic):
+        """A steady result has no time to follow, and a mesh display beside it none to give."""
+        if not tagged(getattr(view, "_graphic", None)) and not tagged(graphic):
+            follow(view, graphic)
+
+    graphic_view._followShownTime = follow_shown
 
     from su2flow import time_sync
 
@@ -631,7 +653,7 @@ def _install_recipes():
         special = recipe.t is None and bool((recipe.camera or {}).get("su2Snapshot"))
         spin = editor.timeBox
         spin.setReadOnly(special)
-        spin.setSpecialValueText("Snapshot" if special else "")
+        spin.setSpecialValueText("Steady" if special else "")
         if special:
             from PySide6.QtCore import QSignalBlocker
 

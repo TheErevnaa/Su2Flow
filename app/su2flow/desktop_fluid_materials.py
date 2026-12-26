@@ -4,9 +4,19 @@ from PySide6.QtWidgets import (QAbstractItemView,QComboBox,QDialog,QDialogButton
     QGridLayout,QHeaderView,QLabel,QLineEdit,QScrollArea,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget)
 from .boundary_names import shown
 from . import fluid_models,mixture_properties,solution_properties
-from .desktop_materials import _no_default
+from .desktop_materials import _no_default,accept_box,agreed,case_values
 from .material_search import hint,searchable
 from .value_names import unit_text
+from .unit_label import with_unit
+
+def model_box():
+    """The SU2 model of a transfer, with its plain name."""
+    from .plain_names import of
+    from .setting_combo import SettingCombo
+    names=dict(of('FLUID_MODEL','INC_DENSITY_MODEL','VISCOSITY_MODEL','CONDUCTIVITY_MODEL'),SOLID='Solid heat conduction',
+               ELASTICITY='Elasticity',THERMAL_EXPANSION='Thermal expansion',BOUSSINESQ='Boussinesq density')
+    return SettingCombo('',names)
+
 
 TITLES={'IDEAL_GAS':'ideal gas','VW_GAS':'Van der Waals gas','PR_GAS':'Peng-Robinson gas',
         'INC_IDEAL_GAS':'incompressible ideal gas','BOUSSINESQ':'Boussinesq fluid','CONSTANT_PRANDTL':'laminar Prandtl number'}
@@ -57,6 +67,7 @@ class _Transfer(QDialog):
         self.note=QLabel(wordWrap=True)
         self.note.setTextFormat(Qt.PlainText)
         self.note.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        accept_box(self)
         self.buttons=QDialogButtonBox(QDialogButtonBox.Apply|QDialogButtonBox.Cancel)
         _no_default(self.buttons)
         self.apply=self.buttons.button(QDialogButtonBox.Apply)
@@ -68,14 +79,13 @@ class _Transfer(QDialog):
                                 (self.tolerance,'Maximum error',100*tolerance)):
             box.setDecimals(4)
             box.setRange(0,99.9999 if box is self.tolerance else 1e6)
-            box.setSuffix(' %' if box is self.tolerance else ' K')
             box.setValue(value)
-            self.form.addRow(label,box)
+            self.form.addRow(with_unit(label,'%' if box is self.tolerance else 'K'),box)
             box.valueChanged.connect(self.review)
 
     def finish(self):
         self.column.addLayout(self.form)
-        for widget in (self.table,self.note,self.buttons):
+        for widget in (self.table,self.note,self.anyway,self.buttons):
             self.column.addWidget(widget)
 
     def fill(self,rows):
@@ -91,15 +101,16 @@ class _Transfer(QDialog):
         try:
             self.result=self.calculate()
         except (ValueError,ArithmeticError) as exc:
+            self.anyway.hide()
             self.note.setText(shown(exc))
             return
         self.show_result()
         error,allowed=self.result['max_error'],self.tolerance.value()/100
         notes=[f'Largest error {100*error:.3g}% against the library.',*self.result['notes']]
         if error>allowed:
-            notes.insert(0,f'This is above the selected {100*allowed:g}% limit. Review the interval.')
+            notes.insert(0,f'This is above the selected {100*allowed:g}% limit. Change the interval, or accept the error.')
         self.note.setText('\n'.join(notes))
-        self.apply.setEnabled(error<=allowed)
+        self.apply.setEnabled(agreed(self,error,error>allowed))
 
     def commit(self):
         try:
@@ -134,13 +145,13 @@ class FluidImport(_Transfer):
         return fluid_models.preview(*chosen(self.fluid),self.model,self.low.value(),self.high.value(),self.temperature)
 
     def show_result(self):
-        rows=[(f['key'],f"{f['value']:.9g}",f['unit']) for f in self.result['fields']]
+        rows=[(key,f'{value:.9g}',unit) for key,value,unit in case_values(self.original,self.scope,[(f['key'],f['value'],f['unit']) for f in self.result['fields']])]
         rows+=[(name+' error',f"{100*e['error']:.3g} at {e['worst']:.5g} K",'%') for name,e in self.result['errors'].items()]
         self.fill(rows)
 
     def write(self):
         fluid_models.apply(self.session,*chosen(self.fluid),self.model,self.low.value(),self.high.value(),
-                           self.tolerance.value()/100,self.scope,True)
+                           self.tolerance.value()/100,self.scope,True,self.anyway.isChecked())
 
 
 class MixtureImport(_Transfer):
@@ -213,7 +224,10 @@ class MixtureImport(_Transfer):
                    for i,row in enumerate(self.result['species']) for f in self.result['fields']])
 
     def write(self):
-        mixture_properties.apply(self.session,**self.arguments(),tolerance=self.tolerance.value()/100,confirm=True)
+        limit=self.tolerance.value()/100
+        if self.anyway.isChecked():
+            limit=max(limit,fluid_models.accepted(self.result['max_error']))
+        mixture_properties.apply(self.session,**self.arguments(),tolerance=limit,confirm=True)
 
 
 class SolutionImport(_Transfer):
@@ -223,7 +237,7 @@ class SolutionImport(_Transfer):
         case=self.session.case
         self.temperature=float(case.get('INC_TEMPERATURE_INIT',scope).value or 0)
         self.saved={solution_properties.group(r['model']):r for r in solution_properties.saved(case,scope)[0]}
-        self.model=QComboBox()
+        self.model=model_box()
         self.model.addItems(solution_properties.available(self.session,scope))
         if not self.model.count():
             raise ValueError('Select an SI incompressible viscous case with the energy equation and one fluid.')
@@ -234,13 +248,12 @@ class SolutionImport(_Transfer):
         self.humidity=QDoubleSpinBox()
         self.humidity.setDecimals(3)
         self.humidity.setRange(0,100)
-        self.humidity.setSuffix(' %')
         self.humidity.setValue(50)
         self.basis=QLabel()
-        self.form.addRow('SU2 model',self.model)
+        self.form.addRow('Model',self.model)
         self.form.addRow('Fluid',self.fluid)
         self.form.addRow(self.basis,self.fraction)
-        self.form.addRow('Relative humidity at the initial temperature',self.humidity)
+        self.form.addRow(with_unit('Relative humidity at the initial temperature','%'),self.humidity)
         self.form.addRow('Library pressure',self.pressure)
         self.form.addRow('Matched at',QLabel(f'{self.temperature:g} K, from the case'))
         gas=self.model.itemText(0) in solution_properties.GASES
@@ -326,4 +339,5 @@ class SolutionImport(_Transfer):
         self.fill(rows)
 
     def write(self):
-        solution_properties.apply(self.session,**self.arguments(),tolerance=self.tolerance.value()/100,scope=self.scope,confirm=True)
+        solution_properties.apply(self.session,**self.arguments(),tolerance=self.tolerance.value()/100,scope=self.scope,
+                                  confirm=True,accept=self.anyway.isChecked())

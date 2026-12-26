@@ -40,8 +40,8 @@ FLOW = {"EULER", "NAVIER_STOKES", "RANS", "INC_EULER", "INC_NAVIER_STOKES", "INC
 NEMO = {"NEMO_EULER", "NEMO_NAVIER_STOKES"}
 DG = {"FEM_EULER", "FEM_NAVIER_STOKES", "FEM_RANS", "FEM_LES"}
 
-NO_RUN = "No unit: the SU2 run that wrote this result was not found in this project."
-NOT_PROVEN = "No unit: SU2 8.6.0 gives no unit for this field."
+NO_RUN = "No unit: the run that wrote this result was not found in this project."
+NOT_PROVEN = "No unit: the solver gives no unit for this field."
 
 # Names that this program adds beside the SU2 arrays.
 ALIASES = {"U": "Velocity", "p": "Pressure", "T": "Temperature", "rho": "Density",
@@ -126,7 +126,7 @@ def payload(window, region=None):
             return chosen[0][1], chosen[0][2], None
     elif isinstance(solution, tuple) and len(solution) == 2:
         return solution[0], solution[1], None
-    raise Unknown("No unit: no SU2 result is loaded.")
+    raise Unknown("No unit: no result is loaded.")
 
 
 def _close(a, b):
@@ -449,12 +449,12 @@ def about(name):
     if name.startswith("RMS["):
         part = "p" if name == "RMS[Pressure]" else name[4:-1]
         what = f"{part}²" if len(part) == 1 else f"{part[0]} times {part[1]}"
-        return (f"SU2 stores the running mean of {what} under this name. It takes no square root and does not "
+        return (f"The solver stores the running mean of {what} under this name. It takes no square root and does not "
                 "remove the mean, so this is not an RMS fluctuation. " + _FROM)
     if name == "StochasticReynoldsStress_XY":
-        return "SU2 8.6.0 adds the xz values to this field too, so it is not the xy component alone. " + _FROM
+        return "The solver adds the xz values to this field too, so it is not the xy component alone. " + _FROM
     if name == "StochasticReynoldsStress_XZ":
-        return "SU2 8.6.0 never fills this field. It adds the xz values to StochasticReynoldsStress_XY. " + _FROM
+        return "The solver never fills this field. It adds the xz values to StochasticReynoldsStress_XY. " + _FROM
     if "ReynoldsStress_" in name:
         return "Running mean of the stress divided by density. " + _FROM
     a, b = name[0], name[2]
@@ -473,23 +473,31 @@ def shared_unit(window, name, region=""):
     """(unit, reason) of a field where the zone may be unknown: then only a unit that all zones agree on."""
     if region:
         return unit_of(window, name, region)
-    blocks, wanted = getattr(window, "su2_blocks", None) or {}, {name, ALIASES.get(name, name)}
-
-    def holds(zone):
-        data = blocks[zone]["internalMesh"].dataSet
-        return any(part.HasArray(array) for part in (data.GetPointData(), data.GetCellData()) for array in wanted)
-    zones = [zone for zone in blocks if holds(zone)] if len(blocks) > 1 else []
-    found = [unit_of(window, name, zone) for zone in zones] or [unit_of(window, name)]
+    found = [unit_of(window, name, zone) for zone in holding(window, name)] or [unit_of(window, name)]
     if len({unit for unit, _ in found}) > 1:
         return "", "No unit: the zones of this result do not share one."
     return found[0]
 
 
+def holding(window, name):
+    """The zones with this field, when the result has several."""
+    blocks, wanted = getattr(window, "su2_blocks", None) or {}, {name, ALIASES.get(name, name)}
+
+    def holds(zone):
+        data = blocks[zone]["internalMesh"].dataSet
+        return any(part.HasArray(array) for part in (data.GetPointData(), data.GetCellData()) for array in wanted)
+    return [zone for zone in blocks if holds(zone)] if len(blocks) > 1 else []
+
+
 def report_rows(window, rows):
     """Range rows [region, field, low, high] with a unit column, and one note per reason."""
+    from .scaled_results import shown
     out, notes = [], []
     for region, name, low, high in rows:
-        unit, reason = unit_of(window, name.removesuffix(" (magnitude)"), region)
+        found = shown(window, name.removesuffix(" (magnitude)"), region)
+        unit, reason = found.unit, found.note
+        if found.factor != 1.0:
+            low, high = (text and f"{float(text) * found.factor:.9g}" if high else text for text in (low, high))
         out.append([region, name, low, high, unit or "—"])
         note = f"{region} · {reason}"
         if reason and reason != NOT_PROVEN and note not in notes:

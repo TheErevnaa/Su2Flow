@@ -138,7 +138,7 @@ class MaterialCatalog:
         for rec in index.get('materials') or []:
             flags = rec.get('flags') or {}
             place = classify(rec.get('category'), rec.get('subcategory'), rec.get('phases'), flags,
-                             flags.get('source_tool'))
+                             flags.get('source_tool'), rec.get('name'))
             tr = (rec['Tmin'], rec['Tmax']) if rec.get('Tmin') is not None and rec.get('Tmax') is not None else None
             items[rec['id']] = CatalogItem(
                 id=rec['id'], name=rec.get('name') or rec['id'], source=SOURCE_SHIPPED,
@@ -197,7 +197,7 @@ class MaterialCatalog:
                 LibraryModel(key, model, None)          # a wrong model fails here, not in a list
         phases = data.get('phases') or []
         place = classify(data.get('category'), data.get('subcategory'), phases, data.get('flags') or {},
-                         (data.get('source') or {}).get('tool'))
+                         (data.get('source') or {}).get('tool'), data.get('name'))
         if not place['phases']:
             place['phases'] = _phasesOf(data)
         tr = (consts['Tmin'], consts['Tmax']) if consts.get('Tmin') is not None and consts.get('Tmax') is not None else None

@@ -163,16 +163,27 @@ def from_run(qc, window, result, kind, region):
     and adds lbm/s, the unit of SURFACE_MASSFLOW in the SU2 history. SU2 8.6.0 uses
     1 slug = 32.174 lbm there (CFlowOutput.cpp 440)."""
     from .quantity_flux import _zone
-    from .run_units import LBM_PER_SLUG, Unknown, axisymmetric, flow_unit, run_of
+    from . import scaled_results
+    from .run_units import LBM_PER_SLUG, SCALED, Unknown, axisymmetric, flow_unit, run_of, system
+    factor, note = 1.0, ""
     try:
-        case = run_of(window, region).case
+        run = run_of(window, region)
         depth = _zone(window, region).ndime == 2 and not axisymmetric(window, region)
-        unit = flow_unit(case, kind, depth)
+        if system(run.case) == SCALED:
+            unit = flow_unit(scaled_results.real_case(run), kind, depth)
+            found = scaled_results.answer(run, scaled_results.dimension(window), unit)
+            note = found.note
+            if found.unit != unit:      # the stored numbers are shown
+                result.notes.append(note)
+                return ""
+            factor = found.factor
+        else:
+            unit = flow_unit(run.case, kind, depth)
     except Unknown as exc:
         result.notes.append(str(exc))
         return ""
     result.units = [""] + [unit] * (len(result.headers) - 1)
-    result.notes.append("Flow unit from the settings of the SU2 run that wrote this result.")
+    result.notes.append(note or "Flow unit from the settings of the run that wrote this result.")
     pounds = unit.replace("slug", "lbm") if unit.startswith("slug") else ""
 
     def text(value):
@@ -180,6 +191,9 @@ def from_run(qc, window, result, kind, region):
         return f"{qc.fmt(value)} {unit}{extra}"
 
     head, tail = result.lastValue, qc.fmt(result.rows[-1][-1])
+    if factor != 1.0:
+        result._su2_factors = {(0, 1): factor}
+        result.rows = [[v * factor if isinstance(v, (float, int)) else v for v in row] for row in result.rows]
     if result.rows[0][0] == "Net flow" and len(result.rows) == 4:
         result.lastValue = " · ".join(f"{row[0]} {text(row[-1])}" for row in result.rows)
     elif head.endswith(tail):
@@ -187,7 +201,7 @@ def from_run(qc, window, result, kind, region):
     else:
         result.lastValue = f"{head} [{unit}]"
     if pounds:
-        result.notes.append(f"SU2 writes this mass flow in {pounds} to its history (SURFACE_MASSFLOW). "
+        result.notes.append(f"The solver writes this mass flow in {pounds} to its history (SURFACE_MASSFLOW). "
                             f"1 slug = {LBM_PER_SLUG} lbm.")
     return unit
 
@@ -204,7 +218,7 @@ def label(qc, result, kind):
 def annotate(qc, result, kind):
     result._su2_flow_label = kind
     result.lastValue = label(qc, result, kind)
-    result.notes.append("Flow units verified against the matching steady SU2 8.6.0 job.")
+    result.notes.append("Flow units verified against the matching steady job.")
 
 
 def convert(qc, original, result, target):

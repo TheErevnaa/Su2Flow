@@ -1,20 +1,26 @@
 """Forms of the Monitors page: SU2 custom outputs, force coefficients and pressure probes."""
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView,QComboBox,QDialog,QFormLayout,QGroupBox,QLabel,QLineEdit,
-    QListWidget,QListWidgetItem,QSpinBox,QPushButton,QDialogButtonBox,QPlainTextEdit,QMessageBox)
+from PySide6.QtWidgets import QDialog,QFormLayout,QLabel,QLineEdit,QSpinBox,QPushButton,QDialogButtonBox,QPlainTextEdit,QMessageBox
 from su2flow_ui.app import app
 from .boundary_names import shown
-from . import mesh_scale, original_results as store
+from . import mesh_scale, monitor_kinds as kinds, monitor_reports as reports, monitor_window as parts, original_results as store
 from .component_inputs import Components
 from .desktop_api import Commands
-from .original_commands_more import ZONE_FILE,recorded
-from .output_symbols import FLOW
 
 # kind, menu text, tooltip. Kinds are those of the monitors.* API.
-MENU=(('force','Force coefficients…','Lift, drag and moments summed over the monitored boundaries'),
-      ('point','Point probe…','A field value at one point'),
-      ('surface','Surface report…','An average or integral over boundaries'),
-      ('function','Function of outputs…','An expression of other history outputs'))
+MENU=(('force','Forces…','Lift, drag, forces and moments on boundaries, as coefficients'),
+      ('force_report','Force report…','One force or moment, in newtons or as a coefficient, also in a direction of your own'),
+      ('mass_flow','Flow through boundaries…','Mass flow, and averages of pressure, temperature and more where the flow passes'),
+      ('heat_flux','Heat flux…','Heat flow and highest heat flux on boundaries'),
+      ('surface','Surface report…','Average, integral, deviation, uniformity or difference of any field on boundaries'),
+      ('point','Point…','A field value at one point'),
+      ('structure','Structure…','Stress, load and displacement of a structure'),
+      ('rotor','Rotor and propeller…','Thrust, torque and figure of merit'),
+      ('turbo','Turbomachinery…','Efficiency, pressure ratio and the state at each blade row'),
+      ('solver','Solver values…','CFL number, time step and the work of the linear solver'),
+      ('function','Formula…','An expression of other history outputs'))
+
+SECTIONS={'force':'Forces','mass_flow':'On boundaries','point':'At a point','structure':'Of the whole case',
+          'function':'From other outputs'}                                                  # headings before these kinds
 
 
 def document():
@@ -28,19 +34,26 @@ def zones(kind=None):
     if doc is None:
         return []
     case=doc.session.case
-    names={'master':'Master',**doc.session.zones()}
+    names={'master':'Whole case',**doc.session.zones()}
     return [(scope,names.get(scope,scope)) for scope in case.scopes()
             if kind is None or not (scope=='master' and case.zone_scopes())      # SU2 writes no monitor of that Master
-            and (kind=='function' or case.get('SOLVER',scope).value in FLOW)]
+            and (kind is None or not without(case,scope,kind))]
+
+
+def without(case,scope,kind):
+    """Why this configuration has no monitor of a kind, or ''."""
+    return '' if kind=='function' else (kinds if kind in kinds.KINDS else reports).refusal(case,scope,kind)
 
 
 def refusal(kind):
     if document() is None:
-        return 'Load an SU2 case first.'
+        return 'Load a case first.'
     if not zones(kind):
-        return 'This solver has no such output. Use a function of outputs.'
-    if kind in ('force','surface','point') and not store.loaded(app.window):
-        return 'Load an SU2 mesh first.'
+        case=document().session.case
+        scope=(case.zone_scopes() or ['master'])[0]
+        return without(case,scope,kind)
+    if kind not in ('function',*kinds.PLAIN) and not store.loaded(app.window):
+        return 'Load a mesh first.'
     return ''
 
 
@@ -48,23 +61,60 @@ def rows():
     doc=document()
     if doc is None:
         return []
-    found=[store.described_row(doc.session,row) for row in store.monitor_rows(doc.session)]
-    return [row for row in found if row['type'] in store.SPEC]
+    return kinds.rows(doc.session)
+
+
+def title(row):
+    return store.LABELS[row['type']] if row['type'] in kinds.KINDS else row['id']
+
+
+def running():
+    """Why nothing can change now, or ''. The run has its own copy of the case, and its charts follow these monitors."""
+    job=getattr(getattr(app,'window',None),'su2_job',None)
+    return 'The solver is running. Stop it, or wait for its end, to change the monitors.' if getattr(job,'active',False) else ''
+
+
+def switch(row,on):
+    doc=document()
+    doc.sync()
+    if refused:=running():
+        raise ValueError(refused)
+    store.enable(app.window,row['id'],on,row['scope'])
+    doc.refresh()
 
 
 def describe(row):
-    if row['type']=='force':
-        text='Forces on '+(', '.join(row['boundaries']) or 'no boundary')
+    case,scope=document().session.case,row['scope']
+    if row['type'] in kinds.PLAIN:
+        words={v.name:v.words for v in kinds.offered(case,scope,row['type'])}
+        held=[words[v] for v in row['values']]
+        text=', '.join(held[:2])+(f' and {len(held)-2} more' if len(held)>2 else '')
+    elif row['type'] in kinds.KINDS:
+        text=store.LABELS[row['type']]+' on '+reports.places(row['boundaries'])
+    elif row['type'] in reports.KINDS:
+        from .monitor_display import report
+        text=reports.words(case,scope,report(row))
     elif row['type']=='function':
-        text='Function: '+row['expression']
+        text='Formula: '+row['expression']
     else:
-        where=', '.join(str(t) for t in row['targets'])
-        text=store.SURFACE.get(row['operation'],store.LABELS[row['type']])+' of '+row['expression']+(' at ' if row['type']=='point' else ' on ' if where else '')+where
-    if len(document().session.case.scopes())>1:
-        text+=' · '+dict(zones()).get(row['scope'],row['scope'])
-    if row['history_note']:
-        return text+(' · in no file, WRT_ZONE_HIST is NO' if row['history_note']==ZONE_FILE else ' · in no file')
-    return text if row['in_history'] else text+' · not in the history file'
+        text=reports.field_words(case,scope,row['expression'])+' at ('+', '.join(str(t) for t in row['targets'])+')'
+    if len(case.scopes())>1:
+        text+=' · '+dict(zones()).get(scope,scope)
+    return text
+
+
+def outputs(row):
+    """The hint of a row: where the values go."""
+    used=[parts.WORDS[name][0] for name in parts.WORDS if row.get(name)]
+    text='Output: '+(', '.join(used) or 'none')
+    if row.get('stop'):
+        text+='. Stops the run when it has settled'
+    return text if row.get('enabled',True) else 'Switched off. '+text
+
+
+def follow_plots():
+    if getattr(app,'window',None) is not None:
+        parts.follow_plots(app.window)
 
 
 def follow(page):
@@ -76,167 +126,27 @@ def follow(page):
 def remove(row):
     doc=document()
     doc.sync()
+    if refused:=running():
+        raise ValueError(refused)
     from .original_commands_more import remove_monitor
-    remove_monitor(doc.session,row['id'],row['scope'])
+    done=remove_monitor(doc.session,row['id'],row['scope'])
     doc.refresh()
-
-
-class MonitorDialog(QDialog):
-    """Name, zone, field and place of one monitor. Each value has its own box."""
-    def __init__(self,page,kind,monitor=None):
-        super().__init__(page)
-        self.kind,self.monitor=kind,monitor
-        self.setWindowTitle(('Edit ' if monitor else 'New ')+store.LABELS[kind].lower())
-        self.resize(420,360)
-        form=QFormLayout(self)
-        form.setRowWrapPolicy(QFormLayout.WrapLongRows)
-        self.scope=QComboBox()
-        for ident,name in zones(kind):
-            self.scope.addItem(name,ident)
-        if monitor:
-            if self.scope.findData(monitor['scope'])<0:
-                self.scope.addItem(dict(zones()).get(monitor['scope'],monitor['scope']),monitor['scope'])
-            self.scope.setCurrentIndex(self.scope.findData(monitor['scope']))
-            self.scope.setEnabled(False)
-            self.scope.setToolTip('A monitor stays in its zone. Add a new one for another zone.')
-        if self.scope.count()>1:
-            form.addRow('Configuration or zone',self.scope)
-        self.name=self.report=self.field=self.point=self.markers=self.center=None
-        if kind!='force':
-            self.name=QLineEdit(monitor['id'] if monitor else '')
-            self.name.setPlaceholderText(kind+'_1')
-            form.addRow('Name',self.name)
-        if kind=='surface':
-            self.report=QComboBox()
-            for value,label in store.SURFACE.items():
-                self.report.addItem(label,value)
-            form.addRow('Report type',self.report)
-        if kind!='force':
-            self.field=QComboBox()
-            self.field.setEditable(True)
-            self.field.lineEdit().setPlaceholderText('Such as 2 * DRAG' if kind=='function' else 'Such as PRESSURE')
-            form.addRow('Expression' if kind=='function' else 'Field',self.field)
-        if kind=='point':
-            self.point=Components()
-            form.addRow('Mesh coordinates',self.point)
-        if kind in ('surface','force'):
-            self.markers=QListWidget()
-            self.markers.setSelectionMode(QAbstractItemView.NoSelection)
-            form.addRow('Boundaries',self.markers)
-        if kind=='force':
-            self.center=QGroupBox('Moment origin')
-            self.center.setCheckable(True)
-            self.center.setToolTip('Check the box to set the point the moments are taken about.')
-            self.origin=Components('XYZ')
-            QFormLayout(self.center).addRow(self.origin)
-            form.addRow(self.center)
-        self.note=QLabel(wordWrap=True)
-        form.addRow(self.note)
-        self.buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
-        self.buttons.accepted.connect(self.save)
-        self.buttons.rejected.connect(self.reject)
-        form.addRow(self.buttons)
-        self.fill()
-        self.scope.currentIndexChanged.connect(self.fill)
-
-    def fill(self,*_):
-        scope,held=self.scope.currentData(),self.monitor
-        offered=store.choices(app.window,self.kind,scope)
-        case=document().session.case
-        self.note.setText(shown(held['history_note'] if held else recorded(case,scope)[1]))
-        if self.field is not None:
-            text=self.field.currentText() or (held['expression'] if held else '')
-            self.field.clear()
-            self.field.addItems([f for f in offered['fields'] if f.isidentifier()])     # a formula takes plain names only
-            self.field.setCurrentText(text or ('PRESSURE' if 'PRESSURE' in offered['fields'] else ''))
-        if self.report is not None and held:
-            self.report.setCurrentIndex(self.report.findData(held['operation']))
-        us=mesh_scale.us(case,scope)
-        if self.point is not None:
-            self.layout().labelForField(self.point).setText('Coordinates (ft)' if us else 'Mesh coordinates')
-            self.point.build('XYZ'[:offered['dimension'] or 3],held['targets'] if held else ())
-        if self.markers is not None:
-            if self.kind=='force':
-                chosen=[str(m) for m in case.get('MARKER_MONITORING',scope).value or ()]
-            else:
-                chosen=[str(t) for t in held['targets']] if held else []
-            self.markers.clear()
-            for name in dict.fromkeys([*chosen,*offered['surfaces']]):
-                item=QListWidgetItem(name,self.markers)
-                item.setFlags(item.flags()|Qt.ItemIsUserCheckable)
-                item.setCheckState(Qt.Checked if name in chosen else Qt.Unchecked)
-        if self.center is not None:
-            self.center.setTitle('Moment origin (in)' if us else 'Moment origin')
-            values=[case.get(k,scope) for k in store.ORIGIN]
-            known=all(v.is_set and v.value for v in values)
-            self.center.setChecked(known)
-            self.origin.fill([v.value[0] if known else 0 for v in values])
-            self.lengths=[len(v.value) if known else 1 for v in values]
-            if max(self.lengths)>1:
-                self.center.setChecked(False)
-                self.center.setEnabled(False)
-                self.center.setToolTip('This case has one origin for each boundary. Edit it in Reference Values.')
-
-    def spec(self):
-        result={}
-        if self.report is not None:
-            result['report_type']=self.report.currentData()
-        if self.field is not None:
-            result['field']=self.field.currentText()
-        if self.point is not None:
-            result['coordinate']=self.point.numbers()
-        if self.markers is not None:
-            chosen=[self.markers.item(i).text() for i in range(self.markers.count())
-                    if self.markers.item(i).checkState()==Qt.Checked]
-            if not chosen:
-                raise ValueError('Check at least one boundary.')
-            result['boundaries' if self.kind=='force' else 'surface']=chosen
-        if self.center is not None and self.center.isChecked():
-            result['center_of_rotation']=self.origin.numbers()
-        return result
-
-    def unchanged(self,spec,name):
-        held=self.monitor
-        if not held:
-            return False
-        if self.kind=='force':
-            origin=spec.get('center_of_rotation')
-            now=held['center_of_rotation']
-            return (held['boundaries']==spec['boundaries'] and
-                    (origin is None or now is not None and origin==[v[0] for v in now]))
-        return (name in (None,held['id']) and held['expression']==spec['field'].strip()
-                and (self.report is None or held['operation']==spec['report_type'])
-                and (self.point is None or [float(t) for t in held['targets']]==spec['coordinate'])
-                and (self.markers is None or [str(t) for t in held['targets']]==spec['surface']))
-
-    def save(self):
-        doc,scope=document(),self.scope.currentData()
-        try:
-            doc.sync()
-            spec=self.spec()
-            name=(self.name.text().strip() or None) if self.name is not None else None
-            if not self.unchanged(spec,name):
-                done=store.write(app.window,self.kind,scope,spec,name,self.monitor['id'] if self.monitor else None)
-                if done['warnings']:
-                    app.window.appendConsole(shown('\n'.join(done['warnings'])+'\n'))
-        except (ValueError,KeyError) as exc:
-            self.note.setText(shown(exc))
-            return
-        doc.refresh()
-        self.accept()
+    return ' '.join(done['warnings'])
 
 
 def open_monitor(page,kind,monitor=None):
     doc=document()
-    reason=refusal(kind)
+    reason='' if monitor and kind in kinds.KINDS and store.loaded(app.window) else refusal(kind) or (
+        '' if monitor else running())
     try:
-        if not reason:
+        if not reason and not running():
             doc.sync()
     except ValueError as exc:
         reason=str(exc)
     if reason:
-        QMessageBox.information(page,'SU2 monitor',shown(reason))
+        QMessageBox.information(page,'Monitor',shown(reason))
         return
+    from .monitor_dialogs import MonitorDialog
     page._dialog=MonitorDialog(page,kind,monitor)
     page._dialog.open()
 
@@ -245,7 +155,7 @@ class PressureDialog(QDialog):
     def __init__(self,page,window):
         super().__init__(page)
         self.api=Commands(window)
-        self.setWindowTitle('SU2 pressure probes')
+        self.setWindowTitle('Pressure probes')
         self.resize(530,430)
         layout=QFormLayout(self)
         self.name=QLineEdit()
@@ -374,7 +284,7 @@ class PressureDialog(QDialog):
                 self.review()
                 return
             self.api.execute('monitors.pressure',apply=True,**self.params)
-            self.api.w.appendConsole('SU2 pressure probe added to CUSTOM_OUTPUTS and HISTORY_OUTPUT.\n')
+            self.api.w.appendConsole('Pressure probe added to CUSTOM_OUTPUTS and HISTORY_OUTPUT.\n')
             self.accept()
         except Exception as exc:
             self.reset()
@@ -385,7 +295,7 @@ def open_pressure(page):
     import su2_results
     window=app.window
     if not su2_results.active(window) or len(window.su2_geometry[1].zones)!=1:
-        QMessageBox.information(page,'SU2 pressure probes','Load a single-zone SU2 mesh first.')
+        QMessageBox.information(page,'Pressure probes','Load a single-zone mesh first.')
         return
     if isinstance(page._dialog,PressureDialog) and page._dialog.isVisible():
         page._dialog.raise_()

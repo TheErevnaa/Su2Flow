@@ -77,7 +77,7 @@ class Snapshot:
 
     def SetTimeValue(self,t):
         if t not in self.frames:
-            raise TimeMismatch(f'No SU2 data for {t}.')
+            raise TimeMismatch(f'No data for {t}.')
         self.time=t
 
     def Update(self):
@@ -105,7 +105,7 @@ async def load(window,path):
     from su2flow.desktop_series import indexed
     from su2flow.external_volume import materialize
     from su2flow.load_progress import loading
-    from su2flow import import_worker
+    from su2flow import import_worker,plot_histories
     check_target(window)
     settings=import_worker.state(window)[1:]
     geometry=window.su2_geometry
@@ -114,7 +114,7 @@ async def load(window,path):
         # The settings of the project are read here, the file and its fields in a worker.
         host=import_worker.Host(window)
         host.su2_is_series=False
-        with loading(window,'SU2 solution',f'Reading {name}…') as (stop,progress):
+        with loading(window,'Result',f'Reading {name}…') as (stop,progress):
             with TemporaryDirectory(prefix='su2flow-convert-') as folder:
                 # PVTU and SZPLT become one private VTU in mesh order before staging.
                 source=await asyncio.to_thread(materialize,indexed(window,path),window.su2_base,
@@ -131,8 +131,11 @@ async def load(window,path):
     for message in host.messages:
         window.appendConsole(message)
     if settings!=import_worker.state(window)[1:]:   # another view or configuration was chosen meanwhile
-        return load_snapshot(window,staged.path)
+        shown=load_snapshot(window,staged.path)
+        plot_histories.loaded(window,path)
+        return shown
     import_worker.realize([found[0]])
+    plot_histories.loaded(window,path)
     return load_snapshot(window,staged.path,found=found)
 
 def region(window):
@@ -143,10 +146,10 @@ def region(window):
 
 def check_target(window):
     if not active(window):
-        raise ValueError('Open a matching SU2 mesh first.')
+        raise ValueError('Open a matching mesh first.')
     zone=window.su2_geometry[1].zones
     if len(zone)!=1:
-        raise ValueError('Use Load SU2 point solution to assign one file per zone.')
+        raise ValueError('Use Load point solution to assign one file per zone.')
     return zone[0]
 
 
@@ -164,7 +167,7 @@ def prepare_host(host,path):
 
 def prepare_region(window,path,zone,name,base,moving=False):
     if Path(path).suffix.lower() not in ('.dat','.csv','.vtk','.vtu','.cgns'):
-        raise ValueError('Expected an SU2 point CSV, restart, Tecplot ASCII, CGNS or serial VTK volume.')
+        raise ValueError('Expected a point CSV, restart, Tecplot ASCII, CGNS or serial VTK volume.')
     original=window.su2_blocks[name]
     # A staged frame is private and verified. Any other file is read once and compared afterwards.
     raw,digest=source_store.read(path)
@@ -248,7 +251,7 @@ def load_snapshot(window,path,restore=False,found=None):
     window.__dict__.pop('su2_frames',None)
     if not restore:
         MeshDatasetProvider().replace(blocks)
-        ResultsService.instance().invalidate('SU2 solution loaded')
+        ResultsService.instance().invalidate('Result loaded')
     if not isinstance(raw,bytes):   # a staged copy: keep its content and digest together
         raw=source_store.HashedBytes(raw,raw.digest,raw)
     window.su2_solution=(Path(path).suffix.lower(),raw)
@@ -304,21 +307,21 @@ def install(cls):
             choose_zones(window)
             return
         from su2flow.desktop_series import start_folder
-        path,_=QFileDialog.getOpenFileName(window,'Load SU2 point solution',start_folder(window),'SU2 (*.dat *.csv *.vtk *.vtu *.pvtu *.szplt *.vtm *.cgns)')
+        path,_=QFileDialog.getOpenFileName(window,'Load point solution',start_folder(window),'Result files (*.dat *.csv *.vtk *.vtu *.pvtu *.szplt *.vtm *.cgns)')
         if path:
             try:
                 await load(window,path)
             except Exception as exc:
-                QMessageBox.warning(window,'SU2 solution',str(exc))
+                QMessageBox.warning(window,'Result',str(exc))
     original=cls.__init__
     def init(window):
         original(window)
         from su2flow.desktop_sensitivity import clear as restore_view
         window._ui.menuView.addAction('Restore project view',lambda:restore_view(window))
-        window.su2_zone_menu=window._ui.menuView.addMenu('SU2 result zone')
+        window.su2_zone_menu=window._ui.menuView.addMenu('Result zone')
         window.su2_zone_menu.menuAction().setVisible(False)
-        window.su2_fields=window._ui.menuView.addMenu('SU2 point field')
-        window._ui.menuFile.addAction('Load SU2 point solution…',lambda:browse(window))
+        window.su2_fields=window._ui.menuView.addMenu('Point field')
+        window._ui.menuFile.addAction('Load point solution…',lambda:browse(window))
     cls.__init__=init
     reset=cls._resetForReload
     def clear(window,*args,**kwargs):
@@ -335,7 +338,7 @@ def install(cls):
             window.__dict__.pop('su2_quality_cache',None)
             window.su2_times.clear()
             window.__dict__.pop('su2_frames',None)
-            for attr in ('su2_geometry','su2_base','su2_snapshot','su2_blocks','su2_solution','su2_raw_mesh','su2_cgns_source','su2_cell_sections','su2_handoff','su2_transform','su2_transform_undo','su2_replacement','su2_relative'):
+            for attr in ('su2_geometry','su2_base','su2_snapshot','su2_blocks','su2_solution','su2_raw_mesh','su2_cgns_source','su2_cell_sections','su2_handoff','su2_transform','su2_transform_undo','su2_replacement','su2_result_folder','su2_relative'):
                 window.__dict__.pop(attr,None)
             CaseReader()._needsSetup=True
         return reset(window,*args,**kwargs)
@@ -395,9 +398,15 @@ def show_field(window,key=None,cell=False):
             from su2flow.desktop_quality_fields import label
             text=label(key).replace(' [','\n[')
         else:
-            from su2flow.run_units import unit_of
+            from su2flow.scaled_results import shown
             name=key.split(' ',2)[2] if key.startswith(('DG element ','DG range ','DG mean ')) else key
-            unit=unit_of(window,name,zone)[0]       # empty for a nondimensional run
+            found=shown(window,name,zone)
+            unit=found.unit
+            if found.factor!=1.0:                   # a scaled run in real units: only the numbers beside the bar
+                from su2flow_ui.view.results.graphics import legend_units
+                table=type(lut)()
+                legend_units.copyScaled(lut,table,found.factor)
+                legend.SetLookupTable(table)
             text=f'{key}\n[{unit}]' if unit else key
         title=text if zone==DEFAULT_REGION_NAME else f'{zone}\n{text}'
         if getattr(getattr(window,'su2_solution',None),'moving',False):
@@ -418,6 +427,8 @@ def show_field(window,key=None,cell=False):
             text.ShadowOff()
             text.SetBackgroundColor(.04,.06,.09)
             text.SetBackgroundOpacity(.78)
+        from su2flow.field_bar import dress
+        dress(window.renderingView(),legend,actor)
         props=[actor,legend]
     clear(window)
     view=window.renderingView()

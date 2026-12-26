@@ -55,6 +55,8 @@ def bind_patches(window, blocks, moving, *, same_series=False):
         model.setActorInfo(bcid, target)
         if mounted:
             view.addActor(new_actor)
+    from .flat_sheets import follow
+    follow(model, blocks, view)
     if swaps:
         model._bounds = None
     if scale:

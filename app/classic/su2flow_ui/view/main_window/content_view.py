@@ -1,11 +1,36 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
-from PySide6.QtWidgets import QScrollArea
+from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 
 from su2flow import page_visits
-from su2flow_ui.view.widgets.layout_sizing import VScrollArea
+from su2flow.page_footer import place
+from su2flow_ui.view.widgets.layout_sizing import FormColumns, VScrollArea
 from su2flow_ui.view.widgets.layout_items import childLayouts, layoutEntries, layoutWidgets
+
+
+class PageHolder(QWidget):
+    """A page in its scroll area, with the line that holds Apply below the scrolled part.
+
+    The panel measures a page and hides its title through the methods of a scroll area, so they answer here too."""
+
+    def __init__(self, scroll):
+        super().__init__()
+        self._scroll = scroll
+        self.setProperty('su2_page', True)
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        column.addWidget(scroll, 1)
+        self.widget = scroll.widget
+        self.verticalScrollBar = scroll.verticalScrollBar
+        self.frameWidth = scroll.frameWidth
+
+    def lineHeight(self) -> int:
+        """The height of what stands below the scrolled part."""
+        column = self.layout()
+        items = [column.itemAt(i) for i in range(column.count())]
+        return sum(item.sizeHint().height() for item in items if item.widget() is not self._scroll)
 
 
 class ContentView:
@@ -37,7 +62,7 @@ class ContentView:
         scroll = VScrollArea() if contentMaxWidth is None else VScrollArea(
             contentMaxWidth=contentMaxWidth)
         scroll.setWidget(widget)
-        return scroll
+        return PageHolder(scroll)
 
     def changePane(self, page):
         if page.widget not in self._scrolls:
@@ -52,6 +77,9 @@ class ContentView:
             useFormScrollArea = page.widget.useFormScrollArea()
         scroll = self._wrap(modernSpacing(page.widget), useFormScrollArea)
         self._scrolls[page.widget] = scroll
+        if useFormScrollArea and page.widget is not None:
+            FormColumns.of(page.widget)
+            place(page.widget)
         return self._view.addWidget(scroll)
 
     def removePage(self, page):
@@ -118,6 +146,10 @@ def modernSpacing(widget):
         if box.layout() is not None:
             box.layout().setContentsMargins(*GROUP_MARGINS)
             walk(box.layout())
+    from PySide6.QtWidgets import QLabel
+    for label in widget.findChildren(QLabel):
+        if label.wordWrap() and label.minimumWidth() == 0:      # one long word must not widen the page
+            label.setMinimumWidth(1)
     return widget
 
 

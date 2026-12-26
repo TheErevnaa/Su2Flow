@@ -50,20 +50,23 @@ class Components(QWidget):
             box.setText(str(value))
 
     def numbers(self):
-        result=[]
-        for box,text in zip(self.fields,self.texts()):
-            if (not re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?',text)
-                    or not math.isfinite(float(text))):
+        found=[self.problem(box) for box in self.fields]
+        if any(found) or any(box.property('su2_error') for box in self.fields):
+            mark(self.fields,found,self.problem)
+        for box,message in zip(self.fields,found):
+            if message:
                 box.setFocus()
-                name=box.accessibleName()
-                detail=problem(name,text) if text else ''
-                message='Enter one finite number for '+name+'.'+(' '+detail if detail else '')
-                mark(self.fields,[message if other is box else '' for other in self.fields])
                 raise ValueError(message)
-            result.append(float(text))
-        if any(box.property('su2_error') for box in self.fields):
-            mark(self.fields,['']*len(self.fields))
-        return result
+        return [float(text) for text in self.texts()]
+
+    @staticmethod
+    def problem(box):
+        text,name=box.text().strip(),box.accessibleName()
+        if (re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?',text)
+                and math.isfinite(float(text))):
+            return ''
+        detail=problem(name,text) if text else ''
+        return 'Enter one finite number for '+name+'.'+(' '+detail if detail else '')
 
 
 class ExtraFiles(QWidget):

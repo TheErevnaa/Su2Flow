@@ -19,6 +19,7 @@ line edit's text).
 from __future__ import annotations
 
 import math
+from su2flow_ui.base.graphic import level_counts
 
 from ..errors import FieldError
 
@@ -159,6 +160,7 @@ def _range_texts(graphic, manual: bool):
 
 
 def contour_values(graphic) -> dict:
+    from su2flow_ui.base.graphic import legend_title
     from su2flow_ui.base.graphic.color_scheme import DEFAULT_COLORMAP
     props = _first_item_props(graphic)
     options = getattr(graphic, 'renderOptions', {}) or {}
@@ -167,13 +169,13 @@ def contour_values(graphic) -> dict:
     manual = bool(getattr(graphic, 'useCustomRange', False))
     low, high = _range_texts(graphic, manual)
     return {
-        'levels': _clamp('contour', 'levels', int(getattr(graphic, 'numberOfLevels', 256))),
+        'levels': _clamp('contour', 'levels', level_counts.shown(graphic, props.get('contour.mode', ''))),
         'mode': _one_of(props.get('contour.mode', ''), CONTOUR_MODES, ''),
         'explicit_levels': str(props.get('contour.levels', '')),
         'colormap': getattr(scheme, 'name', '') if getattr(scheme, 'name', '') in names else names[0],
-        'legend_title': str(options.get('colormap.title', getattr(graphic, 'fieldDisplayName', '') or '')),
+        'legend_title': legend_title.titleOf(graphic),
         'legend_labels': _clamp('contour', 'legend_labels', _prop_int(options, 'colormap.labels', 5)),
-        'legend_format': str(options.get('colormap.format', '%-#6.5g')),
+        'legend_format': str(options.get('colormap.format', '%-#6.4g')),
         'legend_orientation': _one_of(options.get('colormap.orientation', 'horizontal'), ORIENTATIONS,
                                       'horizontal'),
         'manual_range': manual, 'range_min': low, 'range_max': high,
@@ -208,18 +210,16 @@ def contour_problems(values: dict) -> list:
 def apply_contour(graphic, values: dict) -> None:
     from su2flow_ui.base.graphic.color_scheme import ColormapScheme
     from su2flow_ui.base.units import field_units
-    graphic.numberOfLevels = int(values['levels'])
+    level_counts.store(graphic, values['mode'], int(values['levels']))
     graphic.colorScheme = ColormapScheme[values['colormap']]
     options = getattr(graphic, 'renderOptions', None)
     if not isinstance(options, dict):
         options = {}
         graphic.renderOptions = options
-    options.pop('colormap.title', None)   # an empty or auto title (the field's display name) is not stored
-    title = str(values['legend_title']).strip()
-    if title not in ('', getattr(graphic, 'fieldDisplayName', '')):
-        options['colormap.title'] = title
+    from su2flow_ui.base.graphic import legend_title
+    legend_title.store(graphic, values['legend_title'])     # an empty title or the name of a field is not stored
     options['colormap.labels'] = str(int(values['legend_labels']))
-    options['colormap.format'] = str(values['legend_format']).strip() or '%-#6.5g'
+    options['colormap.format'] = str(values['legend_format']).strip() or '%-#6.4g'
     options['colormap.orientation'] = values['legend_orientation']
     graphic.useCustomRange = bool(values['manual_range'])
     keep = not graphic.useCustomRange      # empty fields on an automatic range keep the stored range
@@ -232,7 +232,6 @@ def apply_contour(graphic, values: dict) -> None:
     for item in getattr(graphic, 'displayItems', {}).values():
         props = _item_props(item)
         props['contour.mode'] = values['mode']
-        props['contour.bands'] = str(int(values['levels']))
         props['contour.levels'] = str(values['explicit_levels']).strip()
 
 

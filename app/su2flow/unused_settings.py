@@ -83,8 +83,8 @@ INITIAL = {**{'initialValues/'+name: value for name, value in {
 
 
 def message(names):
-    return ('This project holds settings of an older version that SU2 does not use: '+', '.join(names)
-            + '. They are kept in the project file and do not change the SU2 case.')
+    return ('This project holds settings of an older version that the solver does not use: '+', '.join(names)
+            + '. They are kept in the project file and do not change the case.')
 
 
 def of_project():

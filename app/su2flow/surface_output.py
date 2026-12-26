@@ -40,13 +40,13 @@ def _read():
         return {}
     data = json.loads(text)
     if not isinstance(data, dict) or data.get('version') != 1 or not isinstance(data.get('entries'),dict):
-        raise ValueError('Review the saved SU2 surface output settings.')
+        raise ValueError('Review the saved surface output settings.')
     try:
         for key, record in data['entries'].items():
             if _key(key) != key or not isinstance(record,dict) or options(**record) != record:
                 raise ValueError('Incomplete surface output record.')
     except (TypeError,ValueError) as exc:
-        raise ValueError(f'Invalid SU2 surface output record. {exc}') from exc
+        raise ValueError(f'Invalid surface output record. {exc}') from exc
     return data['entries']
 
 
@@ -75,7 +75,7 @@ def options(format='vtk', fields=None, writeControl='writeTime', writeInterval=1
     fields = [] if fields is None else fields
     if not isinstance(fields,list) or any(not isinstance(f,str) or not f.strip() or
             any(c in f for c in '\r\n\0') for f in fields) or len(set(fields)) != len(fields):
-        raise ValueError('Choose each SU2 point field once in a separate entry.')
+        raise ValueError('Choose each point field once in a separate entry.')
     return dict(format=format,fields=fields,writeControl=writeControl,
                 writeInterval=writeInterval,interpolate=interpolate)
 
@@ -185,6 +185,7 @@ async def finish(job):
     import asyncio
     from core.source_store import digest_of
     import su2_results
+    from .job_files import input_hashes
     from .surface_writer import write
     spec = job.surface_plan
     report = job.files.report
@@ -192,7 +193,7 @@ async def finish(job):
     window = job.window
     if not su2_results.active(window) or len(window.su2_geometry[1].zones)!=1:
         raise ValueError('Load the matching single-zone mesh before running.')
-    if report['sha256'].get(job.files.mesh) != digest_of(window.su2_raw_mesh):
+    if digest_of(window.su2_raw_mesh) not in input_hashes(report, job.files.mesh):
         raise ValueError('The solver mesh and displayed mesh differ.')
     frames = _frames(folder, spec, report)
     if not frames:
@@ -254,7 +255,7 @@ def install():
         try:
             if not entry(uid):
                 return []
-            label = 'Scheduled SU2 output (remove the output request first)'
+            label = 'Scheduled output (remove the output request first)'
         except (OSError, ValueError):
             label = 'Review the surface output requests before deleting surfaces'
         return [SlotReference('su2_surface_output', uid, label, f'entries.{uid}')]

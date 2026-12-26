@@ -140,7 +140,7 @@ def rows_for(stored: dict, values: dict, remove) -> list:
 # refused as "cannot be empty". The box now takes the keys and this check gives the real reason.
 INVALID_NAME = ('Parameter name "{name}"{where} is refused: batch parameter names must be upper case '
                 '(letters A-Z, digits 0-9 and _, not starting with a digit), so they cannot collide '
-                'with SU2 keywords. Enter it in upper case, for example {example}.')
+                'with keywords. Enter it in upper case, for example {example}.')
 
 
 def _example_name(name: str) -> str:

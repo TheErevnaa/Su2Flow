@@ -20,7 +20,7 @@ from su2flow_ui.base.graphic import props_xml as P
 from su2flow_ui.view.results.graphics import scene_tools
 from widgets.themed_icon import PaintedIconEngine
 
-LAYOUTS = (('1', 'Single'), ('2h', 'Two horizontal'), ('2v', 'Two vertical'), ('4', 'Four'))
+LAYOUTS = scene_tools.VIEWPORT_LAYOUTS
 
 
 def layoutIcon(key: str) -> QIcon:
@@ -106,9 +106,11 @@ class SplitMenu(QToolButton):
         self.setIcon(layoutIcon(layout))
         self.setText('▾')
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        from su2flow.button_state import action_state
+        from su2flow.view_entries import NO_GRAPHIC
         enabled = getattr(self._host(), '_graphic', None) is not None
         for action in list(self._actions.values()) + [self._linkedAction]:
-            action.setEnabled(enabled)
+            action_state(action, '' if enabled else NO_GRAPHIC)
 
     # ------------------------------------------------------------------ #
     def applyLayout(self, layout):

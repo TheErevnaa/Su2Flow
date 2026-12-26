@@ -22,6 +22,7 @@ from vtkmodules.vtkRenderingCore import (vtkActor, vtkBillboardTextActor3D,
 
 from su2flow_ui.view.results.graphics import viewport_framing
 from su2flow_ui.view.results.graphics import viewport_geometry as geo
+from widgets.rendering.tool_marks import mark
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +154,7 @@ class MeasurementLayer:
 
     def _drawPending(self):
         self._dropPendingActor()
-        self._pendingActor = _polylineActor(self._pending, (1.0, 1.0, 1.0), 1.0)
+        self._pendingActor = mark(_polylineActor(self._pending, (1.0, 1.0, 1.0), 1.0))
         self._renderer.AddActor(self._pendingActor)
 
     def _dropPendingActor(self):
@@ -226,13 +227,14 @@ class HighlightLayer:
         prop.SetEdgeColor(1.0, 0.9, 0.9)
         prop.SetLineWidth(2.0)
         surface.PickableOff()
+        mark(surface)
         self._renderer.AddActor(surface)
         self._actors = [surface]
         return surface
 
     def showPoint(self, position):
         self.clear()
-        actor = _polylineActor([position], self.COLOR, pointSize=16.0)
+        actor = mark(_polylineActor([position], self.COLOR, pointSize=16.0))
         self._renderer.AddActor(actor)
         self._actors = [actor]
         return actor
@@ -332,6 +334,9 @@ class CursorReadout:
 
     def update(self, x, y) -> str:
         point = worldUnderCursor(self._renderer, x, y)
+        if point is None:       # a flat model has a plane beside it too
+            from widgets.rendering.surface_point import pointBeside
+            point = pointBeside(x, y, self._renderer)
         if point is None:
             text = self._idleText()
         else:

@@ -259,7 +259,8 @@ class _QuantityWidth(QObject):
         table = self.page._definitions
         header = table.horizontalHeader()
         needed = header.sectionSizeHint(3)
-        narrow = _su2() and self.definitions.width() // 4 < needed
+        # "Last value" takes what the three columns before it leave
+        narrow = _su2() and self.definitions.width() - sum(header.sectionSize(i) for i in range(3)) < needed
         mode = QHeaderView.Fixed if narrow else QHeaderView.Stretch
         if header.sectionResizeMode(3) != mode:
             header.setSectionResizeMode(3, mode)
@@ -351,7 +352,7 @@ def install():
                 combo.setItemText(native, page.tr("Native"))
             combo.setToolTip(
                 page.tr(
-                    "Native shows the computed SU2 values without conversion. "
+                    "Native shows the computed values without conversion. "
                     "These may be dimensional or nondimensional depending on the case. "
                     "Other choices apply to results with matching units."
                 )

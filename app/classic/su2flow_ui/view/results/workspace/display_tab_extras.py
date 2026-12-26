@@ -53,10 +53,11 @@ def addRenderingRows(editor, f, fp, display) -> None:
         f.section('Surface LIC')
         f.row('LIC', fp._licOn)
         f.row('Vector field', fp._licField)
+        f.row('Streaks follow', fp._licFollows)
         f.row('Steps · step size', [fp._licSteps, fp._licStepSize])
         f.row('Enhance contrast', fp._licContrast)
         f.row('Enhanced LIC', fp._licEnhanced)
-        f.row('LIC intensity', fp._licIntensity)
+        f.row('Strength of the streaks', fp._licIntensity)
     graphic = getattr(editor, '_graphic', None)
     if graphic is None:
         return

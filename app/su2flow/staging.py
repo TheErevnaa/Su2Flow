@@ -14,6 +14,11 @@ AUXILIARY=('ACTDISK_FILENAME','BEM_PROP_FILENAME','INLET_FILENAME','CANTERA_MECH
 MODES=('check','direct','adjoint','optimization','deformation')
 
 
+def default_gradient(case):
+    """The gradient of a case that names none in GRADIENT_METHOD: the adjoint that MATH_PROBLEM asks for."""
+    return 'CONTINUOUS_ADJOINT' if case.get('MATH_PROBLEM').value=='CONTINUOUS_ADJOINT' else 'DISCRETE_ADJOINT'
+
+
 def gradient_check(case,gradient):
     """Case-specific controls in verification/gradient-check, never a correction factor."""
     if gradient not in ('DISCRETE_ADJOINT','CONTINUOUS_ADJOINT') or case.zone_scopes():
@@ -47,24 +52,24 @@ def gradient_check(case,gradient):
         result=(f'At 50% and 30% chord, discrete drag gradients with MGLEVEL=2 differed from centered '
                 f'differences by {difference}, respectively. Both differences fell below 0.02% '
                 'with MGLEVEL=0 for the adjoint.')
-    return ('SU2 8.6.0 NACA0012 upper Hicks–Henne tests. '+result+
+    return ('NACA0012 upper Hicks–Henne tests. '+result+
             ' Check your own gradient with small paired perturbations.')
 
 
 def method_guidance(optimizer,gradient,case=None):
     constrained=optimizer=='SLSQP'
     advice=['SLSQP uses design bounds and equality and inequality constraints.' if constrained else
-            f'{optimizer} is unconstrained in SU2 8.6.0. Use SLSQP for bounds or constraints.']
+            f'{optimizer} is unconstrained in the solver. Use SLSQP for bounds or constraints.']
     if optimizer=='POWELL':
         advice.append('Powell uses function values only. Select NONE for Gradient.')
     elif gradient=='NONE':
         advice.append('SciPy estimates gradients numerically. Each variable can require an extra solve.')
     elif gradient=='FINDIFF':
-        advice.append('SU2 estimates gradients using perturbed designs.')
+        advice.append('The solver estimates gradients using perturbed designs.')
     elif gradient=='CONTINUOUS_ADJOINT':
         advice.append('Check adjoint numerics, nondimensionalization and convergence fields.')
     else:
-        advice.append('Discrete adjoints require SU2_CFD_AD.')
+        advice.append('Discrete adjoints require the adjoint build of the solver (SU2_CFD_AD).')
     advice.append('One optimizer iteration may evaluate many designs.')
     if case is not None and optimizer!='POWELL':
         check=gradient_check(case,gradient)
@@ -142,9 +147,11 @@ def check_package_paths(files,needs):
                 raise ValueError(f'Package file {paths[parent.as_posix()]} cannot also be a folder for {name}.')
 
 
-def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='SLSQP',extras=None,launch=None):
+def prepare(session,mode='check',ranks=1,gradient=None,optimizer='SLSQP',extras=None,launch=None):
+    if gradient is None:
+        gradient=default_gradient(session.case)
     if mode not in MODES or gradient not in GRADIENTS or optimizer not in OPTIMIZERS:
-        raise ValueError('Unknown SU2 driver or method')
+        raise ValueError('Unknown driver or method')
     if type(ranks) is not int or ranks<1:
         raise ValueError('MPI ranks must be a positive integer')
     if extras is not None and not isinstance(extras,list):
@@ -164,6 +171,13 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
     warnings=[]
     from .package_checks import audit_formats,primal_names,restart_names
     errors.extend(audit_formats(case))
+    from . import solver_build
+    from .wrapper_driver import PREFIX
+    if mode in ('direct','adjoint') and PREFIX not in case.document().to_text():
+        errors.extend(f'{scope} / PYTHON_CUSTOM_SOURCE / The case asks for a source that Python supplies, but SU2Flow has no source '
+                      'formula. The solver would run without the source. Enter the formula, or switch this off.'
+                      for scope in case.scopes() if 'PYTHON_CUSTOM_SOURCE' in case.keys(scope)
+                      and case.get('PYTHON_CUSTOM_SOURCE',scope).value is True)
     files={}
     needs={}
     optional={}
@@ -197,7 +211,7 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
         count=int(case.get('TIME_ITER').value)
         if (not case.get('RESTART_SOL').value and not float(case.get('UNST_CFL_NUMBER').value)
                 and 0 < stop < step * (count-1)):
-            warnings.append('Multizone SU2 8.6.0 can continue beyond MAX_TIME when driver CUR_TIME stays at zero. '
+            warnings.append('With several zones the solver can continue beyond MAX_TIME when driver CUR_TIME stays at zero. '
                             'Review TIME_ITER and TIME_STEP and verify the actual output times.')
     separate=zones and all('MESH_FILENAME' in case.keys(z) for z in zones)
     for scope in case.scopes():
@@ -217,10 +231,9 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
             errors.extend(f'{scope} / {item}' for item in rule_errors)
             warnings.extend(f'{scope} / {item}' for item in rule_notes)
         if mode!='deformation' and (scope!='master' or not zones):
-            if (get('FLUID_MODEL') in ('DATADRIVEN_FLUID','FLUID_FLAMELET')
-                    and get('INTERPOLATION_METHOD')=='MLP'):
+            if solver_build.needed(case,(scope,)):
                 mlp=True
-                warnings.append(f'{scope} / INTERPOLATION_METHOD / MLP requires an SU2 8.6.0 build '
+                warnings.append(f'{scope} / INTERPOLATION_METHOD / MLP requires a build '
                                 'with MLPCpp enabled (-Denable-mlpcpp=true). Check the selected solver '
                                 'and all FILENAMES_INTERPOLATOR inputs before running.')
             if get('FLUID_MODEL')=='MUTATIONPP':
@@ -228,7 +241,7 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
                 mixture=str(get('GAS_MODEL') or '')
                 note=(f'{scope} / GAS_MODEL / Mutation++ looks for the mixture {mixture} itself. A file {mixture}.xml in the '
                       'case folder is copied with the case. Otherwise the data folder of the library on the machine '
-                      'that runs SU2 must hold it.')
+                      'that runs the solver must hold it.')
                 warnings.append(note)
                 if re.fullmatch(r'\w[\w.+-]*',mixture):
                     optional[mixture+'.xml']=note
@@ -305,7 +318,7 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
                 pairs=get('MARKER_ACTDISK')
                 if isinstance(pairs,(list,tuple)) and len(pairs)>1:
                     # CEulerSolver.cpp (v8.6.0), lines 4372–4401 and 4496–4507.
-                    notes.append('SU2 8.6.0 shares one center, axis and rotational speed across BLADE_ELEMENT '
+                    notes.append('The solver shares one center, axis and rotational speed across BLADE_ELEMENT '
                                  'actuator disks. Mesh boundary order can change which disk reports zero thrust. '
                                  'Use one MARKER_ACTDISK pair per run for independent blade-element loads.')
             invalid.extend(failures)
@@ -388,7 +401,7 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
                 if key not in consumers:
                     continue
                 from .config_rules_files import structural_name
-                warnings.append(f'{scope} / {key} / SU2 uses the default input file {structural_name(case,scope,key)}. '
+                warnings.append(f'{scope} / {key} / the solver uses the default input file {structural_name(case,scope,key)}. '
                                 'Include it in the selected input folder or specify a filename.')
             elif key not in consumers and key not in session.active[scope]:
                 continue
@@ -400,20 +413,20 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
                     continue
                 opened=structural_name(case,scope,key)
                 if key=='INLET_FILENAME' and case.is_set(key,scope) and opened!=value:
-                    literal='SU2 uses NONE as a literal filename here. ' if value=='NONE' else ''
-                    warnings.append(f'{scope} / {key} / {literal}SU2 opens {opened} for {key}= {value}. '
+                    literal='The solver uses NONE as a literal filename here. ' if value=='NONE' else ''
+                    warnings.append(f'{scope} / {key} / {literal}The solver opens {opened} for {key}= {value}. '
                                     'Give the profile that name.')
                 require(opened,scope+' '+key)
                 continue
             if key in consumers and value=='NONE':
-                warnings.append(f'{scope} / {key} / SU2 uses NONE as a literal filename here. '
+                warnings.append(f'{scope} / {key} / the solver uses NONE as a literal filename here. '
                                 'Set a filename or unset the field to use its default.')
                 require(value,scope+' '+key)
             else:
                 for filename in value if isinstance(value,(list,tuple)) else [value]:
                     if key=='CANTERA_MECHANISM_FILE' and str(filename or '').startswith('/'):
                         warnings.append(f'{scope} / {key} / {filename} is outside the case folder. SU2Flow does not copy or '
-                                        'check it. It must exist on the machine that runs SU2.')
+                                        'check it. It must exist on the machine that runs the solver.')
                     elif filename and filename!='NONE':
                         require(filename,scope+' '+key)
                         path=checked_path(filename,scope,scope+' '+key) if key=='CANTERA_MECHANISM_FILE' else None
@@ -436,9 +449,9 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
                 errors.append(f'{scope} / Add the exact primal solution file names for this adjoint run.')
             for filename in names or ():
                 require(filename,scope+' primal solution')
-            if get('RESTART_SOL') and not extras:
-                errors.append(f'{scope} / RESTART_SOL also reads the adjoint file named by SOLUTION_ADJ_FILENAME. '
-                              'Add that file as an additional input, or set RESTART_SOL= NO.')
+            if get('RESTART_SOL'):
+                from .design_names import first_adjoint
+                first_adjoint(case,scope,files,name,extras,warnings)
         elif mode not in ('deformation','adjoint') and get('RESTART_SOL'):
             ext='.dat' if get('READ_BINARY_RESTART') else '.csv'
             base=get('SOLUTION_FILENAME')
@@ -483,28 +496,31 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
         if extra:
             warnings.append(f'Fixed lift adds {extra} flow iterations for lift derivatives '
                             '(ITER_DCL_DALPHA). This applies to direct solves.')
+        if mode=='direct':
+            from .output_names import fixed_lift_stop
+            warnings.append(fixed_lift_stop(case))
     constraints=[]
     targets=None
     output=None
     slsqp=None
     if mode=='deformation':
         if case.zone_scopes() or case.get('MESH_FORMAT').value!='SU2':
-            errors.append('Deformation requires one SU2 mesh zone. Convert a CGNS mesh to .su2 under Mesh first.')
+            errors.append('Deformation requires one mesh zone. Convert a CGNS mesh to .su2 under Mesh first.')
         if case.get('MESH_OUT_FORMAT').value not in (None,'SU2'):
             errors.append('Set MESH_OUT_FORMAT to SU2. SU2Flow can only review a text .su2 mesh after deformation.')
         if not case.is_set('DV_KIND') or not case.is_set('DV_PARAM'):
             errors.append('Set solver design variables DV_KIND and DV_PARAM before deformation.')
         if 'AIRFOIL' in (case.get('DV_KIND').value or ()):
-            errors.append('DV_KIND= AIRFOIL asks for its file on the keyboard, so SU2_DEF stops here. '
+            errors.append('DV_KIND= AIRFOIL asks for its file on the keyboard, so the mesh deformation run stops here. '
                           'Choose another kind. (CSurfaceMovement.cpp 3933-3947)')
         if case.get('DEFORM_KIND').value=='RBF':
-            warnings.append('DEFORM_KIND= RBF needs SU2_DEF built with MPI. A serial build crashes. '
+            warnings.append('DEFORM_KIND= RBF needs a mesh deformation program built with MPI. A serial build crashes. '
                             '(CRadialBasisFunctionInterpolation.cpp 300-323)')
         if any(str(case.get(k).value).startswith('PASTIX') for k in ('DEFORM_LINEAR_SOLVER','DEFORM_LINEAR_SOLVER_PREC')):
             warnings.append('PaStiX requires a compatible SU2 build. The tested WSL 8.6.0 binary lacks HAVE_PASTIX.')
         factor=float(case.get('OPT_RELAX_FACTOR').value)
         if factor!=1:
-            warnings.append(f'OPT_RELAX_FACTOR is {factor:g}. SU2_DEF scales control point motion. Review DV_VALUE before running.')
+            warnings.append(f'OPT_RELAX_FACTOR is {factor:g}. The mesh deformation run scales control point motion. Review DV_VALUE before running.')
         from .output_names import mesh_output
         output=portable(mesh_output(case))
         if '/' in output:
@@ -521,6 +537,8 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
     elif mode=='optimization':
         from .design_targets import check_driver,review
         check_driver(case,gradient,errors,warnings,optimizer)
+        from .design_names import complete
+        complete(case,files,errors,warnings)            # the scripts stop at a name that is not in the file
         targets=review(case,errors,warnings)
         for c in case.get('OPT_CONSTRAINT').value or ():
             constraints.append(dict(field=c.name,op=c.op,bound=float(c.value)))
@@ -528,12 +546,15 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
         if any(k.startswith(('AIRFOIL_','WING_','FUSELAGE_','NACELLE_')) or
                re.match(r'^STATION[0-9]+_',k) for k in quantities):
             if not case.is_set('GEO_MARKER') or not case.get('GEO_MARKER').value:
-                warnings.append('Select GEO_MARKER for geometry objectives or constraints. SU2_GEO can report zero geometry without it.')
+                warnings.append('Select GEO_MARKER for geometry objectives or constraints. The geometry evaluation can report zero geometry without it.')
         for key in ('OPT_OBJECTIVE','DEFINITION_DV'):
             if not case.is_set(key):
                 errors.append(f'Optimization requires {key}')
         if case.is_set('GRADIENT_METHOD') and case.get('GRADIENT_METHOD').value!=gradient:
             errors.append('Driver gradient conflicts with GRADIENT_METHOD')
+        asked=case.get('MATH_PROBLEM').value
+        if not case.is_set('GRADIENT_METHOD') and asked in ('DISCRETE_ADJOINT','CONTINUOUS_ADJOINT') and gradient!=asked:
+            warnings.append(f'MATH_PROBLEM of the case is {asked}. The gradient chosen here is {gradient}.')
         argv=['python3','shape_optimization.py','-f','case.cfg','-n',str(ranks),
               '-g',gradient,'-o',optimizer,'-z',str(max(1,len(case.zone_scopes()))),'-q','False']
         if optimizer!='SLSQP':
@@ -541,7 +562,7 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
             if constraints:
                 ignored.append('OPT_CONSTRAINT')
             if ignored:
-                errors.append(f"{optimizer} ignores {', '.join(ignored)} in SU2 8.6.0. Select SLSQP to enforce them.")
+                errors.append(f"{optimizer} ignores {', '.join(ignored)} in the solver. Select SLSQP to enforce them.")
         if optimizer=='POWELL' and gradient!='NONE':
             errors.append('POWELL does not use gradients. Choose NONE or a gradient-based optimizer.')
         if gradient=='CONTINUOUS_ADJOINT' and case.get('REF_DIMENSIONALIZATION').value=='DIMENSIONAL':
@@ -554,12 +575,13 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
     else:
         problem=case.get('MATH_PROBLEM').value
         if mode=='direct' and problem not in ('DIRECT',None):
-            errors.append('Select DIRECT for a direct flow run, or choose the adjoint workflow for this MATH_PROBLEM.')
+            errors.append('This case is set to an adjoint run. Start it under Optimization > Run Optimization, '
+                          'or set the problem to Direct under Optimization.')
         if mode=='adjoint' and problem not in ('DISCRETE_ADJOINT','CONTINUOUS_ADJOINT'):
             errors.append('Set MATH_PROBLEM to DISCRETE_ADJOINT or CONTINUOUS_ADJOINT for an adjoint run.')
         elif mode=='adjoint' and problem=='CONTINUOUS_ADJOINT' and (
                 zones or case.get('SOLVER').value not in ('EULER','NAVIER_STOKES','RANS')):
-            errors.append('The continuous adjoint of SU2 8.6.0 needs one zone and SOLVER EULER, NAVIER_STOKES or RANS.')
+            errors.append('The continuous adjoint of the solver needs one zone and SOLVER EULER, NAVIER_STOKES or RANS.')
         exe='SU2_CFD_AD' if problem=='DISCRETE_ADJOINT' else 'SU2_CFD'
         argv=(['mpirun','-np',str(ranks)] if ranks>1 else [])+[exe]
         if mode=='check':
@@ -617,7 +639,7 @@ def prepare(session,mode='check',ranks=1,gradient='DISCRETE_ADJOINT',optimizer='
                 constraints=constraints,inputs=needs,errors=errors,warnings=warnings,configs=list(files)),files
 
 
-def export(session,path,root,*,active_mesh=None,**params):
+def export(session,path,root,*,active_mesh=None,project=None,start_from=None,**params):
     report,configs=prepare(session,**params)
     if report['errors']:
         raise ValueError('\n'.join(report['errors']))
@@ -632,7 +654,11 @@ def export(session,path,root,*,active_mesh=None,**params):
     from .zone_meshes import staged
     embedded=staged(session.case,active_mesh)
     inputs={}
-    absent=[name for name in report['inputs'] if name not in embedded and not optional_input(report,name)
+    from . import adjoint_start
+    mesh=next((source/name for name,why in report['inputs'].items() if 'master mesh' in why),None)
+    primal=adjoint_start.attach(report,session,project,active_mesh,adjoint_start.mesh_digest(active_mesh,mesh),start_from
+                                ) if report['mode']=='adjoint' else {}
+    absent=[name for name in report['inputs'] if name not in embedded and name not in primal and not optional_input(report,name)
             and not (active_mesh is not None and not embedded and 'master mesh' in report['inputs'][name])
             and not (source/name).exists()]
     if absent:                      # all of them at once, so that one look at the case folder is enough
@@ -642,6 +668,9 @@ def export(session,path,root,*,active_mesh=None,**params):
             leave_out(report,name)
             continue
         include(report,name)
+        if name in primal:
+            inputs[name]=primal[name]
+            continue
         if name in embedded:
             configs[name]=embedded[name]
             continue
@@ -653,6 +682,7 @@ def export(session,path,root,*,active_mesh=None,**params):
             raise ValueError(f'Input outside case folder: {name}')
         inputs[name]=f
     from .config_rules_files import verify
+    from .job_files import Parts,linux_text
     verify(session.case,report,{**configs,**inputs})
     report['sha256']={}
     configs['run_su2.py']=Path(__file__).with_name('run_su2.py').read_bytes()
@@ -660,15 +690,19 @@ def export(session,path,root,*,active_mesh=None,**params):
         try:
             with ZipFile(out,'w',compression=ZIP_DEFLATED) as bundle:
                 for name,data in configs.items():
+                    if name in report['inputs']:        # a mesh of the project
+                        with bundle.open(name,'w',force_zip64=True) as dst:
+                            before,report['sha256'][name]=linux_text(Parts(data).read,dst.write)
+                        if before!=report['sha256'][name]:
+                            report.setdefault('source_sha256',{})[name]=before
+                        continue
                     bundle.writestr(name,data)
                     report['sha256'][name]=hashlib.sha256(data).hexdigest()
                 for name,f in inputs.items():
-                    digest=hashlib.sha256()
                     with f.open('rb') as src,bundle.open(name,'w',force_zip64=True) as dst:
-                        for block in iter(lambda:src.read(1024*1024),b''):
-                            dst.write(block)
-                            digest.update(block)
-                    report['sha256'][name]=digest.hexdigest()
+                        before,report['sha256'][name]=linux_text(src.read,dst.write)
+                    if before!=report['sha256'][name]:
+                        report.setdefault('source_sha256',{})[name]=before
                 package_checks.attach(report,boundaries,bundle.open)
                 from . import mesh_export
                 sidecar=mesh_export.generate(report,boundaries,bundle.open)

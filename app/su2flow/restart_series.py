@@ -30,7 +30,7 @@ def iteration(path):
                          'Choose the file without the second index.')
     match = INDEX.search(stem)
     if not match:
-        raise ValueError(f'{path.name} has no SU2 time iteration in its name.')
+        raise ValueError(f'{path.name} has no time iteration in its name.')
     return int(match[1])
 
 
@@ -44,7 +44,7 @@ def join(segments):
         if dt <= 0:
             raise ValueError(f'Segment {number} needs a positive time step.')
         if step is not None and dt != step:
-            raise ValueError(f'Segment {number} uses a time step of {dt} s and segment 1 uses {step} s. SU2 multiplies '
+            raise ValueError(f'Segment {number} uses a time step of {dt} s and segment 1 uses {step} s. The solver multiplies '
                              'the whole iteration count by the new step, so the joined times would jump. '
                              'Enter times for each file instead.')
         step = dt
@@ -99,7 +99,7 @@ def zone_files(files, count):
             match = re.search(r'_([0-9]{1,3})_[0-9]{5,}$', path.stem)
             if not match or int(match[1]) >= count:
                 raise ValueError(f'{path.name} names no zone from 0 to {count - 1}. '
-                                 'SU2 writes prefix_zone_iteration.')
+                                 'The solver writes prefix_zone_iteration.')
             rows = {int(match[1]): path}
         frame = found.setdefault(i, {})
         if set(frame) & set(rows):

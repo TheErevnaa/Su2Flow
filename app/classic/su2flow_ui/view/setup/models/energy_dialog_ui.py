@@ -62,6 +62,6 @@ class Ui_EnergyDialog(object):
         EnergyDialog.setWindowTitle(QCoreApplication.translate("EnergyDialog", u"Energy Model", None))
         self.groupBox.setTitle(QCoreApplication.translate("EnergyDialog", u"Energy equation", None))
         self.include.setText(QCoreApplication.translate("EnergyDialog", u"Include", None))
-        self.notInclude.setText(QCoreApplication.translate("EnergyDialog", u"Not Include", None))
+        self.notInclude.setText(QCoreApplication.translate("EnergyDialog", u"Off", None))
     # retranslateUi
 

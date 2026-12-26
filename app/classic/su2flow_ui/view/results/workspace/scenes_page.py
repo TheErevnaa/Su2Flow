@@ -44,6 +44,9 @@ from su2flow_ui.view.results.workspace.input_feedback import ExactSpinBox
 from su2flow_ui.view.results.workspace.path_field import ElidedPathEdit, pathBlock
 from su2flow_ui.view.widgets.narrow_widgets import wrapRow
 from su2flow_ui.view.results.not_saved import showNotSaved
+from su2flow_ui.view.results.workspace import screenshot_form
+from su2flow.unit_label import with_unit
+from su2flow_ui.view.results.workspace import scene_manage
 
 logger = logging.getLogger(__name__)
 
@@ -310,6 +313,7 @@ class ScenesPage(QWidget):
             self.syncTools()
         elif 0 <= index < len(TABS) and TABS[index] == 'shot':
             self._updateShotFile()
+            screenshot_form.refreshPreview(self)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -438,7 +442,11 @@ class ScenesPage(QWidget):
         about.setContentsMargins(10, 4, 10, 0)
         row = WrapRowLayout(buttonHost, spacing=4)
         row.setContentsMargins(10, 4, 10, 8)
-        if graphics:
+        if kind == 'scene' and graphics:
+            graphics = [m.graphicUuid for m in payload.members if m.visible]
+        if kind == 'scene' and payload.members and not graphics:
+            text = self.tr('Graphics: all are hidden')
+        elif graphics:
             text = self.tr('Graphics: ') + ', '.join(self._graphicName(u) for u in graphics)
         else:
             text = self.tr('Camera only')
@@ -461,6 +469,9 @@ class ScenesPage(QWidget):
         if kind == 'scene':   # P4 SCN-04: rename and duplicate
             from su2flow_ui.view.results.workspace.scene_manage import addSceneCardButtons
             addSceneCardButtons(self, row, name, payload)
+        else:
+            from su2flow_ui.view.results.workspace.scene_manage import addViewRename
+            addViewRename(self, row, name, kind, key, payload)
         box.addLayout(about)
         box.addWidget(buttonHost)
         return frame
@@ -481,7 +492,7 @@ class ScenesPage(QWidget):
                     lambda: self._deleteThen('_deleteDisplayState', payload))
         return (lambda: self._applyCamera(payload),
                 lambda: self._updateNamedView(key),
-                None, None)
+                None, lambda: scene_manage.deleteView(self, key))
 
     def _ref(self, category, title, kind, payload, uid) -> ResultsObjectRef:
         return ResultsObjectRef(category=category, title=title, kind=kind,
@@ -535,20 +546,8 @@ class ScenesPage(QWidget):
 
     def saveScene(self):
         """'＋ Save the current view as a scene': the workspace's own save
-        (name prompt, checks), then the new scene is completed with the live
-        opacity, colour scale, background, lights and annotations."""
-        before = {s.uuid for s in loadScenes()}
+        (scene_manage.saveView), the same as Save Scene of the menu."""
         self._viaWorkspace('_saveActiveWindowAsScene')
-        for scene in loadScenes():
-            if scene.uuid in before:
-                continue
-            try:
-                self._captureInto(scene)
-                _gclient.scene_update(scene)   # results.scenes.update
-                self._storeSceneThumb(scene)
-            except Exception as exc:
-                logger.exception('scenes page: new scene not completed')
-                showNotSaved(self, exc)
         self.refresh()
 
     def _storeSceneThumb(self, scene: Scene) -> None:
@@ -559,7 +558,7 @@ class ScenesPage(QWidget):
         try:
             from su2flow_ui.view.results.workspace import saved_thumbs
             saved_thumbs.storeFromRenderWindow(
-                saved_thumbs.sceneKey(scene.uuid), view._view.renderer().GetRenderWindow())
+                saved_thumbs.sceneKey(scene.uuid), view._view.renderer().GetRenderWindow(), _sceneState(scene))
             from su2flow_ui.view.results.workspace.images_page import dropThumbnails
             dropThumbnails('scene:' + str(scene.uuid))
         except Exception:
@@ -686,14 +685,12 @@ class ScenesPage(QWidget):
         label.setWordWrap(True)
         return label
 
-    def _spin(self, key, cls, lo, hi, step, suffix='', decimals=None):
+    def _spin(self, key, cls, lo, hi, step, decimals=None):
         spin = self._reg(key, cls())
         if decimals is not None:
             spin.setDecimals(decimals)
         spin.setRange(lo, hi)
         spin.setSingleStep(step)
-        if suffix:
-            spin.setSuffix(suffix)
         return spin
 
     def _buildTools(self) -> QWidget:
@@ -804,10 +801,10 @@ class ScenesPage(QWidget):
         row, self._axisButtons = self._seg(
             [(a, a, f'axis.{a}') for a in ('X', 'Y', 'Z')], lambda _a: self._writeRepeats())
         form.addRow(tr('Axis'), row)
-        self._angle = self._spin('angle', QDoubleSpinBox, 0.0, 360.0, 5.0, '°', 2)
+        self._angle = self._spin('angle', QDoubleSpinBox, 0.0, 360.0, 5.0, 2)
         self._angle.setValue(60.0)
         self._angle.valueChanged.connect(lambda _v: self._repeatsLater())
-        form.addRow(tr('Sector angle'), self._angle)
+        form.addRow(with_unit(tr('Sector angle'), 'deg'), self._angle)
         self._repeatsForm = form
 
         # Viewports
@@ -826,12 +823,12 @@ class ScenesPage(QWidget):
         self._keyViewsLayout = WrapRowLayout(self._keyViewsHost, spacing=6)
         self._keyViewBoxes: dict[str, QCheckBox] = {}
         form.addRow(tr('Key views'), self._keyViewsHost)
-        self._camDuration = self._spin('camDuration', QDoubleSpinBox, 0.1, 3600.0, 1.0, ' s', 1)
+        self._camDuration = self._spin('camDuration', QDoubleSpinBox, 0.1, 3600.0, 1.0, 1)
         self._camDuration.setValue(4.0)
-        form.addRow(tr('Duration'), self._camDuration)
-        self._camFps = self._spin('camFps', QSpinBox, 1, 120, 1, ' fps')
+        form.addRow(with_unit(tr('Duration'), 's'), self._camDuration)
+        self._camFps = self._spin('camFps', QSpinBox, 1, 120, 1)
         self._camFps.setValue(24)
-        form.addRow(tr('Frame rate'), self._camFps)
+        form.addRow(with_unit(tr('Frame rate'), 'fps'), self._camFps)
         make = QWidget()
         lay = WrapRowLayout(make, spacing=6)    # wraps in a narrow sheet
         lay.addWidget(self._reg('camPreview', self._button('', tr('▶ Preview'), self.previewCameraPath)))
@@ -841,11 +838,11 @@ class ScenesPage(QWidget):
 
         # Time toolbar
         form = self._group(outer, 'timeToolbar', 'Time toolbar')
-        self._tfps = self._spin('tfps', QSpinBox, 1, 60, 1, ' fps')
+        self._tfps = self._spin('tfps', QSpinBox, 1, 60, 1)
         self._tfps.setValue(15)
         self._tfps.valueChanged.connect(
             lambda v: None if self._syncing else self._controllerCall('setFps', float(v)))
-        form.addRow(tr('Playback'), self._tfps)
+        form.addRow(with_unit(tr('Playback'), 'fps'), self._tfps)
         self._tloop = self._check('tloop', 'Start again at the end',
                                   lambda on: self._controllerCall('setLoop', on))
         form.addRow(tr('Loop'), self._tloop)
@@ -853,11 +850,11 @@ class ScenesPage(QWidget):
                                     lambda on: self._controllerCall('setFollowLatest', on))
         self._tfollow.setToolTip(tr('Jump to each new time while the solver runs'))
         form.addRow(tr('Follow latest'), self._tfollow)
-        self._orbitFrames = self._spin('orbitFrames', QSpinBox, 10, 3600, 10, tr(' frames per turn'))
+        self._orbitFrames = self._spin('orbitFrames', QSpinBox, 10, 3600, 10)
         self._orbitFrames.setValue(120)
         self._orbitFrames.valueChanged.connect(
             lambda v: None if self._syncing else self._later('orbit', lambda: self._saveOrbitFrames(v)))
-        form.addRow(tr('Orbit'), self._orbitFrames)
+        form.addRow(with_unit(tr('Orbit'), tr('frames per turn')), self._orbitFrames)
         sweep = QWidget()
         lay = WrapRowLayout(sweep, spacing=6)    # wraps in a narrow sheet
         lay.addWidget(QLabel(tr('plane clip along')))
@@ -1009,6 +1006,7 @@ class ScenesPage(QWidget):
             if background:
                 self._bgColourValues = [tuple(background['color1']), tuple(background['color2'])]
             self._paintSwatches()
+            self._readBackground()
             data = st.annotationData(graphic) if graphic is not None else {}
             self._annItems = list(data.get('texts', []))
             self._annText.setPlainText(st.formatAnnotationLines(self._annItems))
@@ -1016,6 +1014,7 @@ class ScenesPage(QWidget):
             _syncCallouts(self, data)
             self._ruler.setChecked(bool(data.get('ruler')))
             self._logoPath = data.get('logo') or data.get('logoFile') or ''
+            self._showLogoName()
             self._logo.setChecked(bool(data.get('logo')))
             self._setCombo(self._logoCorner, data.get('logoCorner', 'bottom-right'))
             stamp = P.getBool(props, 'scene.stamp')
@@ -1117,7 +1116,18 @@ class ScenesPage(QWidget):
         view = self._view()
         if view is not None:
             st.setBackgroundStyle(view, preset)
+        self._readBackground()
         self._updateToolVisibility()
+
+    def _readBackground(self):
+        """The colour boxes show what the view has now."""
+        from su2flow import background
+        renderer = background.renderer_of(self._quietView())
+        if renderer is None:
+            return
+        background.watch(renderer, self._readBackground)
+        self._bgColourValues = list(background.state(renderer)[:2])
+        self._paintSwatches()
 
     def _paintSwatches(self):
         for button, colour in zip((self._bg1, self._bg2), self._bgColourValues):
@@ -1167,12 +1177,18 @@ class ScenesPage(QWidget):
         self._annItems = list(data['texts'])
         st.setAnnotationData(view, data)
 
+    def _showLogoName(self):
+        name = Path(self._logoPath).name if self._logoPath else ''
+        self._logoFile.setText(name or self.tr('Choose image…'))
+        self._logoFile.setToolTip(self._logoPath)
+
     def _chooseLogo(self):
         fileName, _ = QFileDialog.getOpenFileName(
             self, self.tr('Logo image'), self._logoPath,
             self.tr('Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff)'))
         if fileName:
             self._logoPath = fileName
+            self._showLogoName()
             self._writeAnnotations()
 
     def _writeStamp(self):
@@ -1286,6 +1302,10 @@ class ScenesPage(QWidget):
         st.storeCameraPath(graphic, keyViews, self._camDuration.value(), self._camFps.value())
         page = None
         try:
+            navigator = getattr(self._workspace.window(), '_navigatorView', None)
+            if navigator is not None:       # through the outline, so that the title says Animations
+                from su2flow_ui.view.main_window.navigator_view import MenuItem
+                navigator.setCurrentMenu(MenuItem.MENU_RESULTS_ANIMATIONS.value)
             self._workspace.setActiveCategory(ResultsCategory.ANIMATIONS)
             page = self._workspace.shownPage()
         except Exception:
@@ -1395,26 +1415,27 @@ class ScenesPage(QWidget):
         self._shotQuality.setObjectName('results.shot.quality')
         self._shotQuality.setValue(95)
         form.addRow(self.tr('JPEG quality'), self._shotQuality)
-        self._shotDpi = QSpinBox(minimum=72, maximum=2400)
+        self._shotDpi = QSpinBox(minimum=0, maximum=2400)
         self._shotDpi.setObjectName('results.shot.dpi')
         self._shotDpi.setSingleStep(50)
+        self._shotDpi.setSpecialValueText(self.tr('not written'))
         self._shotDpi.setValue(300)
         self._shotDpi.valueChanged.connect(self._updateShotFile)
         form.addRow(self.tr('DPI'), self._shotDpi)
         self._shotSamples = QSpinBox(minimum=0, maximum=64)
         self._shotSamples.setObjectName('results.shot.samples')
         self._shotSamples.setValue(8)
-        self._shotSamples.setSpecialValueText(self.tr('Off'))
+        self._shotSamples.setSpecialValueText(self.tr('As the view'))
         form.addRow(self.tr('Anti-aliasing'), self._shotSamples)
         self._shotTransparent = WrapCheckBox(self.tr('Transparent (PNG, TIFF)'))
         self._shotTransparent.setObjectName('results.shot.transparent')
         self._shotWhite = WrapCheckBox(self.tr('White paper'))
         self._shotWhite.setObjectName('results.shot.whitePaper')
         form.addRow(self.tr('Background'), wrapRow([self._shotTransparent, self._shotWhite], spacing=8))
-        self._shotLegend = WrapCheckBox(self.tr('Legend'))
+        self._shotLegend = WrapCheckBox(self.tr('Colour bar'))
         self._shotLegend.setObjectName('results.shot.legend')
         self._shotLegend.setChecked(True)
-        self._shotAnnotations = WrapCheckBox(self.tr('Annotations'))
+        self._shotAnnotations = WrapCheckBox(self.tr('Notes'))
         self._shotAnnotations.setObjectName('results.shot.annotations')
         self._shotAnnotations.setChecked(True)
         form.addRow(self.tr('Include'), wrapRow([self._shotLegend, self._shotAnnotations], spacing=8))
@@ -1424,14 +1445,15 @@ class ScenesPage(QWidget):
         self._shotFolder.textChanged.connect(self._updateShotFile)
         form.addRow(pathBlock(self.tr('Folder'), self._shotFolder,
                               self._button('results.shot.browse', self.tr('…'), self._browseShot)))
-        self._shotFile = QLabel('')
+        screenshot_form.addName(self, form)
+        self._shotFile = PathNote()
         self._shotFile.setObjectName('results.shot.file')
         self._shotFile.setProperty('muted', True)
-        self._shotFile.setWordWrap(True)
         form.addRow(self.tr('File'), self._shotFile)
         form.addRow(wrapRow([
             self._button('results.shot.save', self.tr('Save screenshot'), self.saveShot, 'camera-outline'),
             self._button('results.shot.copy', self.tr('Copy to clipboard'), self.copyShot)]))
+        screenshot_form.addPreview(self, form)
         outer.addWidget(box)
         outer.addStretch(1)
         self._shotFormatChanged()
@@ -1470,28 +1492,24 @@ class ScenesPage(QWidget):
     def _baseSize(self) -> tuple:
         try:
             view = self._workspace._viewport.currentView()
-            return tuple(view._view.renderer().GetRenderWindow().GetSize())
+            return screenshot_form.windowSize(view)
         except Exception:
             return (0, 0)
 
     def shotPath(self) -> Optional[Path]:
         from su2flow_ui.view.results.graphics import scene_tools as st
         folder = self._shotFolder.text().strip()
-        return st.nextScreenshotPath(folder, self._shotSuffix()) if folder else None
+        named = screenshot_form.namedPath(folder, self._shotName.text(), self._shotSuffix())
+        if named is not None or not folder:
+            return named
+        return st.nextScreenshotPath(folder, self._shotSuffix())
 
     def _updateShotFile(self, _value=0):
         path = self.shotPath()
         if path is None:
             self._shotFile.setText(self.tr('Choose a folder'))
             return
-        width, height = self._baseSize()
-        scale, dpi = self._shotScale.value(), self._shotDpi.value()
-        if width and height:
-            self._shotFile.setText(self.tr('{0} · {1} × {2} px · {3:.1f} cm wide at {4} DPI').format(
-                path.as_posix(), width * scale, height * scale, width * scale / dpi * 2.54, dpi))
-        else:
-            self._shotFile.setText(self.tr('{0} · the view’s size ×{1}').format(
-                path.as_posix(), scale))
+        screenshot_form.writeLine(self, path)
 
     def _browseShot(self):
         folder = QFileDialog.getExistingDirectory(
@@ -1528,6 +1546,8 @@ class ScenesPage(QWidget):
             self, view._view.renderer().GetRenderWindow(), view._sceneManager,
             view._view.refresh, options)
         self._updateShotFile()
+        if saved is not None:
+            screenshot_form.writeSaved(self, saved)
         return saved
 
     def copyShot(self) -> bool:
@@ -1565,7 +1585,7 @@ from PySide6.QtWidgets import (  # noqa: E402
 # Narrow-sheet widgets for the Scene tools rows (imported last so the
 # cited lines keep their numbers).
 from su2flow_ui.view.widgets.narrow_widgets import (  # noqa: E402
-    WrapCheckBox, WrapRowLayout, fitFormsAndCombos)
+    PathNote, WrapCheckBox, WrapRowLayout, fitFormsAndCombos)
 
 
 def applySceneToWorkspace(workspace, scene) -> list:
@@ -1742,6 +1762,33 @@ class ScenesPageProvider:
             raise ExecutionFailed(notSavedText(failed), cause=failed, reason='not_completed')
         return scene_dict(added[0]) if added else {}
 
+    # -- results.scenes.view_rename, results.scenes.view_delete
+    def _views(self, view) -> tuple:
+        from su2flow_ui.commands.errors import NotFound
+        page = self.page()
+        self._viewOf(page)
+        views = page._namedViews()
+        if view not in views:
+            raise NotFound(f'no saved view {view!r}', field='view', reason='unknown_view')
+        return page, views
+
+    def renameView(self, view, name) -> dict:
+        from su2flow_ui.commands.errors import FieldError, ValidationFailed
+        page, views = self._views(view)
+        try:
+            changed = scene_manage.renamedView(views, view, name)
+        except ValueError as exc:
+            raise ValidationFailed(str(exc), errors=[FieldError('name', 'schema_refused', str(exc), reason='invalid')]) from exc
+        renamed = list(changed) != list(views)
+        if renamed:
+            scene_manage.writeViews(page, changed)
+        return {'view': name.strip(), 'renamed': renamed}
+
+    def deleteView(self, view) -> dict:
+        page, views = self._views(view)
+        scene_manage.writeViews(page, {k: v for k, v in views.items() if k != view})
+        return {'removed': view}
+
     # -- results.scenes.camera_path
     def cameraPath(self, mode, views=None, duration=None, fps=None) -> dict:
         from su2flow_ui.commands.errors import NotFound, PreconditionFailed
@@ -1791,7 +1838,7 @@ class ScenesPageProvider:
 
     # -- results.scenes.shot
     def shot(self, action, folder=None, format=None, scale=None, quality=None, dpi=None, samples=None,
-             transparent=None, white_paper=None, legend=None, annotations=None) -> dict:
+             transparent=None, white_paper=None, legend=None, annotations=None, name=None) -> dict:
         from su2flow_ui.commands.errors import FieldError, ValidationFailed
         page = self.page()
         if format is not None:
@@ -1800,6 +1847,8 @@ class ScenesPageProvider:
                 text = f'format is one of {[s.suffix for s in page._shotSpecs]}'
                 raise ValidationFailed(text, errors=[FieldError('format', 'not_a_choice', text, reason='invalid_choice')])
             page._shotFormat.setCurrentIndex(index)
+        if name is not None:
+            page._shotName.setText(name)
         for widget, value in ((page._shotScale, scale), (page._shotQuality, quality), (page._shotDpi, dpi),
                               (page._shotSamples, samples)):
             if value is not None:
@@ -2024,3 +2073,10 @@ _lightsChangedOnQueuedView.__name__ = '_lightsChanged'
 _lightsChangedOnQueuedView.__qualname__ = 'ScenesPage._lightsChanged'
 _lightsChangedOnQueuedView.__wrapped__ = _lightsChangedResolvingViewLate
 ScenesPage._lightsChanged = _lightsChangedOnQueuedView
+
+
+def _sceneState(scene) -> str:
+    """What the picture of a scene shows, so that a later change of it is seen."""
+    from su2flow_ui.base.graphic.graphics_db import GraphicsDB
+    from su2flow_ui.view.results.workspace import thumb_follow
+    return thumb_follow.sceneState(scene, GraphicsDB().getVisualReports().get)

@@ -28,6 +28,7 @@ def q_field():
 def possible(window):
     """Whether the selected zone has what Q is made from. Its values are checked on use."""
     import su2_results
+    from .graphic_vectors import has_velocity
     block = window.su2_blocks.get(su2_results.region(window))
     if not block:
         return False
@@ -36,17 +37,18 @@ def possible(window):
     own = points.GetArray("Q_Criterion")
     if own is not None and own.GetNumberOfComponents() == 1:
         return True
-    return bool(grid.GetNumberOfCells()) and any(points.HasArray(n) for n in ("Velocity", "Velocity_x"))
+    return bool(grid.GetNumberOfCells()) and has_velocity({points.GetArrayName(i) for i in range(points.GetNumberOfArrays())})
 
 
 def listed(window):
     """The computed fields the selected zone allows."""
     import su2_results
     from .result_fields import computed
+    from .graphic_vectors import has_velocity
     if not possible(window):
         return []
     points = window.su2_blocks[su2_results.region(window)]["internalMesh"].dataSet.GetPointData()
-    velocity = any(points.HasArray(n) for n in ("Velocity", "Velocity_x"))
+    velocity = has_velocity({points.GetArrayName(i) for i in range(points.GetNumberOfArrays())})
     return [q_field(), *(computed(window) if velocity else ())]
 
 

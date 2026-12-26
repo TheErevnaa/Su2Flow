@@ -24,7 +24,7 @@ def zone_grids(block, region=''):
         found = {name: grid for name, grid in found.items() if grid is not None}
         if region:
             if region not in found:
-                raise ValueError(f'The saved graphic has no SU2 zone {region}.')
+                raise ValueError(f'The saved graphic has no zone {region}.')
             found = {region: found[region]}
     if not found or any(g is None or not g.GetNumberOfCells() for g in found.values()):
         raise ValueError('The saved graphic has no volume cells for this selection.')
@@ -44,7 +44,7 @@ def graphic_grids(graphic):
 def canvas_grids(window):
     import su2_results
     if not su2_results.active(window):
-        raise ValueError('Load an SU2 mesh in this project first.')
+        raise ValueError('Load a mesh in this project first.')
     return {name: regions['internalMesh'].dataSet for name, regions in window.su2_blocks.items()}
 
 
@@ -61,14 +61,14 @@ def resolve(found, points):
     for item in points:
         if type(item) is int:
             if len(found) != 1:
-                raise ValueError('Name the SU2 zone of every point. Zones: ' + ', '.join(found))
+                raise ValueError('Name the zone of every point. Zones: ' + ', '.join(found))
             zone, point = next(iter(found)), item
         elif isinstance(item, dict) and set(item) == {'zone', 'point'}:
             zone, point = item['zone'], item['point']
         else:
             raise ValueError('Give each point as a zone name and a zero-based point ID.')
         if not isinstance(zone, str) or zone not in found:
-            raise ValueError(f'Choose an available SU2 zone: {", ".join(found)}.')
+            raise ValueError(f'Choose an available zone: {", ".join(found)}.')
         if type(point) is not int or not 0 <= point < found[zone].GetNumberOfPoints():
             raise ValueError(f'Point {point} is outside {zone}.')
         pairs.append((zone, point))
@@ -212,7 +212,7 @@ def select(window, controller, polygon, visible=False, add=False, zones=None):
         if zones is not None:
             if (not isinstance(zones, list) or not zones or len(set(map(str, zones))) != len(zones)
                     or any(z not in targets for z in zones)):
-                raise ValueError(f'Choose distinct SU2 zones from {", ".join(targets)}.')
+                raise ValueError(f'Choose distinct zones from {", ".join(targets)}.')
             targets = {z: targets[z] for z in zones}
     if not targets:
         raise ValueError('Display a surface before selecting visible cells.')

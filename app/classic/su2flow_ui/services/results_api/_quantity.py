@@ -589,7 +589,7 @@ def functionSpecs() -> list:
 
 async def compute(kind: str, options: dict, *, overTime: bool = False) -> QuantityResult:
     """Compute a report. ``su2flow.desktop_quantities`` replaces this when the window starts."""
-    raise QuantityRefusal('Open an SU2 project first.')
+    raise QuantityRefusal('Open a project first.')
 
 
 # ---------------------------------------------------------------------------

@@ -171,6 +171,27 @@ def update_display_state(values: dict) -> dict:
     return state_dict(state)
 
 
+def rename_display_state(values: dict) -> dict:
+    """Rename... on the card of a display state, with the rules of ``rename_scene``."""
+    state = find_display_state(values.get('display_state'))
+    name = values.get('name')
+    if not isinstance(name, str):
+        raise bad('name', 'wrong_type', 'a name')
+    name = name.strip()
+    problem = ''
+    if not name:
+        problem = 'A display state needs a name.'
+    elif name in {s.name for s in _manager().displayStates() if s.uuid != state.uuid}:
+        problem = f'A display state called "{name}" already exists.'
+    if problem:
+        raise ValidationFailed(problem, errors=[FieldError('name', 'schema_refused', problem, reason='invalid')])
+    renamed = name != state.name
+    if renamed:
+        state.name = name
+        _manager().updateDisplayState(state)
+    return dict(state_dict(state), renamed=renamed)
+
+
 def delete_display_state(values: dict) -> dict:
     state = find_display_state(values.get('display_state'))
     _manager().removeDisplayState(state.uuid)

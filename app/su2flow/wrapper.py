@@ -29,10 +29,10 @@ DUAL = ('DUAL_TIME_STEPPING-1ST_ORDER', 'DUAL_TIME_STEPPING-2ND_ORDER')
 UNSUPPORTED = {
     'Mesh velocity': 'The setter feeds fluid-structure coupling only.',
     'Flow load, displacement and velocity adjoints': 'These setters pass coupling terms between solvers, not boundary values.',
-    'Rates for GRID_MOVEMENT = RIGID_MOTION': 'SU2 8.6.0 moves the mesh with the translation rate before it is scaled '
+    'Rates for GRID_MOVEMENT = RIGID_MOTION': 'The solver moves the mesh with the translation rate before it is scaled '
         '(CVolumetricMovement.cpp Rigid_Translation). Use the motion settings.',
     'Turbulence variables at walls or inlets': 'CDriverBase has no per-vertex setter for them.',
-    'Compressible momentum and energy sources': 'SU2 8.6.0 adds them unscaled to a residual in its own reference units (CSolver.hpp 4417-4434). SU2Flow does not convert them.',
+    'Compressible momentum and energy sources': 'The solver adds them unscaled to a residual in its own reference units (CSolver.hpp 4417-4434). SU2Flow does not convert them.',
     'Inlet conditions': 'Use Inlet formulas.',
 }
 
@@ -122,7 +122,7 @@ def replay_rows(case):
     if adjoint:
         thermal = thermal_records(text)
         if any(r['key'] != 'MARKER_HEATFLUX' for r in thermal):
-            raise ValueError('SU2 8.6.0 shows adjoint replay for wall heat flux only. Remove the wall temperature formulas.')
+            raise ValueError('The solver shows adjoint replay for wall heat flux only. Remove the wall temperature formulas.')
     return rows_to_run(text, adjoint)
 
 
@@ -193,9 +193,9 @@ def validate(case, rows, *, replay=False):
                 raise ValueError('INTEGRATED_HEATFLUX replaces per-node heat flux. Turn it off.')
             # SU2 reads every custom array on a marker listed in MARKER_PYTHON_CUSTOM.
             if marker in heated and not kinds_for(bindings, marker) & {'TEMPERATURE', 'HEAT_FLUX'}:
-                raise ValueError(f'{marker} also needs its {heated[marker]} formula. SU2 reads both custom arrays.')
+                raise ValueError(f'{marker} also needs its {heated[marker]} formula. The solver reads both custom arrays.')
             if _species(case) and 'SCALAR' not in kinds_for(bindings, marker):
-                raise ValueError(f'{marker} also needs species formulas. SU2 ignores MARKER_WALL_SPECIES values on Python boundaries. '
+                raise ValueError(f'{marker} also needs species formulas. The solver ignores MARKER_WALL_SPECIES values on Python boundaries. '
                                  'Add the boundary to MARKER_WALL_SPECIES first.')
     if kinds & {'SCALAR', 'SOURCE_SPECIES'} and not solver.startswith('INC_') and get('REF_DIMENSIONALIZATION') != 'DIMENSIONAL':
         # CSpeciesSolver.cpp:453-500 and CSolver.hpp CustomSourceResidual add these without a reference scale.
@@ -226,7 +226,7 @@ def _validate_adjoint(case, bindings, kinds, unsteady):
         if unsteady:
             raise ValueError('Adjoint replay of mesh displacement supports steady cases only.')
     else:
-        raise ValueError('SU2 8.6.0 shows adjoint replay only for heat flux in HEAT_EQUATION, structural loads '
+        raise ValueError('The solver shows adjoint replay only for heat flux in HEAT_EQUATION, structural loads '
                          'and steady mesh displacement. Clear the other formulas.')
 
 
@@ -284,7 +284,7 @@ def stage(case, mode, ranks, files, errors, warnings, argv):
         custom = tuple(case.get('MARKER_PYTHON_CUSTOM').value or ())
         if not rows:
             if custom:
-                warnings.append('External Python boundaries require a user driver. SU2_CFD does not supply their formulas.')
+                warnings.append('External Python boundaries require a user driver. The solver does not supply their formulas.')
             return argv
         bindings = validate(case, rows, replay=True)
         walls = {target for kind, target in bindings if kind in CUSTOM}
@@ -293,7 +293,7 @@ def stage(case, mode, ranks, files, errors, warnings, argv):
         if any(kind in SOURCES for kind, _ in bindings) != bool(case.get('PYTHON_CUSTOM_SOURCE').value):
             raise ValueError('Review source formulas and PYTHON_CUSTOM_SOURCE together before running.')
         if mode == 'check':
-            warnings.append('Configuration check only. Wrapper formulas are sampled in a run with the SU2 Python wrapper.')
+            warnings.append('Configuration check only. Wrapper formulas are sampled in a run with the Python wrapper.')
             return argv
         adjoint = case.get('MATH_PROBLEM').value == 'DISCRETE_ADJOINT'
         if mode != ('adjoint' if adjoint else 'direct') or type(ranks) is not int or ranks < 1:
@@ -302,7 +302,7 @@ def stage(case, mode, ranks, files, errors, warnings, argv):
             if name in files:
                 raise ValueError('Reserved formula driver filename.')
             files[name] = Path(__file__).with_name(name).read_bytes()
-        warnings.append(f"Wrapper formulas require the SU2 8.6.0 {'pysu2ad' if adjoint else 'pysu2'} module in SU2_RUN.")
+        warnings.append(f"Wrapper formulas require the solver module {'pysu2ad' if adjoint else 'pysu2'} in the program folder.")
         if ranks > 1:
             warnings.append('Several ranks need the wrapper built with MPI, and mpi4py for the same MPI.')
         if any(kind in RESTING for kind, _ in bindings) and case.get('DEFORM_MESH').value:

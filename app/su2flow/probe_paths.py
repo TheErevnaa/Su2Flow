@@ -16,7 +16,7 @@ def relative(value):
         return None
     folder = path.parent.name
     if not re.fullmatch(r"[A-Za-z0-9_-]+", folder):
-        raise ValueError("Invalid SU2 probe folder name.")
+        raise ValueError("Invalid probe folder name.")
     return Path("postProcessing", folder, "probe.dat")
 
 
@@ -46,7 +46,7 @@ def root(project, case):
     for component in case.relative_to(project).parts + ("postProcessing",):
         canonical = canonical / component
         if canonical.resolve() != canonical:
-            raise ValueError("SU2 probes cannot use a redirected case or postProcessing folder.")
+            raise ValueError("Probes cannot use a redirected case or postProcessing folder.")
     return case / "postProcessing"
 
 
@@ -57,15 +57,15 @@ def checked(value, project, case):
     base = root(project, case)
     path = Path(case) / ref
     if Path(value) not in (ref, path):
-        raise ValueError("Select an SU2 probe in the active case.")
+        raise ValueError("Select a probe in the active case.")
     expected = base.resolve() / ref.parent.name
     if path.parent.resolve() != expected:
-        raise ValueError("SU2 probe folders cannot be redirected.")
+        raise ValueError("Probe folders cannot be redirected.")
     for source in (path, path.with_suffix(".json")):
         if source.resolve() != expected / source.name:
-            raise ValueError("SU2 probe files cannot be redirected.")
+            raise ValueError("Probe files cannot be redirected.")
         if not source.is_file():
-            raise MissingProbe(f"Missing SU2 {source.name} in the active case. Reattach the probe.")
+            raise MissingProbe(f"Missing {source.name} in the active case. Reattach the probe.")
     return path
 
 

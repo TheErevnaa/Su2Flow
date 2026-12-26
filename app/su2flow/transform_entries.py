@@ -1,7 +1,7 @@
 """Mesh > Scale, Translate and Rotate check every box before they close, so nothing has to be typed again."""
 import math
 
-from PySide6.QtWidgets import QLabel, QToolTip
+from PySide6.QtWidgets import QDialogButtonBox, QLabel, QToolTip
 
 from . import mesh_scale
 from .field_errors import mark, problem
@@ -24,6 +24,27 @@ def prepare(dialog, kind):
         box = getattr(dialog._ui, name)
         box.setAccessibleName(text)
         box.textEdited.connect(lambda _, box=box: mark([box], ['']))
+        box.textChanged.connect(lambda _: offer(dialog, kind))
+    offer(dialog, kind)
+
+
+def changes(kind, texts):
+    """False when these values leave every point where it is. A wrong entry counts: OK then says what is wrong."""
+    try:
+        values = [float(t) for t in texts]
+    except ValueError:
+        return True
+    if kind == 'scale':
+        return values != [1, 1, 1]
+    if kind == 'translate':
+        return any(values)
+    return values[0] % 360 != 0
+
+
+def offer(dialog, kind):
+    """OK is grey until a value changes the mesh."""
+    ok = dialog._ui.buttonBox.button(QDialogButtonBox.StandardButton.Ok)
+    ok.setEnabled(changes(kind, [getattr(dialog._ui, name).text() for name, _ in BOXES[kind]]))
 
 
 def problems(kind, texts, flat):

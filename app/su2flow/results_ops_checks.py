@@ -1,6 +1,6 @@
 """Results commands of the base that work on SU2 data unchanged, and their checks."""
 
-PARTICLES = 'SU2 8.6.0 writes no particle output.'
+PARTICLES = 'The solver writes no particle output.'
 
 
 def graphic_kind(window, values):

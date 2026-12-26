@@ -86,7 +86,7 @@ class MonitorView(QWidget):
 
     @qasync.asyncSlot()
     async def _solverStatusChanged(self, status, name, liveStatusChanged):
-        if status in (SolverStatus.NONE, SolverStatus.RUNNING):
+        if status == SolverStatus.NONE:     # a start clears the charts itself, see su2flow.desktop_residuals
             self._clear()
 
     def _clear(self):

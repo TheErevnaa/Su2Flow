@@ -50,7 +50,7 @@ def verify(source_bytes, raw):
         # Projects saved before partial boundary conditions were read keep section markers.
         converted, _, _, binding = convert(source_bytes, with_sections=True, split_conditions=False)
     if converted != raw:
-        raise ValueError('CGNS source does not reproduce the active SU2 mesh byte for byte.')
+        raise ValueError('CGNS source does not reproduce the active mesh byte for byte.')
     return binding
 
 

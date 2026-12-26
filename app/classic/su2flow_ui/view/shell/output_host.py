@@ -25,7 +25,7 @@ import logging
 from typing import Any, Callable, Iterable, Mapping, Optional
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, QTimer, Qt, Signal
-from PySide6.QtWidgets import QPushButton, QSplitter, QWidget
+from PySide6.QtWidgets import QLayout, QPushButton, QSplitter, QWidget
 from PySide6QtAds import CDockWidget, DockWidgetArea
 
 from su2flow_ui.view.shell.interfaces import (
@@ -969,6 +969,10 @@ class OutputHostImpl(QObject):
             return
         fl, host, con = pinned
         try:
+            # a chart's minimum size must not push the panel out of a small window
+            if fl.layout() is not None:
+                fl.layout().setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+            fl.setMinimumSize(1, 1)
             at = host.mapToGlobal(QPoint(con.x, con.y))
             want = QRect(at.x(), at.y(), con.w, con.h)
             if fl.geometry() != want:

@@ -36,6 +36,8 @@ COVERS = {
     'viewport.camera.fit': [
         's:su2flow_ui/view/widgets/rendering_view.ui:RenderingView:widget:FlatPushButton:fit',
         'r:renderingView/frame/widget/fit#0',
+        's:su2flow_ui/view/widgets/rendering_view.py:action:Fit to everything',
+        's:su2flow_ui/view/widgets/rendering_view.py:action:Fit to the body', 'w:viewport.fitBody',
     ],
     'viewport.projection.set': [
         's:su2flow_ui/view/widgets/rendering_view.ui:RenderingView:widget:FlatPushButton:perspective',

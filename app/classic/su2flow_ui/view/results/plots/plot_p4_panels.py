@@ -243,7 +243,7 @@ def install(editor):
     # "Along a curve": trace a pathline into the points
     p4['pathline'] = PathlineRow(editor)
     curveForm = layoutAt(editor._tabs['curve'].layout(), 0)
-    curveForm.addRow(tr('From a pathline'), p4['pathline'])
+    curveForm.addRow(tr('From a streamline'), p4['pathline'])
 
     from su2flow_ui.view.widgets.narrow_widgets import fitFormsAndCombos
     fitFormsAndCombos(editor._body)
@@ -397,7 +397,7 @@ class FrameModel(QAbstractTableModel):
         self._frame = frame
         self._x = frame.index.to_numpy()
         self._values = frame.to_numpy()
-        self._headers = [str(frame.index.name or 'x')] + [str(c) for c in frame.columns]
+        self._headers = [_head(str(frame.index.name or 'x'))] + [_head(str(c)) for c in frame.columns]
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self._x)
@@ -411,7 +411,7 @@ class FrameModel(QAbstractTableModel):
             return None
         value = self._x[index.row()] if index.column() == 0 else \
             self._values[index.row(), index.column() - 1]
-        return _cell(value)
+        return _short(value) if role == Qt.ItemDataRole.DisplayRole else _cell(value)
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if role != Qt.ItemDataRole.DisplayRole:
@@ -427,6 +427,25 @@ def _cell(value) -> str:
     except (TypeError, ValueError):
         return str(value)
     return '' if np.isnan(v) else repr(v) if np.isfinite(v) else str(v)
+
+
+def _short(value) -> str:
+    """Six digits for the table; the tip and the copy keep the full number."""
+    text = _cell(value)
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return text
+    if not np.isfinite(v) or (v == int(v) and abs(v) < 1e15):
+        return text
+    return f'{v:.6g}'
+
+
+def _head(column: str) -> str:
+    """The column name with the unit of the SU2 field it holds, when the run proves one."""
+    from su2flow.plot_units import axis_unit
+    unit = axis_unit([column])
+    return column if not unit or '[' in column else f'{column} [{unit}]'
 
 
 def frameText(frame: pd.DataFrame) -> str:
@@ -490,7 +509,7 @@ class PathlineRow(QWidget):
         row = QHBoxLayout()
         self.seed = QLineEdit('0, 0, 0')
         self.seed.setObjectName('results.plots.curve.pathline.seed')
-        self.seed.setToolTip(tr('Seed point x, y, z [m]: where the pathline starts'))
+        self.seed.setToolTip(tr('Seed point x, y, z [m]: where the streamline starts'))
         from su2flow_ui.view.widgets.xyz_boxes import xyzBoxes; row.addWidget(xyzBoxes(self.seed), 1)  # noqa: E702
         pick = QPushButton(tr('Pick'))
         pick.setObjectName('results.plots.curve.pathline.pick')
@@ -505,7 +524,7 @@ class PathlineRow(QWidget):
         row.addWidget(self.direction, 1)
         self.field = QLineEdit('Velocity')
         self.field.setObjectName('results.plots.curve.pathline.field')
-        self.field.setToolTip(tr('The velocity field the pathline follows'))
+        self.field.setToolTip(tr('The velocity field the streamline follows'))
         self.field.setMaximumWidth(64)
         row.addWidget(self.field)
         trace = QPushButton(tr('Trace'))
@@ -537,7 +556,7 @@ class PathlineRow(QWidget):
                                            self.direction.currentData(), ''.join(_regionOf(editor)))
         except Exception as exc:
             logger.info('pathline trace failed: %s', exc)
-            editor._status.setText(editor.tr('Pathline not traced: {0}').format(exc))
+            editor._status.setText(editor.tr('Streamline not traced: {0}').format(exc))
             return None
         curve = editor._tabs['curve']
         curve._shape.setCurrentIndex(max(0, curve._shape.findData('poly')))
@@ -546,7 +565,7 @@ class PathlineRow(QWidget):
         if index >= 0:
             curve._xAxis.setCurrentIndex(index)
         length = float(np.sum(np.linalg.norm(np.diff(points, axis=0), axis=1)))
-        editor._status.setText(editor.tr('Pathline traced: {0} points, {1:.4g} m long. '
+        editor._status.setText(editor.tr('Streamline traced: {0} points, {1:.4g} m long. '
                                          'Press Plot to sample along it.').format(len(points), length))
         editor._onEdited()
         return points

@@ -62,6 +62,8 @@ COVERS = {
         'setupOnly', 'all', 'export', 'media')] + [_CASE + 'sec.' + k for k in ('bc', 'case', 'conv', 'dicts', 'fo', 'init', 'materials', 'media', 'mesh', 'models', 'parallel', 'ref', 'results', 'run', 'schemes', 'solution', 'zones')],  # FF-H1400 probe: the section boxes are the sections param, media the images param
     'results.reports.case_report_document': [_CASE + 'preview'], 'results.reports.case_report_output_path': [_CASE + 'willWrite'],  # willWrite shows the path case_report_output_path computes
     'results.reports.case_report_template_get': [_CASE + 'template'],
+    'results.reports.case_report_template_rename': [_CASE + 'renameTemplate'],
+    'results.reports.case_report_template_delete': [_CASE + 'deleteTemplate'],
     'results.reports.case_report_template_save': [_CASE + 'saveTemplate',
                                                  _CASE + 'open'],
 }

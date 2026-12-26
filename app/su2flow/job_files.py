@@ -4,7 +4,7 @@ from datetime import datetime
 from hashlib import sha256
 import json
 from pathlib import Path
-import shutil
+
 from tempfile import mkdtemp
 
 from .staging import prepare,portable,optional_input,leave_out,include
@@ -19,6 +19,43 @@ def digest(path):
         for part in iter(lambda:f.read(1024*1024),b''):
             h.update(part)
     return h.hexdigest()
+
+def linux_text(read,write):
+    """Copy with LF line ends when the content is text. Returns the checksums of the source and of the copy.
+
+    SU2 on Linux takes the CR of a Windows line end as a part of the line, and then rejects .mlp files and
+    meshes with an FFD box. A binary file has a zero byte near its start and stays as it is."""
+    source,copy=sha256(),sha256()
+    part=read(1024*1024)
+    text=b'\0' not in part
+    while part:
+        if text and part.endswith(b'\r'):       # its LF may be in the next part
+            part+=read(1)
+        source.update(part)
+        if text:
+            part=part.replace(b'\r\n',b'\n')
+        copy.update(part)
+        write(part)
+        part=read(1024*1024)
+    return source.hexdigest(),copy.hexdigest()
+
+class Parts:
+    """read(size) for bytes and for stored bytes."""
+    def __init__(self,data):
+        self.data,self.at=data,0
+
+    def read(self,size):
+        part=self.data[self.at:self.at+size]
+        self.at+=len(part)
+        return part
+
+def input_hashes(report,name):
+    """The checksums of a run input: as it lies in the run folder, and as it was before its line ends changed."""
+    return [table[name] for table in (report['sha256'],report.get('source_sha256',{})) if name in table]
+
+def is_mesh_of(report,digest):
+    """True when a mesh with this checksum is the one of the run."""
+    return digest in input_hashes(report,report['mesh'])
 
 @dataclass
 class JobFiles:
@@ -41,26 +78,30 @@ class JobFiles:
             raise ValueError('Run folder must be inside the current project.')
         base.mkdir(exist_ok=True)
         folder=Path(mkdtemp(dir=base,prefix=datetime.now().strftime('%Y%m%d-%H%M%S-')))
-        checks={}
+        checks,sources={},{}
         for name,data in {**self.configs,**self.inputs}.items():
             target=folder/name
             if not target.resolve().is_relative_to(folder.resolve()):
                 raise ValueError('Input outside the job folder.')
             target.parent.mkdir(parents=True,exist_ok=True)
-            if isinstance(data,(bytes,StoredBytes)):
-                with target.open('xb') as stream:
-                    stream.write(data)
-            else:
-                with data.open('rb') as source,target.open('xb') as stream:
-                    shutil.copyfileobj(source,stream)
-            checks[name]=digest(target)
+            with target.open('xb') as stream:
+                if isinstance(data,(bytes,StoredBytes)):
+
+                    before,checks[name]=linux_text(Parts(data).read,stream.write)
+                else:
+                    with data.open('rb') as source:
+                        before,checks[name]=linux_text(source.read,stream.write)
+            if before!=checks[name]:
+                sources[name]=before
         for name,expected in self.report.get('continuation',{}).get('sha256',{}).items():
             if name=='boundary.dat' and self.report.get('mesh_boundary')==name:
                 continue  # Compared below, after generating from the staged mesh.
-            if checks.get(name)!=expected:
+            if expected not in (checks.get(name),sources.get(name)):
                 raise ValueError(f'Continuation input changed: {name}. The solver was not started.')
-        self.report['warnings'].extend(input_folder.changed(base,checks,self.from_folder))
+        self.report['warnings'].extend(input_folder.changed(base,checks,self.from_folder,sources))
         self.report.update(sha256=checks,mesh=self.mesh,restart=self.restart)
+        if sources:
+            self.report['source_sha256']=sources
         package_checks.attach(self.report,self.boundaries,lambda name:(folder/name).open('rb'))
         from . import mesh_export
         sidecar=mesh_export.generate(self.report,self.boundaries,lambda name:(folder/name).open('rb'))
@@ -74,14 +115,16 @@ class JobFiles:
         (folder/'manifest.json').write_text(json.dumps(self.report,indent=2),encoding='utf8')
         return folder
 
-def freeze(session,project,source=None,mesh_bytes=None,restart_input=None,chosen=False,remember=True,**params):
+def freeze(session,project,source=None,mesh_bytes=None,restart_input=None,chosen=False,remember=True,start_from=None,**params):
     """``source`` is the folder of the configuration or mesh. ``chosen`` means it was selected for this run."""
     case=session.case
     if params.get('mode')!='deformation' and not case.is_set('SOLVER','master'):
-        raise ValueError('Select an SU2 solver before starting a run.')
+        raise ValueError('Select a solver before starting a run.')
     report,configs=prepare(session,**params)
     if report['errors']:
         raise ValueError('\n'.join(report['errors']))
+    from . import force_output
+    force_output.add(session,configs,report)
     configs['run_su2.py']=Path(__file__).with_name('run_su2.py').read_bytes()
     fmt=case.get('MESH_FORMAT').value
     name=portable(mesh_file_name(case.get('MESH_FILENAME').value,fmt)) if fmt not in ('BOX','RECTANGLE') else ''
@@ -91,9 +134,13 @@ def freeze(session,project,source=None,mesh_bytes=None,restart_input=None,chosen
         name=''
     inputs={}
     outside=[]
-    places=[Path(p) for p in ([source] if chosen else [source,input_folder.memory(case).folder]) if p]
+    if report['mode']=='adjoint' or start_from is not None:
+        from . import adjoint_start
+        mesh=adjoint_start.mesh_file(case,name,source,chosen,project)
+        restart_input=adjoint_start.attach(report,session,project,mesh_bytes,adjoint_start.mesh_digest(mesh_bytes,mesh),
+                                           start_from,source if chosen else None)
     for filename in dict.fromkeys((*report['inputs'],*report.get('optional_inputs',()))):
-        if optional_input(report,filename) and not any((p/filename).exists() for p in places):
+        if optional_input(report,filename) and not input_folder.candidates(case,filename,source,chosen,project):
             leave_out(report,filename)
             continue
         include(report,filename)
@@ -110,11 +157,13 @@ def freeze(session,project,source=None,mesh_bytes=None,restart_input=None,chosen
         else:
             inputs[filename]=None       # keeps the order of the report
             outside.append(filename)
-    folder=input_folder.locate(case,outside,source,chosen) if outside else None
-    for filename in outside:
-        inputs[filename]=(folder/filename).resolve()
-    if remember and (folder or chosen and source):
-        input_folder.remember(case,folder or source,chosen)
+    found=input_folder.locate(case,outside,source,chosen,project) if outside else {}
+    inputs.update(found)
+    folder=input_folder.main_folder(found)
+    if remember:
+        if chosen and source:
+            input_folder.remember(case,source,chosen)
+        input_folder.keep(case,found)
     if case.zone_scopes() and not case.get('TIME_DOMAIN').value and report['mode']=='direct':
         report['zone_restarts']=[portable(case.get('RESTART_FILENAME',scope).value or 'restart')
                                  for scope in case.zone_scopes()]
@@ -145,6 +194,9 @@ def freeze(session,project,source=None,mesh_bytes=None,restart_input=None,chosen
               and case.get('TIME_MARCHING').value in ('DUAL_TIME_STEPPING-1ST_ORDER',
                                                       'DUAL_TIME_STEPPING-2ND_ORDER','TIME_STEPPING')):
             report['flow_step']=step
+    from . import run_times
+    if report['mode']=='direct' and (times:=run_times.plan(case)):
+        report['time_frames']=times
     restart=portable(case.get('RESTART_FILENAME').value or 'restart')
     if 'flow_step' in report:
         from .transient_restart import configure
@@ -174,19 +226,17 @@ def is_output(folder, report, path):
 def fixed_frames(folder,report):
     """Read the actual file indices, including gaps caused by OUTPUT_WRT_FREQ."""
     import re
-    from decimal import Decimal
-    from .series import timeline,time_key
+    from . import run_times
+    from .series import timeline
     from .motion_frames import discover,volume_only
     if volume_only(report) and report['fixed_volumes']['step'] is None:
         return []
     if 'motion_series' in report or volume_only(report):
         return discover(folder,report)
-    step=report.get('heat_step') or report.get('inlet_step') or report.get('flow_step') or report.get('wrapper_step')
-    if report.get('mode')!='direct' or not step:
+    times=run_times.of_run(folder,report)
+    if report.get('mode')!='direct' or not times or 'zones' in times:
         return []
-    dt=Decimal(time_key(step))
-    if dt<=0:
-        raise ValueError('Invalid fixed time step.')
+    dt=run_times.step_of(times)
     base=folder/restart_stem(report['restart'])
     if not base.parent.resolve().is_relative_to(folder.resolve()) or not base.parent.is_dir():
         return []
@@ -196,7 +246,8 @@ def fixed_frames(folder,report):
         match=pattern.fullmatch(path.name)
         if match and path.suffix in groups and is_output(folder,report,path):
             groups[path.suffix].append((dt*int(match[1]),path))
-    return next((timeline(rows) for rows in groups.values() if rows),[])
+    found=(run_times.finished(folder,rows) for rows in groups.values() if rows)
+    return next((timeline(rows) for rows in found if rows),[])
 
 
 heat_frames=fixed_frames
@@ -237,7 +288,7 @@ def matching_zones(report,raw):
             expected=sha256(data).hexdigest()
         else:
             expected=shared_hash
-        if checked.get('sha256')!=expected:
+        if expected not in (checked.get('sha256'),report.get('source_sha256',{}).get(checked.get('mesh'))):
             return False
     return True
 
@@ -246,6 +297,14 @@ def zone_results(folder,report,raw):
     """Never mix restart files and VTM volumes within the same set."""
     if not matching_zones(report,raw):
         return None
+    if report.get('time_domain') or 'time_frames' in report:
+        from . import run_times,zone_multiblock
+        found=zone_multiblock.discover(folder,report) if report.get('zone_multiblock') else None
+        if found:
+            return found
+        rows=run_times.zone_frames(folder,report)
+        return zone_multiblock.ZonePaths(rows[-1][1],rows,None,
+                                         dict(moving=run_times.of_run(folder,report)['zones']['moving'])) if rows else None
     moving='zone_volumes' in report
     names=report.get('zone_volumes' if moving else 'zone_restarts')
     suffixes=('.vtu','.vtk') if moving else ('.dat','.csv')

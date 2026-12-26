@@ -15,18 +15,23 @@ from uuid import uuid4
 from .original_commands_more import (COUNT, FLAG, NAMES, NOTE, OBJECTS, _history, _records, _uses,
                                      existing_files, listing, loaded, mesh_info, monitor_rows, patches, region_name,
                                      try_fields)
-from .output_choices import FORCE_FIELDS
+from .monitor_options import OPTIONS
+from .monitor_reports import SETTINGS, TYPES
 from .output_symbols import FLOW
 from .setup_ops import CONFIRM, SCOPE, TEXT, check_scope, confirmed, contract, markers, result, session_of
 
 # COutput.cpp 2228-2236. Macro is no monitor and Function reads other outputs.
-SURFACE = {'AreaAvg': 'Area-weighted average', 'AreaInt': 'Area integral',
-           'MassFlowAvg': 'Mass-flow-weighted average', 'MassFlowInt': 'Mass-flow-weighted integral'}
-OPERATIONS = {'point': ('Probe',), 'surface': tuple(SURFACE), 'function': ('Function',)}
-SPEC = {'point': ('field', 'coordinate'), 'surface': ('report_type', 'field', 'surface'), 'function': ('field',),
-        'force': ('boundaries', 'center_of_rotation')}
-LABELS = {'point': 'Point probe', 'surface': 'Surface monitor', 'function': 'Function of other outputs',
-          'force': 'Force coefficients'}
+OPERATIONS = {'point': ('Probe',), 'surface': ('AreaAvg', 'AreaInt', 'MassFlowAvg', 'MassFlowInt'), 'function': ('Function',)}
+OUTPUTS = ('console', 'file', 'plot')          # what every monitor can do with its values
+REST = (*OUTPUTS, *OPTIONS)
+SPEC = {'point': ('field', 'coordinate', *REST), 'surface': (*SETTINGS['surface'], *REST),
+        'function': ('field', *REST), 'force_report': (*SETTINGS['force_report'], *REST),
+        'force': ('boundaries', 'center_of_rotation', 'values', 'each_boundary', *REST),
+        'mass_flow': ('boundaries', 'values', *REST), 'heat_flux': ('boundaries', 'values', 'each_boundary', *REST),
+        **{k: ('values', *REST) for k in ('structure', 'rotor', 'turbo', 'solver')}}
+LABELS = {'point': 'Point', 'surface': 'Surface report', 'function': 'Formula', 'force_report': 'Force report',
+          'force': 'Forces', 'mass_flow': 'Flow through boundaries', 'heat_flux': 'Heat flux', 'structure': 'Structure',
+          'rotor': 'Rotor and propeller', 'turbo': 'Turbomachinery', 'solver': 'Solver values'}
 # CFlowOutput.cpp 1834-1854: history columns of the AERO_COEFF group, one total over MARKER_MONITORING.
 FORCE = 'AERO_COEFF'
 FORCE_COLUMNS = ('RefForce', 'CD', 'CL', 'CSF', 'CMx', 'CMy', 'CMz', 'CFx', 'CFy', 'CFz', 'CEff')
@@ -50,19 +55,52 @@ def kind_of(row):
     return next((k for k, ops in OPERATIONS.items() if row['operation'] in ops), 'macro')
 
 
+def listed_in(case, row):
+    held = _history(case, row['scope'])
+    return 'CUSTOM' in held or row['id'] in held
+
+
 def described_row(session, row):
+    from . import monitor_options, monitor_reports, plot_choice
     out = dict(row, type=kind_of(row))
+    shown = [row['id']]
+    if out['type'] in ('surface', 'function'):
+        held = monitor_reports.of(session.case, row['scope']).get(row['id'])
+        if held is not None:
+            shown = list(held.shown)
+            out.update(held.spec, type=held.kind, members=list(held.members), history_note=' '.join(
+                filter(None, (row['history_note'], held.note))))
     if out['type'] == 'force':
         case, scope = session.case, row['scope']
         out['boundaries'] = [str(m) for m in case.get('MARKER_MONITORING', scope).value or ()]
         origin = [case.get(k, scope) for k in ORIGIN]
         out['center_of_rotation'] = ([[float(v) for v in o.value] for o in origin]
                                      if all(o.is_set and o.value for o in origin) else None)
+    elif out['type'] in SPEC:
+        from .monitor_kinds import own, plotted, prints
+        screen = own(session.case, row['scope'], 'SCREEN_OUTPUT')
+        out['console'] = ('CUSTOM' in screen or row['id'] in screen) and prints(session.case, row['scope'])
+        out['file'] = row['in_history']
+        out['enabled'] = out['console'] or 'CUSTOM' in screen or row['id'] in screen or listed_in(session.case, row)
+        out.setdefault('members', [row['id']])
+        off = None if out['enabled'] else plot_choice.switched_off(session.case, row['scope'], row['id'])
+        if off:                             # what it does again when it is switched on
+            out['console'], out['file'] = bool(off['screen']), bool(off['history'])
+        out['plot'] = plotted(session.case, row['scope'], row['id'], out['type'], out['file'], row['expression'])
+        out['columns'] = shown
+        out.update(monitor_options.state(session.case, row['scope'], row['id'], shown, off))
+    return tagged(out)
+
+
+def tagged(out):
     out['etag'] = sha256(json.dumps(out, sort_keys=True, default=str).encode()).hexdigest()[:16]
     return out
 
 
 def find(session, ident, scope):
+    from . import monitor_kinds as known
+    if ident in known.IDS and scope in session.case.scopes() and known.state(session.case, scope, known.IDS[ident]):
+        return known.row(session, scope, known.IDS[ident])
     row = next((r for r in monitor_rows(session) if r['id'] == ident and r['scope'] == scope), None)
     if row is None:
         raise ValueError(f'{ident!r} is not a monitor set in {scope}. Read monitors.list.')
@@ -80,6 +118,9 @@ def history_list(case, scope):
     if held:
         return held
     if case.get('SOLVER', scope).value not in FLOW or case.get('MATH_PROBLEM', scope).value != 'DIRECT':
+        from .page_hints import defaults
+        if found := defaults(case, scope, 'HISTORY_OUTPUT'):
+            return list(found)
         raise ValueError('Set HISTORY_OUTPUT first. Its default depends on this solver and is not repeated here.')
     # COutput.cpp 2207-2212
     return ['ITER', *(['CUR_TIME'] if case.get('TIME_DOMAIN', scope).value else []), 'RMS_RES']
@@ -112,10 +153,10 @@ def number(value, name):
 
 
 def record(window, kind, scope, spec, held=None):
-    """[operation, expression, *targets] from the arguments, over the held record when one is edited."""
+    """[operation, expression, *targets] of a point or a formula, over the held record when one is edited."""
     if kind != 'function' and window.su2_document.session.case.get('SOLVER', scope).value not in FLOW:
         raise ValueError("This solver takes 'Function' custom outputs only (COutput.cpp 2342-2345).")
-    operation, expression, targets = held or (OPERATIONS[kind][0] if kind != 'surface' else None, None, [])
+    operation, expression, targets = held or (OPERATIONS[kind][0], None, [])
     if spec.get('field') is not None:
         expression = spec['field']
     if not isinstance(expression, str) or not expression.strip():
@@ -127,100 +168,131 @@ def record(window, kind, scope, spec, held=None):
         if not isinstance(point, list) or len(point) not in (2, 3):
             raise ValueError('coordinate is a list with one number for each mesh dimension.')
         targets = [number(v, 'coordinate') for v in point]
-    if kind == 'surface':
-        if spec.get('report_type') is not None:
-            operation = spec['report_type']
-        if operation not in SURFACE:
-            raise ValueError('report_type is ' + ', '.join(SURFACE) + ' (COutput.cpp 2228-2236).')
-        if spec.get('surface') is not None:
-            targets = [spec['surface']] if isinstance(spec['surface'], str) else spec['surface']
-            known = markers(window, scope)
-            if not isinstance(targets, list) or not targets or len(set(map(str, targets))) != len(targets):
-                raise ValueError('surface is a marker name or a list of different marker names.')
-            for name in targets:
-                if name not in known:
-                    raise ValueError(f'{name!r} is not a marker of this mesh zone. Its markers are '
-                                     + ', '.join(known) + '.')
     if kind != 'function' and not targets:
-        raise ValueError('Supply coordinate.' if kind == 'point' else 'Supply surface.')
+        raise ValueError('Supply coordinate.')
     return [operation, expression.strip(), *targets]
 
 
+def used_by(case, scope, names, own=()):
+    """Where outputs are read by name, beside the lists that the monitor changes itself."""
+    mine = {f'custom output {n}' for n in own} | {f'{scope} / {k}' for k in ('SCREEN_OUTPUT', 'CONV_FIELD', 'CONV_WINDOW_FIELD')}
+    return [u for n in names for u in _uses(case, scope, n) if u not in mine]
+
+
 def custom_plan(window, kind, scope, spec, name=None, ident=None):
-    """The edits of one CUSTOM_OUTPUTS monitor. Nothing is written."""
+    """The edits of one monitor of CUSTOM_OUTPUTS, with its helper outputs. Nothing is written."""
     from .custom_outputs import preview
     from .desktop_outputs import mesh_context
     from .output_symbols import contexts
+    from . import monitor_kinds, monitor_options as options, monitor_reports as reports
     session = session_of(window)
     check_scope(session, scope)
     case = session.case
     rows, keys = _records(case, scope), history_list(case, scope)
+    found, on = reports.of(case, scope, rows), monitor_kinds.switches(spec)
+    seen, held = reports.visible(rows, found), None
+    screen = monitor_kinds.own(case, scope, 'SCREEN_OUTPUT')
+    old, before, at = [], [], len(rows)
     if ident is None:
         name = new_name(case, scope, rows, keys, name, kind)
-        rows.append([name, *record(window, kind, scope, spec)])
-        keys = [*keys, name] if 'CUSTOM' not in keys else keys
-        listed = True
     else:
         row = find(session, ident, scope)
-        if row['type'] != kind:
+        if row['type'] != kind and not (kind == 'function' and row['operation'] == 'Function'):
             raise ValueError(f'{ident} is a {row["type"]} monitor, not a {kind} monitor.')
-        index = next(i for i, r in enumerate(rows) if r[0] == ident)
+        held = found.get(ident)
+        old, before = (list(held.members), list(held.shown)) if held else ([ident], [ident])
         if name is not None and name != ident:
-            if used := _uses(case, scope, ident):
+            if used := used_by(case, scope, old, old):
                 raise ValueError(f'{ident} is used by {", ".join(dict.fromkeys(used))}. Change that first.')
             name = new_name(case, scope, rows, keys, name, kind, keep=ident)
         name = name or ident
-        rows[index] = [name, *record(window, kind, scope, spec, (rows[index][1], rows[index][2], rows[index][3:]))]
-        listed = ident in keys
-        keys = [name if k == ident else k for k in keys]
+        at = min(i for i, r in enumerate(rows) if r[0] in old)
+    given = {k: v for k, v in spec.items() if k not in REST}
+    fields, notes, listed = [], [], reports.monitored(case, scope)
+    if kind in reports.KINDS:
+        if why := reports.refusal(case, scope, kind):
+            raise ValueError(why)
+        whole = reports.checked(kind, {**(held.spec if held else {}), **given}, case, scope, markers(window, scope))
+        fields, notes, listed = reports.more_boundaries(case, scope, kind, whole)
+        if kind == 'force_report' and whole['boundaries'] is not None and set(whole['boundaries']) == set(listed):
+            whole['boundaries'] = None
+        made = reports.build(kind, name, whole, case, scope, listed)
+        after = reports.shown(name, whole, len(whole.get('surface') or whole.get('boundaries') or listed))
+    else:
+        row = next((r for r in rows if r[0] == ident), None)
+        made, after = [[name, *record(window, kind, scope, given, row and (row[1], row[2], row[3:]))]], [name]
+    names = [r[0] for r in made]
+    if gone := [n for n in old if n not in names]:
+        if used := used_by(case, scope, gone, old):
+            raise ValueError(f'{gone[0]} is used by {", ".join(dict.fromkeys(used))}. Change that first.')
+    others = [r for r in rows if r[0] not in old]
+    if clash := {r[0].casefold() for r in others} & {n.casefold() for n in names}:
+        raise ValueError(f'{sorted(clash)[0]} already exists. Choose another name for this monitor.')
+    changed = [r for r in rows if r[0] in old] != made
+    rows = [*others[:at], *made, *others[at:]] if changed else rows
+    more = options.check(case, scope, kind, after, spec)
+    listed_before = 'CUSTOM' in keys or any(n in keys for n in before)
+    keys = monitor_kinds.named(keys, seen, before, after, on['file'] if ident or on['file'] is False else True)
+    file = 'CUSTOM' in keys or any(n in keys for n in after)
+    if more['time_average'] and not file:
+        raise ValueError('The time average is a column of the history file. Turn on Write to file too.')
+    keys = options.averages(keys, before, after, more['time_average'] if file else False)
+    if on['console'] and not screen:
+        screen = monitor_kinds.screen_list(case, scope)
+    if screen:
+        screen = monitor_kinds.named(screen, seen, before, after, on['console'])
+    if on['file'] is False and not ('CUSTOM' in screen or any(n in screen for n in after)):
+        raise ValueError('Choose Print to console or Write to file, or delete the monitor.')
+    # A force monitor that no list names: name it, so that it stays on the page beside this report.
+    if ident is None and kind in reports.KINDS and reports.reads_forces(reports.Report(name, kind, whole, [], [], '')) and \
+            monitor_kinds.always(case, scope) and monitor_kinds.state(case, scope, 'force') and \
+            plot_off(case, scope) and not any(monitor_kinds.tokens('force', k) for k in (
+                monitor_kinds.own(case, scope, 'HISTORY_OUTPUT'), screen)):
+        keys = [*keys, FORCE]
     context = mesh_context(window, scope)
-    raw, warnings = preview(case.table.get('CUSTOM_OUTPUTS'), rows,
-                            profiles=contexts(case, scope, context.get('dimension')), **context)
-    fields = [dict(scope=scope, key='CUSTOM_OUTPUTS', value=raw, raw=True)]
-    if listed and keys != _history(case, scope):
-        fields.append(history_field(scope, keys))
-    return fields, name, warnings
+    warnings = list(notes)
+    if changed:
+        trial = context_with(contexts, case, scope, context, listed)
+        raw, said = preview(case.table.get('CUSTOM_OUTPUTS'), rows, profiles=trial, **context)
+        warnings += said
+        fields.append(dict(scope=scope, key='CUSTOM_OUTPUTS', value=raw, raw=True))
+    if keys != history_list(case, scope) and (file or listed_before or keys != monitor_kinds.own(case, scope, 'HISTORY_OUTPUT')):
+        fields.append(monitor_kinds.edit(scope, 'HISTORY_OUTPUT', keys))
+        if not keys:
+            warnings = [*warnings, monitor_kinds.EMPTY_HISTORY]
+    if screen != monitor_kinds.own(case, scope, 'SCREEN_OUTPUT'):
+        fields.append(monitor_kinds.edit(scope, 'SCREEN_OUTPUT', screen))
+    fields += options.stop_fields(case, scope, before, after, more['stop'], dict(zip(before, after)))
+    extra, said = monitor_kinds.zone_switches(case, scope, on['console'], on['file'])
+    return fields+extra, name, [*warnings, *said]
 
 
-def force_plan(window, scope, spec, create):
-    session = session_of(window)
-    check_scope(session, scope)
-    case = session.case
-    if case.get('SOLVER', scope).value not in FLOW:
-        raise ValueError('Force coefficients need a flow solver (CFlowOutput.cpp 1832-1854).')
-    keys, held = history_list(case, scope), case.get('MARKER_MONITORING', scope)
-    now = [str(m) for m in held.value or ()] if held.is_set else []
-    names, origin, fields = spec.get('boundaries'), spec.get('center_of_rotation'), []
-    if create and FORCE in keys:
-        raise ValueError('The force monitor exists. SU2 has one sum over MARKER_MONITORING. Use monitors.force.edit.')
-    if names is not None:
-        known = markers(window, scope)
-        if not isinstance(names, list) or not names or any(n not in known for n in names) \
-                or len(set(names)) != len(names):
-            raise ValueError('boundaries is a list of different markers of this mesh zone: ' + ', '.join(known) + '.')
-        if create and now and set(now) != set(names):
-            raise ValueError(f'MARKER_MONITORING already names {", ".join(now)}, and SU2 has one list. '
-                             'Omit boundaries, or change them with monitors.force.edit.')
-        if names != now:
-            fields.append(dict(scope=scope, key='MARKER_MONITORING', value='( ' + ', '.join(names) + ' )', raw=True))
-    elif not now:
-        raise ValueError('Supply boundaries, the markers whose forces are summed.')
-    if origin is not None:
-        if not isinstance(origin, list) or len(origin) != 3:
-            raise ValueError('center_of_rotation is a list of three numbers.')
-        fields += [dict(scope=scope, key=k, value='( ' + number(v, 'center_of_rotation') + ' )', raw=True)
-                   for k, v in zip(ORIGIN, origin)]
-    notes = []
-    if FORCE not in keys:
-        # SU2 writes one column for each request that matches, so a single field beside its group comes twice.
-        single = [k for k in keys if k in FORCE_FIELDS]
-        fields.append(history_field(scope, [*(k for k in keys if k not in single), FORCE]))
-        if single:
-            notes.append(f'{FORCE} writes {", ".join(single)} too. HISTORY_OUTPUT now names the group only, so each '
-                         'column is written once.')
-    if not fields:
-        raise ValueError('Nothing to change.')
-    return fields, FORCE, notes
+def plot_off(case, scope):
+    from . import plot_choice
+    return plot_choice.switched_off(case, scope, FORCE) is None
+
+
+def context_with(contexts, case, scope, context, listed):
+    """The names that a formula can read once MARKER_MONITORING is ``listed``."""
+    from .monitor_reports import MONITORED, monitored
+    if listed != monitored(case, scope):
+        from copy import deepcopy
+        from .model import Session
+        case = deepcopy(case)
+        Session.write_field(case, MONITORED, '( '+', '.join(listed)+' )', scope, raw=True)
+    return contexts(case, scope, context.get('dimension'))
+
+
+def center(case, scope, origin):
+    """The edits for another moment centre."""
+    if origin is None:
+        return []
+    if not isinstance(origin, list) or len(origin) != 3:
+        raise ValueError('center_of_rotation is a list of three numbers.')
+    fields = [dict(scope=scope, key=k, value='( ' + number(v, 'center_of_rotation') + ' )', raw=True)
+              for k, v in zip(ORIGIN, origin)]
+    held = [case.get(k, scope) for k in ORIGIN]
+    return [] if all(o.is_set and [float(x) for x in o.value or ()] == [float(v)] for o, v in zip(held, origin)) else fields
 
 
 def planned(window, kind, scope, spec, name=None, ident=None):
@@ -233,14 +305,19 @@ def planned(window, kind, scope, spec, name=None, ident=None):
         raise ValueError('The settings are an object.')
     if extra := sorted(set(map(str, spec)) - set(SPEC[kind])):
         raise ValueError(f'{extra[0]} is not a setting of a {kind} monitor in SU2. Use {", ".join(SPEC[kind])}.')
-    if kind == 'force':
-        if name not in (None, FORCE):
-            raise ValueError(f'SU2 names this group {FORCE}. It cannot be renamed (CFlowOutput.cpp 1832-1854).')
-        if ident not in (None, FORCE):
-            raise ValueError(f'{ident} is not the force monitor. Its id is {FORCE}.')
+    from . import monitor_kinds
+    if kind in monitor_kinds.KINDS:
+        own = monitor_kinds.KINDS[kind].ident
+        if name not in (None, own):
+            raise ValueError(f'SU2 names this group {own}. It cannot be renamed (CFlowOutput.cpp 1832-1854).')
+        if ident not in (None, own):
+            raise ValueError(f'{ident} is not the {kind} monitor. Its id is {own}.')
+        session = session_of(window)
+        check_scope(session, scope)
         if ident:
-            find(session_of(window), ident, scope)
-        return force_plan(window, scope, spec, create=ident is None)
+            find(session, ident, scope)
+        fields, notes = monitor_kinds.plan(window, kind, scope, spec, create=ident is None)
+        return fields, own, notes
     return custom_plan(window, kind, scope, spec, name, ident)
 
 
@@ -260,9 +337,31 @@ def store(window, fields):
 
 
 def write(window, kind, scope, spec, name=None, ident=None):
+    from . import monitor_switch, plot_choice
+    session = session_of(window)
+    if ident and scope in session.case.scopes() and plot_choice.switched_off(session.case, scope, ident) is not None \
+            and not find(session, ident, scope)['enabled']:
+        return monitor_switch.changed_while_off(window, kind, scope, spec, name, ident, write)
     fields, name, warnings = planned(window, kind, scope, spec, name, ident)
-    store(window, fields)
-    row = find(session_of(window), name, scope)
+    session, plot, count = session_of(window), spec.get('plot'), spec.get('average_over')
+    before = session.case
+    if plot is None and spec.get('file') is False and plot_choice.chosen(before, scope, ident or name):
+        plot = False                        # a plot reads the history file
+    if fields:
+        store(window, fields)
+
+    def choose(case):
+        if ident:
+            plot_choice.rename(case, scope, ident, name)
+        if plot is not None:
+            plot_choice.put(case, scope, name, plot)
+        if count is not None:
+            plot_choice.put_average(case, scope, name, count)
+    if session.case is before:
+        session.edit('plot of ' + name, choose)
+    else:
+        choose(session.case)                # part of the step that stored the settings
+    row = find(session, name, scope)
     return dict(row, warnings=[*warnings, *filter(None, [row['history_note']])])
 
 
@@ -290,10 +389,14 @@ def enable(window, ident, enabled, scope):
     row = next((r for r in rows if r[0] == ident), None)
     if row and row[1] == 'Macro':
         raise ValueError(f'{ident} is a macro. SU2 does not write it (COutput.cpp 2288-2300).')
-    if not row and ident not in keys:
+    from .monitor_kinds import IDS
+    if not row and ident not in keys and ident not in IDS:
         from .output_choices import suggestions
         if not enabled or ident not in {*suggestions(case, scope, 'HISTORY_OUTPUT'), FORCE}:
             raise ValueError(f'{ident!r} is not a monitor of {scope}. Read monitors.list.')
+    from . import monitor_switch
+    if (done := monitor_switch.put(window, ident, enabled, scope)) is not None:
+        return dict(id=ident, scope=scope, enabled=enabled, changed=done)
     shown = ident in keys or bool(row and 'CUSTOM' in keys)
     if shown != enabled:
         if enabled:
@@ -310,8 +413,11 @@ def enable(window, ident, enabled, scope):
 
 
 def kinds():
+    from .monitor_reports import QUANTITIES
+    types = {'surface': [dict(value=k, label=t.words, field=bool(t.field), second_surface=bool(t.second)) for k, t in TYPES.items()],
+             'force_report': [dict(value=k, label=words) for k, (words, *_) in QUANTITIES.items()]}
     return [dict(kind=k, label=LABELS[k], options=list(v), offered=True, reason=None,
-                 report_types=[dict(value=o, label=SURFACE.get(o, o)) for o in OPERATIONS.get(k, ())])
+                 report_types=types.get(k) or [dict(value=o, label=o) for o in OPERATIONS.get(k, ())])
             for k, v in SPEC.items()]
 
 
@@ -324,12 +430,28 @@ def choices(window, kind, scope):
     session = session_of(window)
     check_scope(session, scope)
     context = mesh_context(window, scope) if loaded(window) else {}
+    from .monitor_kinds import KINDS, offered, refusal
+    values = []
+    if kind in KINDS:
+        why = refusal(session.case, scope, kind)
+        row = dict(row, offered=not why, reason=why or None)
+        values = [dict(name=v.name, label=v.words, column=v.column, each_boundary=bool(v.each))
+                  for v in offered(session.case, scope, kind)]
+    catalogue = []
+    if kind in ('point', 'surface', 'force_report'):
+        from . import monitor_reports as reports
+        why = reports.refusal(session.case, scope, kind)
+        row = dict(row, offered=not why, reason=why or None)
+        if kind != 'force_report' and not why:
+            catalogue = [dict(field=f.expression, label=f.words, component=f.component, unit=f.unit)
+                         for f in reports.fields(session.case, scope, context.get('dimension'))]
     names = sorted({n for c in contexts(session.case, scope, context.get('dimension')) for n in c['primitives']})
     from .output_choices import suggestions
     return dict(row, dimension=context.get('dimension'),
                 fields=(names if kind in ('point', 'surface') else
                         sorted(suggestions(session.case, scope, 'HISTORY_OUTPUT')) if kind == 'function' else []),
-                surfaces=sorted(context.get('markers') or ()) if kind in ('surface', 'force') else [])
+                surfaces=sorted(context.get('markers') or ()) if kind in ('surface', 'force_report') or
+                kind in KINDS and KINDS[kind].markers else [], values=values, catalogue=catalogue)
 
 
 # ------------------------------------------------------------ history tables
@@ -393,10 +515,18 @@ def series_columns(row, asked):
         if asked is not None:
             return pick(names, asked)
         ident = row['id']
+        held = [n for n in row.get('columns', ()) if n in names]
+        if held and row['type'] not in ('force', 'mass_flow', 'heat_flux'):
+            return held+[n for n in names if n in {f'tavg[{c}]' for c in held}]
         if ident in names:
             return [ident]
-        if row['type'] == 'force':
-            found = [n for n in FORCE_COLUMNS if n in names]
+        from .monitor_kinds import FLOW_VALUES
+        some = {'force': FORCE_COLUMNS, 'heat_flux': ('HF', 'maxHF', 'AvgTemp', 'Temp'),
+                'mass_flow': ('Avg_Massflow', *(c for _, _, c in FLOW_VALUES), 'Pressure_Drop')}.get(row['type'])
+        if some:
+            found = [n for n in names if n.split('(')[0] in some]
+            if row['type'] == 'force':
+                found = [n for n in FORCE_COLUMNS if n in names]
         else:
             found = [n for n in names if ident in GROUPS and n.lower().startswith(GROUPS[ident])]
         if not found:
@@ -424,7 +554,7 @@ def frame(window, time):
     from .desktop_spatial import ready
     from .original_commands import _frame
     if not ready(window):
-        raise ValueError('Load an SU2 point solution first.')
+        raise ValueError('Load a point solution first.')
     if moments(window)['steady']:
         if time not in (None, 'latest'):
             raise ValueError('The loaded SU2 result is steady. Use latest.')
@@ -477,7 +607,8 @@ def workflow(window, execute):
     doc, issues = window.su2_document, []
     pending = bool(doc.pending)
     if not pending:
-        issues = [i for i in execute('config.validate') if i['severity'] == 'error']
+        from .setup_check import blockers
+        issues = [i for i in blockers(doc.session, window) if i['severity'] == 'error']
     mesh = mesh_info(window)
     first = issues[0]['message'] if issues else ''
     busy = bool(window.su2_job.active or getattr(window, 'su2_transform_busy', False))
@@ -532,7 +663,7 @@ def save_text(window, name, text, suffixes):
     folder.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='su2-export-') as temp:
         source = Path(temp).resolve() / name
-        source.write_text(text, encoding='utf-8', newline='')
+        source.write_text(text, encoding='utf-8-sig' if name.lower().endswith('.csv') else 'utf-8', newline='')
         try:
             target = _publish(source, folder, name)
         except FileExistsError as exc:
@@ -579,24 +710,41 @@ def commands(window, execute=None):
     def given(**values):
         return {k: v for k, v in values.items() if v is not None}
 
-    def point_create(field, coordinate, name=None, scope='master'):
-        return write(window, 'point', scope, given(field=field, coordinate=coordinate), name)
+    def point_create(field, coordinate, name=None, scope='master', console=None, file=None, plot=None,
+                     time_average=None, stop=None, average_over=None):
+        return write(window, 'point', scope, given(
+            field=field, coordinate=coordinate, console=console, file=file, plot=plot,
+            time_average=time_average, stop=stop, average_over=average_over), name)
 
-    def point_edit(id, name=None, field=None, coordinate=None, scope='master'):
-        return write(window, 'point', scope, given(field=field, coordinate=coordinate), name, id)
+    def point_edit(id, name=None, field=None, coordinate=None, scope='master', console=None, file=None, plot=None,
+                   time_average=None, stop=None, average_over=None):
+        return write(window, 'point', scope, given(
+            field=field, coordinate=coordinate, console=console, file=file, plot=plot,
+            time_average=time_average, stop=stop, average_over=average_over), name, id)
 
-    def surface_create(report_type, field, surface, name=None, scope='master'):
-        return write(window, 'surface', scope, given(report_type=report_type, field=field, surface=surface), name)
+    def surface_create(report_type, field=None, surface=None, name=None, scope='master', console=None, file=None, plot=None,
+                       second_surface=None, each_boundary=None, time_average=None, stop=None, average_over=None):
+        return write(window, 'surface', scope, given(
+            report_type=report_type, field=field, surface=surface, second_surface=second_surface, each_boundary=each_boundary,
+            console=console, file=file, plot=plot, time_average=time_average, stop=stop, average_over=average_over), name)
 
-    def surface_edit(id, name=None, report_type=None, field=None, surface=None, scope='master'):
-        return write(window, 'surface', scope, given(report_type=report_type, field=field, surface=surface), name, id)
+    def surface_edit(id, name=None, report_type=None, field=None, surface=None, scope='master', console=None, file=None,
+                     plot=None, second_surface=None, each_boundary=None, time_average=None, stop=None, average_over=None):
+        return write(window, 'surface', scope, given(
+            report_type=report_type, field=field, surface=surface, second_surface=second_surface, each_boundary=each_boundary,
+            console=console, file=file, plot=plot, time_average=time_average, stop=stop, average_over=average_over), name, id)
 
-    def force_create(boundaries=None, center_of_rotation=None, scope='master'):
-        return write(window, 'force', scope, given(boundaries=boundaries, center_of_rotation=center_of_rotation))
+    def force_create(boundaries=None, center_of_rotation=None, scope='master', values=None, each_boundary=None,
+                     console=None, file=None, plot=None, time_average=None, stop=None, average_over=None):
+        return write(window, 'force', scope, given(
+            boundaries=boundaries, center_of_rotation=center_of_rotation, values=values, each_boundary=each_boundary,
+            console=console, file=file, plot=plot, time_average=time_average, stop=stop, average_over=average_over))
 
-    def force_edit(id=FORCE, boundaries=None, center_of_rotation=None, scope='master'):
-        return write(window, 'force', scope, given(boundaries=boundaries, center_of_rotation=center_of_rotation),
-                     ident=id)
+    def force_edit(id=FORCE, boundaries=None, center_of_rotation=None, scope='master', values=None, each_boundary=None,
+                   console=None, file=None, plot=None, time_average=None, stop=None, average_over=None):
+        return write(window, 'force', scope, given(
+            boundaries=boundaries, center_of_rotation=center_of_rotation, values=values, each_boundary=each_boundary,
+            console=console, file=file, plot=plot, time_average=time_average, stop=stop, average_over=average_over), ident=id)
 
     def get(id, scope='master'):
         session = session_of(window)
@@ -612,7 +760,8 @@ def commands(window, execute=None):
         if not row['offered']:
             raise ValueError(row['reason'])
         case = window.su2_document.session.case
-        name = FORCE if kind == 'force' else new_name(case, scope, _records(case, scope), _history(case, scope),
+        from .monitor_kinds import KINDS
+        name = KINDS[kind].ident if kind in KINDS else new_name(case, scope, _records(case, scope), _history(case, scope),
                                                       None, kind)
         return dict(id=name, type=kind, scope=scope, settings=dict.fromkeys(SPEC[kind]), etag=None)
 
@@ -675,7 +824,7 @@ def commands(window, execute=None):
     numbers = dict(type='array', items=dict(type='number'), minItems=2, maxItems=3)
     three = dict(type='array', items=dict(type='number'), minItems=3, maxItems=3)
     surface_ = dict(oneOf=[TEXT, dict(type='array', items=TEXT, minItems=1)])
-    mean = 'AreaAvg, AreaInt, MassFlowAvg or MassFlowInt.'
+    mean = 'What is calculated from the field, see report_types in monitors.choices.'
     about = 'One SU2 marker, or a list of markers that are evaluated together.'
     markers_ = dict(type='array', nullable=True, schema=dict(type='array', items=TEXT, minItems=1),
                     description='Markers summed by SU2 (MARKER_MONITORING). Omit to keep them.')
@@ -689,29 +838,62 @@ def commands(window, execute=None):
                     operation=NOTE, expression=NOTE, targets=NAMES, in_history=FLAG, history_note=dict(
                         TEXT, description='Why SU2 writes a listed output to no file. Empty when it does.'),
                     etag=TEXT, warnings=NAMES,
-                    boundaries=dict(NAMES, description='Markers of a force monitor.'),
-                    center_of_rotation=dict(type=['array', 'null'], description='Origins x, y and z of a force monitor.'))
+                    boundaries=dict(NAMES, description='Markers of a force, mass flow or heat flux monitor.'),
+                    values=dict(NAMES, description='Values that such a monitor reports, see monitors.choices.'),
+                    each_boundary=dict(FLAG, description='Each boundary has a value of its own beside the total.'),
+                    console=dict(FLAG, description='SU2 prints it on the screen.'),
+                    file=dict(FLAG, description='A run writes it to the history file.'),
+                    enabled=dict(FLAG, description='False for a monitor that is switched off. console, file and plot '
+                                 'are then what it does again when it is switched on.'),
+                    plot=dict(FLAG, description='The window draws it as a curve.'),
+                    center_of_rotation=dict(type=['array', 'null'], description='Origins x, y and z of a force monitor.'),
+                    report_type=TEXT, field=TEXT, surface=NAMES, second_surface=NAMES, quantity=TEXT, amount=TEXT,
+                    direction=dict(type='array', description='Direction of the force, one number for each axis.'),
+                    members=dict(NAMES, description='The outputs that the monitor is made of, with its helper values.'),
+                    columns=dict(NAMES, description='Its columns in the history file.'),
+                    time_average=dict(FLAG, description='A run writes the time average too (TAVG_).'),
+                    stop=dict(NAMES, description='Its values that have to settle before the run stops.'),
+                    average_over=dict(type='integer', description='The chart also shows the average over so many of the '
+                                      'last iterations. 0 for none.'))
+    stored['properties']['boundaries'] = dict(type=['array', 'null'], description=(
+        'Markers of a force, mass flow or heat flux monitor. Null for a force report on all boundaries of the forces.'))
     record_ = result('The monitor and its etag.', **{**{k: v for k, v in stored['properties'].items() if k != 'warnings'},
                                                      'etag': NOTE})
     trial = result('Whether the monitor would be accepted and what it would write. Nothing is written.', valid=FLAG,
                    error=NOTE, id=NOTE, changes=OBJECTS, warnings=NAMES, new_issues=OBJECTS)
+    tick = lambda text: dict(type='boolean', nullable=True, description=text+' Omit to keep it.')  # noqa: E731
+    outs = dict(console=tick('Print it on the screen of the run (SCREEN_OUTPUT).'),
+                file=tick('Write it to the history file (HISTORY_OUTPUT).'),
+                plot=tick('Draw it as a curve. It needs file. The choice is kept in the project, not in the configuration.'),
+                time_average=tick('Also write its time average, in a time-dependent run (TAVG_).'),
+                stop=dict(type='array', nullable=True, schema=dict(type='array', items=TEXT), description=(
+                    'Names of its values that have to settle before the run stops (CONV_FIELD, or CONV_WINDOW_FIELD in a '
+                    'time-dependent run). An empty list for none. Omit to keep it.')),
+                average_over=dict(type='integer', nullable=True, schema=dict(minimum=0), description=(
+                    'Draw the average over so many of the last iterations beside the curve. 0 for none. Omit to keep it.')))
+    more = dict(values=dict(type='array', nullable=True, schema=dict(type='array', items=TEXT, minItems=1), description=(
+                    'Names of the values, see monitors.choices. Omit to keep them, or for all forces.')),
+                each_boundary=tick('Add the value of each boundary (AERO_COEFF_SURF) to the total.'), **outs)
     need = lambda spec: {**spec, 'nullable': False}  # noqa: E731
     opt = lambda text, **more: dict(type='string', nullable=True, description=text, **more)  # noqa: E731
 
     add('monitors.point.create', point_create, stored, name=named, scope=SCOPE, field=need(opt(word)),
-        coordinate=dict(type='array', nullable=False, schema=numbers, description=where))
+        coordinate=dict(type='array', nullable=False, schema=numbers, description=where), **outs)
     add('monitors.point.edit', point_edit, stored, id=ident, name=named, scope=SCOPE,
         field=opt(word + ' Omit to keep it.'),
-        coordinate=dict(type='array', nullable=True, schema=numbers, description=where + ' Omit to keep it.'))
-    add('monitors.surface.create', surface_create, stored, name=named, scope=SCOPE, field=need(opt(word)),
-        report_type=need(opt(mean, choices=list(SURFACE))),
-        surface=dict(type='any', nullable=False, schema=surface_, description=about))
+        coordinate=dict(type='array', nullable=True, schema=numbers, description=where + ' Omit to keep it.'), **outs)
+    parts = dict(second_surface=dict(type='any', nullable=True, schema=surface_, description=(
+                     'Only for DifferenceArea and DifferenceMass: the markers whose average is subtracted.')),
+                 each_boundary=tick('Add the value of each boundary to the common one.'), **outs)
+    add('monitors.surface.create', surface_create, stored, name=named, scope=SCOPE,
+        field=opt(word+' Omit it for a report type without a field.'), report_type=need(opt(mean, choices=list(TYPES))),
+        surface=dict(type='any', nullable=True, schema=surface_, description=about), **parts)
     add('monitors.surface.edit', surface_edit, stored, id=ident, name=named, scope=SCOPE,
-        field=opt(word + ' Omit to keep it.'), report_type=opt(mean + ' Omit to keep it.', choices=list(SURFACE)),
-        surface=dict(type='any', nullable=True, schema=surface_, description=about + ' Omit to keep it.'))
-    add('monitors.force.create', force_create, stored, boundaries=markers_, center_of_rotation=centre, scope=SCOPE)
+        field=opt(word + ' Omit to keep it.'), report_type=opt(mean + ' Omit to keep it.', choices=list(TYPES)),
+        surface=dict(type='any', nullable=True, schema=surface_, description=about + ' Omit to keep it.'), **parts)
+    add('monitors.force.create', force_create, stored, boundaries=markers_, center_of_rotation=centre, scope=SCOPE, **more)
     add('monitors.force.edit', force_edit, stored, id=dict(ident, description='Always AERO_COEFF.'),
-        boundaries=markers_, center_of_rotation=centre, scope=SCOPE)
+        boundaries=markers_, center_of_rotation=centre, scope=SCOPE, **more)
     form_ = {**record_, 'properties': {**record_['properties'], 'settings': dict(
         type='object', description='Only without id: the settings that a new monitor of this kind takes.')}}
     add('monitors.get', offered, form_, id=dict(ident, nullable=True), scope=SCOPE, kind=dict(
@@ -724,7 +906,10 @@ def commands(window, execute=None):
                          'The definition in CUSTOM_OUTPUTS stays.'))
     add('monitors.choices', lambda kind, scope='master': choices(window, kind, scope), result(
         'What a monitor of this kind can use.', kind=TEXT, label=TEXT, options=NAMES, offered=FLAG, reason=NOTE,
-        report_types=OBJECTS, dimension=dict(type=['integer', 'null']), fields=NAMES, surfaces=NAMES),
+        report_types=OBJECTS, dimension=dict(type=['integer', 'null']), fields=NAMES, surfaces=NAMES,
+        catalogue=dict(OBJECTS, description='Fields with a name: field (the SU2 expression), label, component and unit.'),
+        values=dict(OBJECTS, description='Values of a force, mass flow or heat flux monitor: name, label with the unit, '
+                    'column in the history file, and whether each boundary can have its own.')),
         kind=dict(type='string', nullable=False, choices=list(SPEC),
                   description='Monitor kind.'), scope=SCOPE)
     listed = listing('Monitor kinds: kind, label, options, report_types, offered and the reason when SU2 has none.')
@@ -968,7 +1153,7 @@ def commands(window, execute=None):
         return await call('viewport.snapshot', **snapshot_options(spec))
 
     async def video(on, path=None, graphic=None, fps=15.0, scale=1, quality=80, loop=True, legend=True,
-                    annotations=True, confirm=False):
+                    annotations=True, frame_range=False, frame_start=1, frame_end=None, confirm=False):
         from . import desktop_classic_api as classic
         confirmed(confirm)
         if type(on) is not bool:
@@ -983,7 +1168,8 @@ def commands(window, execute=None):
         folder.mkdir(parents=True, exist_ok=True)
         found = await classic._call('results.graphic_view.video_record', dict(
             on=True, path=str(folder / name), graphic=graphic, fps=fps, scale=scale, quality=quality, loop=loop,
-            legend=legend, annotations=annotations))
+            legend=legend, annotations=annotations, frame_range=frame_range, frame_start=frame_start,
+            frame_end=frame_end))
         if not found.get('path'):
             raise ValueError('A recording is already running. Stop it first.')
         return dict(recording=bool(found['recording']), file=name)
@@ -1004,6 +1190,10 @@ def commands(window, execute=None):
         fps=dict(type='number', nullable=False, schema=dict(minimum=1, maximum=120), description='Frames per second.'),
         scale=size('Resolution multiplier.', 8), quality=size('Encoder quality.', 100), loop=yes('Repeat a GIF.'),
         legend=yes('Draw the colour legends.'), annotations=yes('Draw the annotations.'),
+        frame_range=yes('Film the loaded times from frame_start to frame_end, one picture each. The film ends by itself.'),
+        frame_start=dict(type='integer', nullable=False, schema=dict(minimum=1), description='First time, counted from 1.'),
+        frame_end=dict(type='integer', nullable=True, schema=dict(minimum=1),
+                       description='Last time, counted from 1. Omit it for the last loaded time.'),
         confirm={**CONFIRM, 'description': 'Set true to start or stop the recording.'})
 
     # -------------------------------------------------------------- workflow

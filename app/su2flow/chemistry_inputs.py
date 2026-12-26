@@ -5,7 +5,7 @@ References are to the SU2 8.6.0 source. Nothing here adds a coefficient: files a
 import math
 import re
 
-REACTIONS = ('SU2 8.6.0 has no input for reaction rates. FLUID_CANTERA reads a Cantera YAML mechanism, FLUID_FLAMELET a table, '
+REACTIONS = ('The solver has no input for reaction rates. FLUID_CANTERA reads a Cantera YAML mechanism, FLUID_FLAMELET a table, '
              'MUTATIONPP a mixture name, and SU2_NONEQ has fixed rates for N2, AIR-5, AIR-7 and ARGON.')
 # CSU2TCLib.cpp 66 to 100, 130, 300 and 660
 GASES = {'ARGON': ('Ar',), 'N2': ('N2', 'N'), 'AIR-5': ('N2', 'O2', 'NO', 'N', 'O'),
@@ -102,15 +102,15 @@ def cantera_rows(case, scope, file, data, phase, species, initial, inlets, combu
         raise ValueError('FLUID_CANTERA works in direct runs only. The adjoint build has no Cantera.')
     chosen = phase_of(data, phase)
     if not isinstance(species, list) or len(species) < 2 or len(species) > 21 or not all(isinstance(s, str) for s in species):
-        raise ValueError('Name 2 to 21 species. SU2 transports all but the last, and at most 20 (option_structure.hpp 107).')
+        raise ValueError('Name 2 to 21 species. The solver transports all but the last, and at most 20 (option_structure.hpp 107).')
     if len(set(species)) != len(species):
         raise ValueError('Name each species once.')
     unknown = [s for s in species if s not in chosen['species']]
     if unknown:
-        raise ValueError(f'{unknown[0]} is not in phase {phase}. SU2 stops (CFluidCantera.cpp 99).')
+        raise ValueError(f'{unknown[0]} is not in phase {phase}. The solver stops (CFluidCantera.cpp 99).')
     split = [s for s in species if re.search(r'[\s()\[\],{}|;:%=]', s)]
     if split:
-        raise ValueError(f'The SU2 configuration cannot hold the name {split[0]}. It splits names at brackets and commas.')
+        raise ValueError(f'The case settings cannot hold the name {split[0]}. It splits names at brackets and commas.')
     if set(species) & set(chosen['without_transport']):
         raise ValueError('The mechanism has no transport data for '+', '.join(s for s in species if s in chosen['without_transport'])+'.')
 
@@ -140,15 +140,15 @@ def cantera_rows(case, scope, file, data, phase, species, initial, inlets, combu
     fields = dict(CANTERA, CANTERA_MECHANISM_FILE=file, CANTERA_PHASE_NAME=phase, CANTERA_SPECIES_NAMES=listing(species),
                   CANTERA_COMBUSTION='YES' if combustion else 'NO', SPECIES_INIT=listing(map(number, start)))
     if re.search(r'[\s()\[\],{}|;:%=]', phase):
-        raise ValueError(f'The SU2 configuration cannot hold the phase name {phase}.')
+        raise ValueError(f'The case settings cannot hold the phase name {phase}.')
     if markers:
         fields['MARKER_INLET_SPECIES'] = listing(
             part for m in markers for part in (m, *map(number, composition(inlets[m], m))))
     dropped = [s for s in chosen['species'] if s not in species]
-    notes = ['This needs an SU2 build with Cantera (-Denable-cantera=true). It is not checked here.',
+    notes = ['This needs a build with Cantera (-Denable-cantera=true). It is not checked here.',
              f'{species[-1]} is the remainder of the mixture.']
     if chosen['thermo'] != 'ideal-gas':
-        notes.append(f"Phase {phase} uses {chosen['thermo'] or 'unnamed'} thermodynamics, not ideal-gas. SU2 does not check this.")
+        notes.append(f"Phase {phase} uses {chosen['thermo'] or 'unnamed'} thermodynamics, not ideal-gas. The solver does not check this.")
     if dropped:
         notes.append(f'{len(dropped)} species of the phase stay at zero and do not react: '+', '.join(dropped[:12])+('...' if len(dropped) > 12 else '')+'.')
     return [dict(key=k, value=v, raw=True, scope=scope) for k, v in fields.items()], notes
@@ -187,7 +187,7 @@ def table(path):
                 if line == '[Version]':
                     version = take('the version')
                     if version not in ('1.0.1', '1.1.0'):
-                        stop(f'has version {version}. SU2 8.6.0 reads 1.0.1 (2D) and 1.1.0 (3D).')
+                        stop(f'has version {version}. The solver reads 1.0.1 (2D) and 1.1.0 (3D).')
                     n = 1 if version == '1.0.1' else n
                 elif line == '[Number of table levels]':
                     n = whole(take('the level count'))
@@ -288,7 +288,7 @@ def composition_row(case, scope, target, fractions):
         raise ValueError('This composition belongs to the NEMO solvers.')
     if value('FLUID_MODEL') != 'SU2_NONEQ':
         raise ValueError('Mutation++ sets the species order from its own mixture file, which SU2Flow does not have. '
-                         'Enter the values in the order of that file in the SU2 fields.')
+                         'Enter the values in the order of that file in the fields.')
     order = GASES.get(value('GAS_MODEL'))
     if order is None:
         raise ValueError('SU2_NONEQ has these gas models: '+', '.join(GASES)+'.')
@@ -316,9 +316,9 @@ def compositions(case, scope='master'):
     used = {'freestream': True, 'inlet': bool(value('MARKER_SUPERSONIC_INLET')),
             # CNEMONSSolver.cpp 521, 727: read on catalytic walls only.
             'wall': solver == 'NEMO_NAVIER_STOKES' and value('SUPERCATALYTIC_WALL') is True and bool(value('CATALYTIC_WALL'))}
-    missing = {'freestream': 'Set one mass fraction per species. SU2 has no default (CConfig.cpp 1346).',
-               'inlet': 'Supersonic NEMO inlets read this composition. SU2 has no default (CNEMOEulerSolver.cpp 2172).',
-               'wall': 'A supercatalytic wall reads this composition. SU2 has no default (CNEMONSSolver.cpp 729).'}
+    missing = {'freestream': 'Set one mass fraction per species. The solver has no default (CConfig.cpp 1346).',
+               'inlet': 'Supersonic NEMO inlets read this composition. The solver has no default (CNEMOEulerSolver.cpp 2172).',
+               'wall': 'A supercatalytic wall reads this composition. The solver has no default (CNEMONSSolver.cpp 729).'}
     for target, key in COMPOSITIONS.items():
         if not used[target]:
             continue

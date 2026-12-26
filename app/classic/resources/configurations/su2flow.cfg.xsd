@@ -668,6 +668,7 @@
             <xs:element name="pressure" type="inputNumberType" default="0"/>
             <xs:element name="referencePressureLocation" type="vector"/>
             <xs:element name="showKinematicPressure" type="xs:boolean" default="false" minOccurs="0"/>
+            <xs:element name="showScaledResults" type="xs:boolean" default="false" minOccurs="0"/>
         </xs:sequence>
     </xs:complexType>
 

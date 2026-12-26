@@ -182,7 +182,7 @@ def surface(view, params):
             getattr(source, kind)().AddArray(ghost)
     array = (grid.GetCellData() if cell else grid.GetPointData()).GetArray(name)
     if array is None:
-        raise ValueError(f'No SU2 field named {name}.')
+        raise ValueError(f'No field named {name}.')
     (source.GetCellData() if cell else source.GetPointData()).AddArray(array)
     filter_ = vtkDataSetSurfaceFilter()
     filter_.SetInputData(source)
@@ -225,7 +225,7 @@ def stream(mesh, seeds, name, direction, maximum, limit):
     mesh = for_display(mesh)
     array = mesh.GetPointData().GetArray(name)
     if array is None or array.GetNumberOfComponents() != 3:
-        raise ValueError(f'{name} is not an available vector in the requested SU2 frame.')
+        raise ValueError(f'{name} is not an available vector in the requested frame.')
     chosen = np.asarray(seeds)[::math.ceil(len(seeds) / limit)]
     points = vtkPoints()
     points.SetDataTypeToDouble()
@@ -325,7 +325,7 @@ def integral(view, params):
         except FloatingPointError as exc:
             raise ValueError(f'The result is outside the numeric range. {exc}') from exc
     if value is None or not np.isfinite([value, *location]).all():
-        raise ValueError('The SU2 result is not finite.')
+        raise ValueError('The result is not finite.')
     return Result('numbers', dict(value=value, location=list(location), basis=basis, label=label,
                                   association='cell' if cell else 'point'))
 
@@ -337,7 +337,7 @@ def probe(view, params):
     grid, j = _grid(view), job.current()
     xyz, tokens = _points(params.get('points')), params.get('tokens')
     if not isinstance(tokens, (list, tuple)) or not tokens:
-        raise ValueError('Select at least one SU2 point field.')
+        raise ValueError('Select at least one point field.')
     rows, positions, labels = [], [], []
     for i, point in enumerate(xyz.tolist()):
         j.checkpoint()

@@ -187,6 +187,10 @@ def macros_save(path, macros) -> dict:
 
 
 # --------------------------------------------------------------------------- window operations
+def _view_delete(view) -> dict:
+    return host.call(PART, 'deleteView', view=view)
+
+
 def _live(op_id: str, method: str, params: Iterable[Param] = (), *, result: str = 'object',
           description: str = '', errors: Iterable[str] = (), writes: bool = False, transaction: str = 'none',
           long_running: bool = False, check=None, source: str = '') -> Operation:
@@ -228,10 +232,10 @@ def _check_sweep(axis='X', steps=60):
 
 
 def _check_shot(action, folder=None, format=None, scale=None, quality=None, dpi=None, samples=None,
-                transparent=None, white_paper=None, legend=None, annotations=None):
+                transparent=None, white_paper=None, legend=None, annotations=None, name=None):
     _range('scale', scale, 1, 8)
     _range('quality', quality, 50, 100)
-    _range('dpi', dpi, 72, 2400)
+    _range('dpi', dpi, 0, 2400)
     _range('samples', samples, 0, 64)
     if folder is not None and (not isinstance(folder, str) or not folder.strip()):
         raise _bad('folder', 'empty', 'folder is a folder path (null: the page\'s)')
@@ -239,7 +243,7 @@ def _check_shot(action, folder=None, format=None, scale=None, quality=None, dpi=
         raise _bad('format', 'wrong_type', 'format is a file suffix such as .png (see results.scenes.state)')
     return {'action': action, 'folder': folder, 'format': format, 'scale': scale, 'quality': quality, 'dpi': dpi,
             'samples': samples, 'transparent': transparent, 'white_paper': white_paper, 'legend': legend,
-            'annotations': annotations}
+            'annotations': annotations, 'name': name}
 
 
 def _check_montage(action, columns=None, captions=None):
@@ -325,6 +329,18 @@ def operations() -> list:
                           '(workspace.scene.save) under this name, then the new scene completed with the live '
                           'opacity, camera, colour scale, background, lights and annotations '
                           '(results.scenes.update). Result {scene, name, members, camera_json}'),
+        _live('results.scenes.view_rename', 'renameView',
+              (Param('view', 'string', description='the name of a saved view of the shown graphic'),
+               Param('name', 'string', description='the new name (stripped; a blank or used one is refused)')),
+              writes=True, transaction='layer', errors=('not_found',),
+              description='edit: Rename... on the card of a saved view. The same name writes nothing. '
+                          'Result {view, renamed}'),
+        Operation('results.scenes.view_delete', FAMILY, _view_delete,
+                  (Param('view', 'string', description='the name of a saved view of the shown graphic'),),
+                  result='object', errors=('confirm_required', 'not_found', 'precondition_failed', 'validation_failed'),
+                  writes=True, destructive=True, transaction='layer', needs_case=False,
+                  description='edit: Delete on the card of a saved view. The graphic is kept. Result {removed}',
+                  source=f'window:{PART}.deleteView'),
         _live('results.scenes.camera_path', 'cameraPath',
               (Param('mode', 'string', choices=CAMERA_PATH_MODES,
                      description='preview: fly the camera through the key views; save: store the path and add a '
@@ -353,11 +369,12 @@ def operations() -> list:
                _opt('folder', 'string', 'the screenshot folder (null: the page\'s)', kind='path_out'),
                _opt('format', 'string', 'the file suffix (.png, .jpg, ...; null: the page\'s)'),
                _opt('scale', 'integer', '1..8'), _opt('quality', 'integer', 'JPEG quality 50..100'),
-               _opt('dpi', 'integer', '72..2400'), _opt('samples', 'integer', 'anti-aliasing 0..64 (0: off)'),
+               _opt('dpi', 'integer', '72..2400 (0: not written)'), _opt('samples', 'integer', 'anti-aliasing 0..64 (0: off)'),
                _opt('transparent', 'boolean', 'transparent background (null: the page\'s)'),
                _opt('white_paper', 'boolean', 'white background and dark text (null: the page\'s)'),
                _opt('legend', 'boolean', 'draw the colour legends (null: the page\'s)'),
-               _opt('annotations', 'boolean', 'draw the annotations (null: the page\'s)')),
+               _opt('annotations', 'boolean', 'draw the annotations (null: the page\'s)'),
+               _opt('name', 'string', 'the file name (null: the page\'s; "": the next numbered file)')),
               check=_check_shot, errors=('execution_failed',),
               description='Screenshot tab: set the options given (null keeps the page\'s), then Save screenshot '
                           'or Copy to clipboard. Result {action, path | copied, options}'),

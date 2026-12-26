@@ -1,6 +1,6 @@
 """Component fields for the existing Case Tools FFD record dialog."""
 import re
-from PySide6.QtWidgets import QWidget,QLabel,QComboBox,QLineEdit,QGridLayout
+from PySide6.QtWidgets import QWidget,QLabel,QComboBox,QLineEdit,QGridLayout,QPushButton
 from core.su2model.objects.design import box_orientation_ok,box_layout
 
 
@@ -11,8 +11,10 @@ class ComponentError(ValueError):
 
 
 class BoxFields(QWidget):
-    def __init__(self,old,numeric,system):
+    def __init__(self,old,numeric,system,spatial=False,unit='m',boundaries=(),points=None):
+        """``spatial``: the mesh is 3D, so a new box starts as 3D. ``points(name)`` gives the points of a boundary."""
         super().__init__()
+        self.points_of=points
         self.numeric=numeric
         self.system=system
         layout=QGridLayout(self)
@@ -30,7 +32,7 @@ class BoxFields(QWidget):
         self.points=[]
         self.degrees=[]
         for j,name in enumerate('XYZ'):
-            head=QLabel(name)
+            head=QLabel(f'{name} ({unit})' if system in (None,'CARTESIAN') else name)
             layout.addWidget(head,1,j+1)
             self.axes.append(head)
             layout.setColumnStretch(j+1,1)
@@ -60,13 +62,45 @@ class BoxFields(QWidget):
             self.degrees.append(box)
         self.note=QLabel(wordWrap=True)
         layout.addWidget(self.note,12,0,1,4)
+        self.boundary=None
+        if boundaries and points is not None:
+            self.boundary=QComboBox()
+            self.boundary.setObjectName('ffd.boundary')
+            self.boundary.addItems(boundaries)
+            self.margin=QLineEdit('0')
+            self.margin.setObjectName('ffd.margin')
+            self.margin.setAccessibleName(f'Margin ({unit})')
+            self.fill_button=QPushButton('Fill corners')
+            self.fill_button.setAutoDefault(False)
+            self.fill_button.clicked.connect(self.fill_around)
+            for row,(label,widget) in enumerate((('Around the boundary',self.boundary),(f'Margin ({unit})',self.margin)),13):
+                layout.addWidget(QLabel(label,wordWrap=True),row,0)
+                layout.addWidget(widget,row,1,1,3)
+            layout.addWidget(self.fill_button,15,1,1,3)
         for box in self.points+self.degrees:
             box.textChanged.connect(self.hint)
         # Keep all fields visible if an imported planar record carries Z or K.
-        if coords and (any(coords[2:24:3]) or any(coords[12:24]) or (degree and degree[2])):
+        if (spatial and not coords) or coords and (any(coords[2:24:3]) or any(coords[12:24]) or (degree and degree[2])):
             self.dimension.setCurrentIndex(1)
         self.dimension.currentIndexChanged.connect(self.refresh)
         self.refresh()
+
+    def fill_around(self):
+        from .ffd_preview import around
+        if not self.numeric(self.margin.text()):
+            self.note.setText('Enter one finite number for the margin.')
+            self.note.show()
+            return
+        try:
+            coords=around(self.points_of(self.boundary.currentText()),float(self.margin.text()),
+                          self.dimension.currentIndex()==0)
+        except ValueError as exc:
+            self.note.setText(str(exc))
+            self.note.show()
+            return
+        for i,box in enumerate(self.points):
+            if i<len(coords) and box not in (self.unused() if self.dimension.currentIndex()==0 else ()):
+                box.setText(f'{coords[i]:.10g}')
 
     def unused(self):
         return [b for i,b in enumerate(self.points) if i>=12 or i%3==2]+[self.degrees[2]]
@@ -117,11 +151,11 @@ class BoxFields(QWidget):
         else:
             text=''
             if self.dimension.currentIndex()==1 and box_layout(coords)=='2d':
-                text='SU2 reads this box as 2D because corners 5 through 8 are zero.'
+                text='The solver reads this box as 2D because corners 5 through 8 are zero.'
             elif self.system in (None,'CARTESIAN') and not box_orientation_ok(coords):
-                text='Check corner order. SU2_DEF expects the first four corners counterclockwise with the normal pointing into the box.'
+                text='Check corner order. The mesh deformation run expects the first four corners counterclockwise with the normal pointing into the box.'
         if self.surplus:
-            text=(text+' The configuration has more than 24 coordinates here. SU2 does not read the others, and saving '
+            text=(text+' The configuration has more than 24 coordinates here. The solver does not read the others, and saving '
                   'a change removes them.').strip()
         self.note.setText(text)
         self.note.setVisible(bool(text))

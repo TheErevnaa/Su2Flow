@@ -6,8 +6,8 @@ FoamFlow 1.1.7 gives every vector its own X, Y, Z boxes, so no box is made here.
 from functools import wraps
 import re
 
-from PySide6.QtCore import QEvent, QObject
-from PySide6.QtWidgets import QBoxLayout, QCheckBox, QScrollArea
+from PySide6.QtCore import QEvent, QObject, QTimer
+from PySide6.QtWidgets import QBoxLayout, QCheckBox, QHBoxLayout, QScrollArea, QVBoxLayout
 
 _NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?")
 ROWS = {
@@ -89,48 +89,60 @@ class _ViewAids(QObject):
 
 
 class _Footer(QObject):
-    """Wrap the original three captions together when the buttons narrow."""
+    """The first footer row: each caption on one line; what does not fit goes into a further row."""
 
     def __init__(self, editor):
         super().__init__(editor)
+        self.editor = editor
         self.buttons = [
             editor._advancedButton,
             editor._copySettingsButton,
             editor._propertyTools.resetButton,
         ]
-        self.captions = [b.text() for b in self.buttons]
-        self.heights = [(b.minimumHeight(), b.maximumHeight()) for b in self.buttons]
-        self.wrapped = None
-        for button, caption in zip(self.buttons, self.captions):
-            if not button.accessibleName():
-                button.setAccessibleName(caption)
-            button.installEventFilter(self)
+        self.box = editor.findChild(QVBoxLayout, "results.graphicEditor.footer")
+        first = self.box.itemAt(0).layout()
+        self.rows = [first]
+        for index in range(1, len(self.buttons)):      # further rows, empty while the first one holds all
+            extra = QHBoxLayout()
+            self.box.insertLayout(index, extra)
+            self.rows.append(extra)
+        self.placed = [len(self.buttons), 0, 0]
+        self.later = QTimer(self)       # the rows are not rebuilt inside the layout's own resize
+        self.later.setSingleShot(True)
+        self.later.timeout.connect(self.update)
+        for watched in (editor, *self.buttons):
+            watched.installEventFilter(self)
         self.update()
 
     def update(self):
-        wrap = any(
-            b.width() < b.fontMetrics().horizontalAdvance(text) + 24
-            for b, text in zip(self.buttons, self.captions)
-        )
-        if self.wrapped == wrap:
+        outer = self.editor.layout().contentsMargins()
+        inner = self.box.contentsMargins()
+        width = (self.editor.width() - outer.left() - outer.right()
+                 - inner.left() - inner.right())
+        spacing = max(0, self.rows[0].spacing())
+        groups, used = [[]], 0
+        for button in self.buttons:
+            need = 0 if button.isHidden() else button.sizeHint().width() + spacing
+            if groups[-1] and used + need > width + spacing:
+                groups.append([])
+                used = 0
+            groups[-1].append(button)
+            used += need
+        placed = [len(group) for group in groups]
+        placed += [0] * (len(self.rows) - len(placed))
+        if placed == self.placed:
             return
-        self.wrapped = wrap
-        for button, caption, (low, high) in zip(
-            self.buttons, self.captions, self.heights
-        ):
-            if wrap:
-                button.setText(caption.replace(" ", "\n", 1))
-                height = button.fontMetrics().lineSpacing() * 2 + 14
-                button.setMaximumHeight(max(height, high))
-                button.setMinimumHeight(max(height, low))
-            else:
-                button.setText(caption)
-                button.setMinimumHeight(low)
-                button.setMaximumHeight(high)
+        for row in self.rows:
+            for button in self.buttons:
+                row.removeWidget(button)
+        self.placed = placed
+        for row, group in zip(self.rows, groups):
+            for button in group:
+                row.addWidget(button, 1)
 
     def eventFilter(self, obj, event):
-        if event.type() in (QEvent.Resize, QEvent.Show, QEvent.FontChange):
-            self.update()
+        if event.type() in (QEvent.Resize, QEvent.Show, QEvent.Hide, QEvent.FontChange):
+            self.later.start(0)
         return False
 
 

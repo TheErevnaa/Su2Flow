@@ -75,10 +75,10 @@ def audit(case,scope='master'):
     except ValueError as exc:
         errors.append(key+' / '+str(exc))
     if 'EXPERIMENTAL' in options:
-        notes.append('SA_OPTIONS includes EXPERIMENTAL. SU2 skips standard correction compatibility checks.')
+        notes.append('SA_OPTIONS includes EXPERIMENTAL. The solver skips standard correction compatibility checks.')
     lost=set(options or ())&{'VORTICITY','KATO-LAUNDER','UQ'}
     if model=='SST' and lost and set(options)&{'COMPRESSIBILITY-WILCOX','COMPRESSIBILITY-SARKAR'}:
-        notes.append(f'{key} / The compressibility correction replaces the production term of {min(lost)}. SU2 uses the plain strain '
+        notes.append(f'{key} / The compressibility correction replaces the production term of {min(lost)}. The solver uses the plain strain '
                      'rate. Choose one of them. (option_structure.hpp 1222-1225)')
     for field,(label,_) in INPUTS[model].items():
         try:

@@ -30,7 +30,8 @@ DIRECT = frozenset({
     'results.graphics.kinds', 'results.graphics.set_time', 'results.graphics.value_range',
     'results.plots.kinds', 'results.plots.validate', 'results.plots.series_options',
     'results.media.validate_video', 'results.surfaces.prefs_set', 'workspace.quantities.definition.save',
-    'app_settings.solver_environment.get', 'app_settings.solver_environment.validate'})
+    'app_settings.solver_environment.get', 'app_settings.solver_environment.set',
+    'app_settings.solver_environment.validate'})
 
 
 def _error(path, code, message, **details):
@@ -58,7 +59,7 @@ def _kinds(window, carrier_ctx):
         mesh = su2_results.active(window)
         state['mesh'] = (mesh, '' if mesh else 'Load an SU2 mesh first.')
         if not ready(window):
-            base = (False, 'Load an SU2 point solution first.')
+            base = (False, 'Load a point solution first.')
         elif not _user_surfaces():
             base = (False, 'No surface exists yet. Create one in Results.')
         else:
@@ -86,7 +87,7 @@ def _frame(window, time):
     from .series import time_key
     keys = times(window)['seconds']
     if not keys:
-        raise ValueError('Load an SU2 time series first. A steady result has no times to switch.')
+        raise ValueError('Load a time series first. A steady result has no times to switch.')
     if time is None or time == 'latest':
         return max(keys, key=Decimal)
     wanted = Decimal(time_key(time))
@@ -123,7 +124,7 @@ async def _value_range(window, graphic_id, mode):
         from su2flow_ui.base.render.all_times_range import allTimesRange
         used = sorted(times(window)['seconds'], key=Decimal)
         if not used:
-            raise ValueError('Load an SU2 time series first. Use current for a steady result.')
+            raise ValueError('Load a time series first. Use current for a steady result.')
         found = await allTimesRange(graphic)
         if found is None:
             raise ValueError('No loaded SU2 frame has the field of this graphic.')
@@ -337,7 +338,10 @@ if [ -z "$d" ]; then p=$(command -v SU2_CFD) && d=$(dirname "$(readlink -f "$p")
 echo "DIR $d"
 for t in ''' + ' '.join(TOOLS) + '''; do [ -x "$d/$t" ] && echo "TOOL $t"; done
 command -v mpirun >/dev/null && echo "MPI yes"
+[ -x "$d/SU2_CFD" ] && grep -q -a MPI_Init "$d/SU2_CFD" && echo "BUILD MPI"
+for b in mlp wall; do [ -x "$HOME/su2_v8.6.0/install-$b/bin/SU2_CFD" ] && echo "BUILD $b"; done
 command -v python3 >/dev/null && echo "MODULE python3"
+[ -x "$d/SU2_CFD" ] && { grep -aq "not compiled with MLPCpp enabled" "$d/SU2_CFD" && echo "MLP no" || echo "MLP yes"; }
 for m in numpy scipy; do python3 -c "import $m" </dev/null >/dev/null 2>&1 && echo "MODULE $m"; done
 [ -x "$d/SU2_CFD" ] && "$d/SU2_CFD" --help </dev/null 2>&1 | head -n 5 | sed 's/^/HELP /'
 exit 0'''
@@ -348,14 +352,13 @@ MISSING = {'SU2_DEF': 'Mesh deformation and optimization', 'SU2_GEO': 'Optimizat
 
 
 def _environment():
-    from .local_runtime import distribution
+    from .local_runtime import distribution, program_folder, stored
     windows = sys.platform == 'win32'
-    own = os.environ.get('SU2FLOW_WSL_RUN' if windows else 'SU2_RUN') or None
     return dict(backend='wsl' if windows else 'native', distribution=distribution() if windows else None,
-                bin_dir=own, required_version='8.6.0',
+                bin_dir=program_folder(), required_version='8.6.0',
                 search=['bin_dir', 'SU2_CFD on PATH', '~/su2_v8.6.0/install/bin'],
                 variables=['SU2FLOW_WSL_DISTRO', 'SU2FLOW_WSL_RUN'] if windows else ['SU2_RUN'],
-                stored=False)
+                stored=bool(stored()))
 
 
 def _environment_values(values):
@@ -400,7 +403,10 @@ def _probe(env, timeout=60):
         data = output.read(65536)
     if code:
         raise ValueError(f'The solver check failed. {_message(data) or f"Code {code}."}')
-    return _probed(data.decode('utf8', 'replace'))
+    found = _probed(data.decode('utf8', 'replace'))
+    from .solver_build import learn
+    learn(env, found['mlpcpp'])
+    return found
 
 
 def _probed(text):
@@ -422,8 +428,23 @@ def _probed(text):
     found = {*tools, *modules}
     limits = [f'{name} was not found. {use} cannot run.' for name, use in MISSING.items()
               if name not in found and ('python3' in modules or name not in ('numpy', 'scipy'))]
-    return dict(bin_dir=next((line[4:] for line in lines if line.startswith('DIR ')), None), version=version,
-                tools=tools, modules=modules, mpirun='MPI yes' in lines, problems=problems, limits=limits)
+    mlpcpp = 'MLP yes' in lines if 'MLP yes' in lines or 'MLP no' in lines else None
+    if mlpcpp is False:
+        limits.append('This SU2 was built without MLPCpp. Fluid data from neural networks cannot be used.')
+    return dict(mlpcpp=mlpcpp, bin_dir=next((line[4:] for line in lines if line.startswith('DIR ')), None), version=version,
+                tools=tools, modules=modules, mpirun='MPI yes' in lines, problems=problems, limits=limits,
+                builds=[line[6:] for line in lines if line.startswith('BUILD ')])
+
+
+def _save_environment(values):
+    """Store the values for every later run. A value left out or empty goes back to the environment variable or default."""
+    from su2flow_ui.coredb.app_settings import AppSettings
+    values = {k: v for k, v in values.items() if v not in (None, '')} if isinstance(values, dict) else values
+    _environment_values(values)
+    AppSettings.setSolverEnvironment(values)
+    if AppSettings.getSolverEnvironment() != values:
+        raise ValueError('The settings file could not be written. The solver environment is unchanged.')
+    return _environment()
 
 
 async def _validate_environment(values, confirm):
@@ -434,6 +455,9 @@ async def _validate_environment(values, confirm):
                          + (', which can start the WSL distribution.' if env['backend'] == 'wsl' else '.'))
     confirmed(confirm, 'check the solver')
     found = await asyncio.to_thread(_probe, env)
+    asked = (values or {}).get('bin_dir')
+    if asked and found.get('bin_dir') and found['bin_dir'] != asked.rstrip('/'):
+        found['problems'] = found['problems'] + [f'SU2_CFD was not taken from {asked}.']
     return dict(ok=not found['problems'], checked=True, environment=env, **found)
 
 
@@ -700,11 +724,19 @@ def commands(window):
         except OSError as exc:
             raise ValueError(f'The file browser could not be opened. {exc}') from exc
 
-    @described('object', 'Where SU2 runs. Set by environment variables of SU2Flow, not stored in the settings.')
+    @described('object', 'Where SU2 runs. stored is true when a value was saved in the settings. Else the environment '
+                         'variables count, then the defaults.')
     def environment():
         return _environment()
 
-    @described('object', 'ok, checked, version, tools, mpirun and problems. ok is null without confirm.',
+    @described('object', 'Where SU2 runs from now on.',
+               values=dict(type='object', nullable=False, description='distribution and bin_dir. A value left out goes back to the '
+                                                      'environment variable or the default.'), confirm=CONFIRM)
+    def set_environment(values, confirm=False):
+        confirmed(confirm, 'save the solver environment')
+        return _save_environment(values)
+
+    @described('object', 'ok, checked, version, tools, mpirun, mlpcpp and problems. ok is null without confirm.',
                values=dict(type='object', nullable=True,
                            description='distribution and bin_dir to check instead of those in use. Not stored.'),
                confirm=dict(type='boolean', description='True starts SU2_CFD --help, and WSL on Windows.'))
@@ -736,6 +768,7 @@ def commands(window):
         'results.surfaces.prefs_set': prefs_set, 'workspace.quantities.definition.save': save_definition,
         'monitoring.log.read': read_log, 'case_tools.folder.open': open_folder,
         'app_settings.solver_environment.get': environment,
+        'app_settings.solver_environment.set': set_environment,
         'app_settings.solver_environment.validate': validate_environment,
         'initialization.restart_interpolation.get': map_get,
         'general.steady_result.plan': steady_plan, 'general.steady_result.to_initial': steady_apply}

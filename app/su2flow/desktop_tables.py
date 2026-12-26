@@ -6,6 +6,7 @@ from PySide6.QtCore import QAbstractTableModel,Qt,QModelIndex
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QComboBox,QPushButton,
     QFileDialog,QTableView,QLabel,QDialog,QMessageBox,QStyle,QStyleOptionComboBox,QStylePainter)
 from su2flow_ui.app import app
+from . import run_table_view
 from .boundary_names import shown
 from . import run_tables
 
@@ -23,13 +24,13 @@ class NumericTable(QAbstractTableModel):
             parameters='  '.join(map(str,entry.get('parameters',())))
             return (f"Row {row+1} · {entry['label']} · VARIABLE {entry['variable']}\n"
                     f"Parameters  {parameters}\nDesign scale  {entry['scale']}\n"
-                    "Raw SU2_DOT values from the CSV. No additional scaling applied.")
+                    "Raw gradient projection values from the CSV. No additional scaling applied.")
         location=' · '.join(f'{axis} = {index}' for axis,index in zip('ijk',entry['indices']))
         direction='  '.join(str(value) for value in entry['direction'])
         return (f"Row {row+1} · {entry['label']} · VARIABLE {entry['variable']}\n"
                 f"FFD box {entry['box']} · {location}\n"
                 f"Direction  {direction}\nDesign scale  {entry['scale']}\n"
-                "Raw SU2_DOT values from the CSV. No additional scaling applied.")
+                "Raw gradient projection values from the CSV. No additional scaling applied.")
 
     def columnCount(self,parent=QModelIndex()):
         return 0 if parent.isValid() else len(self.columns)
@@ -40,7 +41,10 @@ class NumericTable(QAbstractTableModel):
     def data(self,index,role=Qt.DisplayRole):
         if role==Qt.DisplayRole and index.isValid():
             value=self.arrays[index.column()][index.row()]
-            return f'{value:.12g}' if math.isfinite(value) else '—'
+            return run_table_view.short(value)
+        if role==Qt.ToolTipRole and not self.components and index.isValid():
+            value=self.arrays[index.column()][index.row()]
+            return repr(float(value))
         if role==Qt.ToolTipRole and self.components and index.isValid():
             value=self.arrays[index.column()][index.row()]
             return f'{self.columns[index.column()]} = {value}\n'+self._ffd_tip(index.row())
@@ -83,7 +87,7 @@ class TableSelector(QComboBox):
             painter.end()
 
 class Tables(QWidget):
-    def __init__(self,window):
+    def __init__(self,window,root=None):
         super().__init__()
         self.window=window
         layout=QVBoxLayout(self)
@@ -145,7 +149,12 @@ class Tables(QWidget):
             row.addWidget(button)
         row.addWidget(self.draw)
         layout.addLayout(row)
-        self.latest()
+        if root is None or root==window.su2_job.folder:
+            self.latest()
+        else:
+            self.history.follow=False
+            self.root=Path(root)
+            self.refresh()
 
     def latest(self):
         self.history.follow=True
@@ -154,7 +163,7 @@ class Tables(QWidget):
         self.refresh()
 
     def choose(self):
-        root=QFileDialog.getExistingDirectory(self,'SU2 results folder',str(self.root or ''))
+        root=QFileDialog.getExistingDirectory(self,'Results folder',str(self.root or ''))
         if root:
             self.history.follow=False
             self.root=Path(root)
@@ -195,7 +204,7 @@ class Tables(QWidget):
         self.acoustic.setToolTip('')
         self.save_spectrum.setEnabled(False)
         if not name:
-            self.note.setText('Choose a run folder with SU2 CSV files or a multizone console.log.')
+            self.note.setText('Choose a run folder with CSV files or a multizone console.log.')
             return
         try:
             if data is None:
@@ -207,12 +216,7 @@ class Tables(QWidget):
             self.acoustic.setToolTip(reason)
             self.model=NumericTable(data)
             self.table.setModel(self.model)
-            header=self.table.horizontalHeader()
-            metrics=header.fontMetrics()
-            for i,label in enumerate(data):
-                width=min(420,metrics.horizontalAdvance(label)+32)
-                if header.sectionSize(i)<width:
-                    header.resizeSection(i,width)
+            run_table_view.share_width(self.table)
             self.note.setText(run_tables.summary(data))
             self.x.addItems(list(data))
             self.y.addItems(list(data))
@@ -230,7 +234,12 @@ class Tables(QWidget):
                 axes=run_tables.zone_history.AXES
                 self.x.setCurrentText('Screen_Row' if 'Time_Iter' in data else 'Outer_Iter')
                 self.y.setCurrentText(next((key for key in data if key not in axes),'Outer_Iter'))
-                self.note.setText(run_tables.summary(data)+' · Console precision. Labels may be shortened by SU2. Column numbers distinguish repeated labels.')
+                self.note.setText(run_tables.summary(data)+' · Console precision. Labels may be shortened by the solver. Column numbers distinguish repeated labels.')
+            if self.x.currentText() in ('Inner_Iter','Outer_Iter','Screen_Row','Time_Iter') or 'Inner_Iter' in data:
+                if self.x.currentText()!='EVALUATION':
+                    self.x.setCurrentText(run_table_view.start_axis(data,self.x.currentText()))
+            elif not run_table_view._varies(data[self.x.currentText()]):
+                self.x.setCurrentText(run_table_view.start_axis(data))
             self.draw.setEnabled(len(data)>1)
             self.history.configure(name)
             self.stations.setVisible(run_tables.station_candidate(data))
@@ -427,6 +436,12 @@ class Tables(QWidget):
                 QMessageBox.warning(self,'Export spectrum',shown(exc))
 
     def plot(self):
+        dock=self._plot()
+        if dock is not None:
+            run_table_view.show_chart(self.window,dock)
+        return dock
+
+    def _plot(self):
         try:
             x,y=self.x.currentText(),self.y.currentText()
             acoustic=self.y.currentData()
@@ -491,14 +506,15 @@ class Tables(QWidget):
                 return dock
             return self.window.openPlotDock(title,frame,False)
         except Exception as exc:
-            QMessageBox.warning(self,'SU2 plot',shown(exc))
+            QMessageBox.warning(self,'Plot',shown(exc))
 
-def browse(window):
+def browse(window,root=None):
+    """The run tables of the latest run, or of the run folder ``root``."""
     dialog=QDialog(window)
-    dialog.setWindowTitle('SU2 run tables')
+    dialog.setWindowTitle('Run tables')
     dialog.resize(840,540)
     layout=QVBoxLayout(dialog)
-    layout.addWidget(Tables(window))
+    layout.addWidget(Tables(window,root))
     window._dialog=dialog
     dialog.show()
 
@@ -507,12 +523,12 @@ def install(cls):
     init=cls.__init__
     def setup(window):
         init(window)
-        window._ui.menuCaseTools.addAction('SU2 run tables…',lambda:browse(window))
+        window._ui.menuCaseTools.addAction('Run tables…',lambda:browse(window))
     cls.__init__=setup
     editor_init=PlotEditor.__init__
     def editor_setup(editor,*args,**kwargs):
         editor_init(editor,*args,**kwargs)
-        button=QPushButton('SU2 run tables…')
+        button=QPushButton('Run tables…')
         button.clicked.connect(lambda:browse(app.window))
         editor.tab('time').layout().itemAt(0).layout().addWidget(button)
     PlotEditor.__init__=editor_setup

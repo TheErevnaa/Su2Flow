@@ -33,7 +33,7 @@ def read(case):
         or get("DIFFUSIVITY_MODEL") != "FLAMELET"
     ):
         raise ValueError(
-            "Open a single-zone direct SU2 flamelet configuration. For nonreacting mass fractions use Species & Combustion."
+            "Open a single-zone direct flamelet configuration. For nonreacting mass fractions use Species & Combustion."
         )
     if (
         get("MARKER_WALL_SPECIES")
@@ -41,7 +41,7 @@ def read(case):
         or get("FLAME_INIT_METHOD") != "NONE"
         or get("SPARK_REACTION_RATES")
     ):
-        raise ValueError("Review wall species, ignition and profile dependencies in SU2 settings.")
+        raise ValueError("Review wall species, ignition and profile dependencies under More settings.")
     controls = get(CONTROLS) or ()
     names = get(NAMES) or ()
     sources = get(SOURCES) or ()
@@ -54,10 +54,10 @@ def read(case):
         or len(initial) != size
         or size > 20
     ):
-        raise ValueError("Check scalar counts, initial values and source pairs in SU2 settings.")
+        raise ValueError("Check scalar counts, initial values and source pairs under More settings.")
     bounds = [get(k) or () for k in BOUNDS]
     if (get("SPECIES_CLIPPING") or any(bounds)) and any(len(v) != size for v in bounds):
-        raise ValueError("Use matching minimum and maximum lists in SU2 settings.")
+        raise ValueError("Use matching minimum and maximum lists under More settings.")
     inlets = get(INLETS) or ()
     markers = [r.marker for r in get("MARKER_INLET") or ()]
     if (
@@ -65,7 +65,7 @@ def read(case):
         or sorted(markers) != sorted(r.marker for r in inlets)
         or any(len(r.values) != size for r in inlets)
     ):
-        raise ValueError("Align all inlet species rows with the inlets in SU2 settings.")
+        raise ValueError("Align all inlet species rows with the inlets under More settings.")
     return [
         Scalar(
             name,
@@ -87,7 +87,7 @@ def changes(case, rows):
     names = [r.name for r in rows]
     if len(names) + n > 20:
         raise ValueError(
-            "SU2 supports at most 20 transported scalars including the controlling variables."
+            "The solver supports at most 20 transported scalars including the controlling variables."
         )
     if get("RESTART_SOL") and [r.name for r in previous] != names:
         raise ValueError("Turn off restart before changing the scalar names or count.")

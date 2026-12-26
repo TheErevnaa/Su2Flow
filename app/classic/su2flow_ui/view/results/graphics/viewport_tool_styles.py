@@ -55,7 +55,8 @@ class RubberBand:
         self._lines.Modified()
         self._poly.Modified()
         if not self._shown:
-            self._renderer.AddViewProp(self.actor)
+            from widgets.rendering.tool_marks import mark
+            self._renderer.AddViewProp(mark(self.actor))
             self._shown = True
 
     def hide(self):

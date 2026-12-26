@@ -55,6 +55,11 @@ QPushButton:default {
 QPushButton:default:hover {
     background: {{color.accent.hover}};
 }
+QPushButton:default:disabled {
+    background: {{color.bg.elevated}};
+    color: {{color.text.disabled}};
+    border: 1px solid {{color.border}};
+}
 
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit, QAbstractSpinBox {
     background: {{color.bg.input}};
@@ -245,6 +250,9 @@ QMenu::item {
     padding: 5px 22px 5px 8px;
     border-radius: {{radius.sm}};
 }
+QMenu::item:disabled {
+    color: {{color.text.disabled}};
+}
 QMenu::item:selected {
     background: {{color.selection.bg}};
     color: {{color.selection.text}};
@@ -356,6 +364,19 @@ QRadioButton::indicator:checked:disabled {
     image: url({{icon.radioOn}});
 }
 /* Boundary Conditions: the eye of a marker; Run: the open / closed arrow of a section */
+/* Monitors: the ticks of the boundaries look like the other tick boxes */
+QTableWidget#su2_boundary_uses::indicator {
+    width: 16px;
+    height: 16px;
+    border: 2px solid {{color.border}};
+    border-radius: {{radius.sm}};
+    background: {{color.bg.input}};
+}
+QTableWidget#su2_boundary_uses::indicator:checked {
+    background: {{color.accent}};
+    border-color: {{color.accent}};
+    image: url(:/icons/checkmark.svg);
+}
 QTreeWidget#boundaries::indicator:unchecked { image: url({{icon.eyeOff}}); }
 QTreeWidget#boundaries::indicator:checked { image: url({{icon.eye}}); }
 QGroupBox#userParametersGroup::indicator:unchecked { image: url({{glyph.chevronRight}}); }

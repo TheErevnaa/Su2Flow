@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from .boundary_names import label as boundary_name,shown
 
 EXPLICIT=re.compile(r'SU2 needs an explicit value here \([^)]*\); set it before writing')
+ADJOINT=('DISCRETE_ADJOINT','CONTINUOUS_ADJOINT')
 INTERNAL=re.compile(r'; it applies when .*\bis_\w.*',re.S)      # names of the generator that no page shows
 
 
@@ -12,21 +13,20 @@ def _place(session,item):
     """Zone and field of one diagnostic."""
     zones=session.zones()
     several=len(session.case.scopes())>1
-    where=zones.get(item.scope,'Master' if item.scope=='master' else '') if several else ''
+    where=zones.get(item.scope,'Whole case' if item.scope=='master' else '') if several else ''
     label=''
     if item.key:
         label=item.key
         if session.schema.has(item.key):
             spec=session.schema.get(item.key)
-            label=(boundary_name(item.key) if 'MARKER' in item.key else f'{spec.label} ({item.key})' if spec.label
-                   else item.key)
+            label=(boundary_name(item.key) if 'MARKER' in item.key else spec.label or item.key)
     return ' · '.join(filter(None,(where,label)))
 
 
 def refusals(session):
     """The errors for which the run check refuses this case, as rows of config.validate."""
     from .staging import prepare
-    adjoint=session.case.get('MATH_PROBLEM').value in ('DISCRETE_ADJOINT','CONTINUOUS_ADJOINT')
+    adjoint=session.case.get('MATH_PROBLEM').value in ADJOINT
     try:
         # Files that the user names at the start of the run are no matter of the settings.
         errors=prepare(session,mode='adjoint' if adjoint else 'direct',extras=['named-at-the-run'])[0]['errors']
@@ -43,13 +43,10 @@ def refusals(session):
         yield dict(severity='error',code='run_check',message=' / '.join(parts),key=key,line=None,scope=scope)
 
 
-def diagnostics(session):
-    found=[]
-    for row in session.check_case():
-        text=EXPLICIT.sub('Choose a value. SU2 has no usable default here.',row['message'])
-        text=INTERNAL.sub('.',text)
-        found.append(': '.join(filter(None,(_place(session,SimpleNamespace(**row)),shown(text)))))
-    return list(dict.fromkeys(found))
+def _text(session,row):
+    text=EXPLICIT.sub('Choose a value. The solver has no usable default here.',row['message'])
+    text=INTERNAL.sub('.',text)
+    return ': '.join(filter(None,(_place(session,SimpleNamespace(**row)),shown(text))))
 
 
 def interfaces(session,window=None):
@@ -77,15 +74,97 @@ def interfaces(session,window=None):
     return found+[f'{key} / {name} is not a boundary of the loaded mesh.' for name,key in missing.items()]
 
 
-def problems(session,window=None):
+BOUNDARIES,RUN='MENU_SETUP_BOUNDARY_CONDITIONS','MENU_SOLUTION_RUN'
+
+
+def _row(severity,message,code='run_check',key=None,scope=None,page=None,place=None,box=None):
+    return dict(severity=severity,message=message,code=code,key=key,scope=scope,page=page,place=place,box=box)
+
+
+def window_rows(session,window,used=None):
+    """What the open mesh and the chosen SU2 build say about a run. ``used``: the run takes the loaded mesh."""
+    from . import input_folder,solver_build
+    from .structural_check import missing,missing_text
+    from .zone_meshes import staged
+    case,rows,mesh=session.case,[],getattr(window,'su2_geometry',None)
+    if solver_build.needed(case) and solver_build.lacks_mlp():
+        rows.append(_row('error',solver_build.TEXT,'solver_build',place='Settings › Solver Environment',box='Program folder'))
+    if mesh is None or getattr(window,'su2_raw_mesh',None) is None:
+        return rows
+    zones,loaded=len(case.zone_scopes()) or 1,len(mesh[1].zones)
+    if used is None:
+        used=input_folder.uses_loaded_mesh(window,case)
+    if zones>loaded and not staged(case,window.su2_raw_mesh):
+        separate=all('MESH_FILENAME' in case.keys(z) for z in case.zone_scopes())
+        if separate:
+            rows.append(_row('note',f'Only {loaded} of {zones} zone meshes are loaded. The run can start, but its results '
+                                    'are shown only when all are loaded. Use File > Load Mesh > zone meshes.','zone_mesh'))
+        elif used:
+            names=', '.join(session.zones().get(z,z) for z in case.zone_scopes()[loaded:])
+            rows.append(_row('error',f'No mesh for {names}. The loaded mesh has {loaded} zone{"s"*(loaded>1)}, the case has {zones}. '
+                                     'Load the meshes of all zones with File > Load Mesh > zone meshes.','zone_mesh'))
+    absent=missing(session,window) if used or zones>1 else None
+    if absent:
+        rows.append(_row('error',missing_text(case,absent),'boundary_missing',page=BOUNDARIES,
+                         place='Setup › Boundary Conditions',box=absent[0]))
+    return rows
+
+
+def _file_rows(window):
+    from .input_folder import overview
+    mode='adjoint' if window.su2_document.session.case.get('MATH_PROBLEM').value in ADJOINT else 'direct'
+    try:
+        rows=overview(window,mode)
+    except ValueError:
+        return []                       # a wrong file name, which the run check has told
+    say=dict(missing='The input file {} was not found.',unclear='Different files have the name {}. Choose one.')
+    return [_row('error',say[r['state']].format(r['name'])+' Use Browse under Input Files on the Run page.','input_file',
+                 page=RUN,place='Solution › Run',box=r['name']) for r in rows if r['state'] in say]
+
+
+def _case_rows(session):
+    refused=list(refusals(session))
+    def stops(row):
+        return row['code']=='run_check' or any(row['message'] in r['message'] and r['scope'] in (None,row['scope'])
+                                               for r in refused)
+    rows=[_row('error' if stops(row) else 'note',_text(session,row),row['code'],row['key'],row['scope'])
+          for row in session.check_case(refused)]
+    if not session.case.is_set('SOLVER','master') and not any(r['key']=='SOLVER' for r in rows):
+        rows.append(_row('error','Select an solver before starting a run.',key='SOLVER',scope='master'))
+    return rows
+
+
+def blockers(session,window=None):
+    """The one list of the check: the errors that stop a run first, then the notes, each with its page and box."""
+    from .case_cache import of
     from .structural_check import problems as structural
-    return diagnostics(session)+interfaces(session,window)+structural(session,window)
+    rows=[dict(row) for row in of(session,'check',lambda:_case_rows(session))]
+    if window is not None:
+        rows+=window_rows(session,window)+_file_rows(window)
+    rows+=[_row('note',text,'interface',key=text.partition(' / ')[0]) for text in interfaces(session,window)]
+    rows+=[_row('note',text,'structural',key='LINEAR_SOLVER_ITER' if 'linear solver' in text else 'MARKER_CLAMPED')
+           for text in structural(session)]
+    if window is not None:
+        from .optimization_pages import place
+        for row in rows:
+            if row['page'] is None and row['key'] and session.schema.has(row['key']):
+                row['page'],row['place']=(BOUNDARIES,'Setup › Boundary Conditions') if row['key'].startswith('MARKER_') else (
+                    place(session.nav,row['key']) or (None,None))
+                row['box']=session.schema.get(row['key']).label or row['key']
+    rows.sort(key=lambda row:row['severity']!='error')
+    return list({row['message']:row for row in reversed(rows)}.values())[::-1]
 
 
-def report(session,window=None):
-    found=problems(session,window)
-    lines=['\n\n'.join(found) if found else 'No problems found in the settings.']
+def problems(session,window=None):
+    return [row['message'] for row in blockers(session,window)]
+
+
+
+
+
+def remarks(session):
+    from .inlet_profile import report as profiles
+    lines=[*profiles(session)]
     if not session.case.is_set('MESH_FILENAME','master'):
         lines.append('MESH_FILENAME is not set. A run uses the loaded mesh. A configuration that you save for another program needs it.')
-    lines.append('This looks at the settings only. SU2 has not checked the case.')
-    return '\n\n'.join(lines)
+    return lines+['This looks at the settings only. The solver has not checked the case.']

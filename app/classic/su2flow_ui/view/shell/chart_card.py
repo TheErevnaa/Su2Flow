@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import logging
 import numpy as np
 from PySide6.QtCore import QElapsedTimer, QObject, QPointF, QRectF, QSize, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QFontMetrics, QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea, QSizePolicy,
     QToolButton, QVBoxLayout, QWidget,
@@ -138,10 +138,8 @@ class ChartWidgetSource(QObject):
             dock = _owningDock(self._chart)
         if dock is None:
             return
-        if hasattr(dock, 'toggleView'):
-            dock.toggleView(True)
-        if hasattr(dock, 'setAsCurrentTab'):
-            dock.setAsCurrentTab()
+        from .chart_pop_out import popOut
+        popOut(dock)
 
     # -- change detection --------------------------------------------------
     def _changeToken(self):
@@ -199,6 +197,19 @@ def monitorSources(monitorView: Any, dock: Any = None) -> List[ChartWidgetSource
 # Card
 # ---------------------------------------------------------------------------
 
+TEXT_FROM = 90          # a plot area lower than this shows the curve alone
+
+
+def curveRect(rect: QRectF, metrics: QFontMetrics, yTexts) -> QRectF:
+    """Where the curve is drawn: beside a strip for the Y values and above one for the X range."""
+    pad = 4.0
+    left, below = pad, 0.0
+    if rect.height() >= TEXT_FROM:
+        left += max(metrics.horizontalAdvance(t) for t in yTexts) + 4
+        below = metrics.height()
+    return QRectF(left, pad, max(rect.width() - left - pad, 1.0), max(rect.height() - 2 * pad - below, 1.0))
+
+
 class _PlotArea(QWidget):
     """Paints the decimated series. Mouse events pass to the card."""
 
@@ -244,35 +255,38 @@ class _PlotArea(QWidget):
             if xmax - xmin < 1e-300:
                 xmax = xmin + 1.0
             pad = 4.0
-            w = max(rect.width() - 2 * pad, 1.0)
-            h = max(rect.height() - 2 * pad, 1.0)
+            font = QFont(p.font())
+            font.setPointSize(max(font.pointSize() - 2, 6))
+            lo = 10 ** ymin if logY else ymin
+            hi = 10 ** ymax if logY else ymax
+            area = curveRect(rect, QFontMetrics(font), ('%.3g' % hi, '%.3g' % lo))
+            w, h = area.width(), area.height()
             # Quarter grid lines.
             gp = QPen(grid, 1, Qt.PenStyle.DotLine)
             p.setPen(gp)
             for i in range(1, 4):
                 gy = pad + h * i / 4.0
-                p.drawLine(QPointF(pad, gy), QPointF(pad + w, gy))
+                p.drawLine(QPointF(area.left(), gy), QPointF(area.right(), gy))
             for i, (name, x, y) in enumerate(drawn):
                 yy = self._ty(y, logY)
                 ok = np.isfinite(yy)
                 if not ok.any():
                     continue
-                px = pad + (x[ok] - xmin) / (xmax - xmin) * w
+                px = area.left() + (x[ok] - xmin) / (xmax - xmin) * w
                 py = pad + h - (yy[ok] - ymin) / (ymax - ymin) * h
                 poly = QPolygonF([QPointF(a, b) for a, b in zip(*_barCorners(card.source(), px, py, pad + h))])
                 pen = QPen(QColor(chart_style.seriesColor(i)), 1.5)
                 p.setPen(pen)
                 p.drawPolyline(poly)
-            font = QFont(p.font())
-            font.setPointSize(max(font.pointSize() - 2, 6))
+            if rect.height() < TEXT_FROM:
+                return                      # a low card shows the curve only
             p.setFont(font)
             p.setPen(fg)
-            lo = 10 ** ymin if logY else ymin
-            hi = 10 ** ymax if logY else ymax
-            p.drawText(QPointF(pad + 2, pad + 10), '%.3g' % hi)
-            p.drawText(QPointF(pad + 2, pad + h - 2), '%.3g' % lo)
+            left = QRectF(rect.left(), area.top(), area.left() - 4, h)
+            p.drawText(left, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop, '%.3g' % hi)
+            p.drawText(left, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom, '%.3g' % lo)
             label = '%.4g .. %.4g  %s' % (xmin, xmax, card.source().xLabel())
-            p.drawText(QRectF(rect.left(), rect.bottom() - 14, rect.width() - 4, 12),
+            p.drawText(QRectF(area.left(), area.bottom() + 1, w, rect.bottom() - area.bottom() - 1),
                        Qt.AlignmentFlag.AlignRight, label)
         finally:
             p.end()

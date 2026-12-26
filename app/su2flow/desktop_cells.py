@@ -11,7 +11,7 @@ PREFIX = 'results.cell_selections.'
 def _available(window):
     import su2_results
     if not su2_results.active(window):
-        raise ValueError('Load an SU2 mesh in this project first.')
+        raise ValueError('Load a mesh in this project first.')
 
 
 def frames(window, times):
@@ -28,14 +28,14 @@ def frames(window, times):
     if times is None:
         times='latest'
     if isinstance(times,bool) or not isinstance(times,(str,int,float)):
-        raise ValueError('Select a saved SU2 frame.')
+        raise ValueError('Select a saved frame.')
     mode = times if times in ('current','latest') else 'time'
     return qt.frames(window, dict(timeMode=mode,timeValue=times))
 
 
 def _region(window, region):
     if not region and len(window.su2_blocks) != 1:
-        raise ValueError('Select an explicit SU2 zone for this cell selection.')
+        raise ValueError('Select an explicit zone for this cell selection.')
     return qt.region(window, dict(region=region))
 
 
@@ -59,7 +59,7 @@ def sources(grid, physical):
                 continue
             comp=('',) if arr.GetNumberOfComponents()==1 else VECTOR_COMPONENTS
             out.append(ConditionSource('field',name,name,comp,'','',point_only=point,
-                        note='Average SU2 point values to cells.' if point else 'SU2 cell values.'))
+                        note='Average point values to cells.' if point else 'Cell values.'))
     return tuple(out)
 
 
@@ -79,7 +79,7 @@ def _section(window,definition,region):
         from .cgns_sections import resolve
         return resolve(window,region,definition.scope.zone)
     if definition.scope.kind not in ('region','box'):
-        raise ValueError('No verified SU2 cell groups. Choose a box, zone or verified CGNS section.')
+        raise ValueError('No verified cell groups. Choose a box, zone or verified CGNS section.')
 
 
 def _validate_fields(definition, offered):
@@ -87,14 +87,14 @@ def _validate_fields(definition, offered):
     for c in definition.conditions:
         q=c.quantity
         if q.kind=='expression':
-            raise ValueError('Choose a recorded SU2 field. An expression cannot be inferred from its name.')
+            raise ValueError('Choose a recorded field. An expression cannot be inferred from its name.')
         if q.kind=='cellVolume':
             if not any(s.kind=='cellVolume' for s in offered):
                 raise ValueError('Cell volume requires physical cubic metres.')
             continue
         spec=lookup.get(q.field)
         if spec is None:
-            raise ValueError(f'Unknown or ambiguous SU2 field {q.field}.')
+            raise ValueError(f'Unknown or ambiguous field {q.field}.')
         if q.component not in spec.components:
             raise ValueError(f'Choose an applicable component for {q.field}.')
         if spec.point_only and definition.pointData!='average':
@@ -112,7 +112,7 @@ def _evaluate(window,definition,grid,stamp):
     zones=mesh.zones
     zone=zones[0] if len(zones)==1 else next((z for z in zones if f'zone{z.zone_id}'==region),None)
     if zone is None:
-        raise ValueError('Choose a matching SU2 mesh zone.')
+        raise ValueError('Choose a matching mesh zone.')
     reference=original_grid(mesh,zone.zone_id)
     volume._check_frame(grid,reference,bool(getattr(window.su2_solution,'moving',False)),region,stamp)
     sizes,basis=volume._geometry(grid,run_units.axisymmetric(window,region))
@@ -152,7 +152,7 @@ def _single(window,service,target,time,include_ids):
 def _fields(fields,region):
     from su2flow_ui.services.results_api import cell_selections as api
     if not isinstance(fields,(list,tuple)):
-        raise ValueError('Supply a list of SU2 fields.')
+        raise ValueError('Supply a list of fields.')
     result=[]
     for i,item in enumerate(fields):
         if isinstance(item,dict):
@@ -161,10 +161,10 @@ def _fields(fields,region):
             item=api.FieldRef(**item)
         if isinstance(item,api.FieldRef) and (item.region not in ('',region) or item.phase
                 or item.source!='solver' or item.expression_id is not None):
-            raise ValueError('Choose recorded fields in the saved SU2 zone without phase or expression overrides.')
+            raise ValueError('Choose recorded fields in the saved zone without phase or expression overrides.')
         name,comp,expr=api._parse_field(item,i)
         if expr:
-            raise ValueError('Select a recorded SU2 report field.')
+            raise ValueError('Select a recorded report field.')
         label=f'{name}.{comp}' if comp else name
         result.append(api.ReportField(label,name,comp,'','','',''))
     return tuple(result)
@@ -186,7 +186,7 @@ def _report(window,service,ident,fields,times):
         for f in specs:
             choice=offered.get(f.field)
             if choice is None or f.component not in choice.components:
-                raise ValueError(f'Choose an available SU2 field and component for {f.label}.')
+                raise ValueError(f'Choose an available field and component for {f.label}.')
             reduction=evaluator.reduce(ev,grid,f.field,f.component)
             values.append(api.FieldValue(reduction.mean,reduction.integral,reduction.status,reduction.reason))
         rows.append(api.ReportRow(*_time(stamp),ev.status,ev.reason,ev.selectedCount,ev.scopedCount,
@@ -357,7 +357,7 @@ def install():
         frame=getattr(window,'su2_solution',None)
         async def produce(job):
             if getattr(window,'su2_solution',None) is not frame:
-                raise ValueError('The active SU2 frame changed. Try again.')
+                raise ValueError('The active frame changed. Try again.')
             from .volume_service import Frozen,work
             return await work(window,fn,Frozen(window),self,*args,current=True)
         # A background scope count and a user's Evaluate can read the same
@@ -390,7 +390,7 @@ def install():
             return result.polydata(await on_worker(exterior,grid,found),status=found.status)
         if kind=='selection.cells':
             return result.blocks({'cells':await on_worker(extract,grid,found)},status=found.status)
-        raise ValueError(f'Unsupported SU2 cell selection request: {kind}')
+        raise ValueError(f'Unsupported cell selection request: {kind}')
 
     derived_op._request=requested
     cls.condition_sources=choices

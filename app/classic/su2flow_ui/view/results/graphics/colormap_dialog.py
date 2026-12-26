@@ -129,11 +129,11 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
         self._labelCount.setObjectName('labelCount')
         self._labelCount.setValue(P.getInt(props, 'colormap.labels', 5))
         form.addRow(self.tr('Label count'), self._labelCount)
-        self._labelFormat = QLineEdit(P.getStr(props, 'colormap.format', '%-#6.5g'))
+        self._labelFormat = QLineEdit(P.getStr(props, 'colormap.format', '%-#6.4g'))
         self._labelFormat.setObjectName('labelFormat')
         from su2flow_ui.view.results.workspace.number_format_row import NumberFormatRow; self._labelFormatRow = NumberFormatRow(self._labelFormat, legend=lambda: _legendNumbers(self)); form.addRow(self.tr('Number format'), self._labelFormatRow)
-        self._title = QLineEdit(P.getStr(props, 'colormap.title',
-                                         self._graphic.fieldDisplayName))
+        from su2flow_ui.base.graphic import legend_title
+        self._title = QLineEdit(legend_title.titleOf(self._graphic))
         self._title.setObjectName('title')
         form.addRow(self.tr('Title'), self._title)
         self._orientation = QComboBox()
@@ -275,7 +275,7 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
         props['colormap.log'] = 'true' if self._logScale.isChecked() else 'false'
         props['colormap.banded'] = 'true' if self._banded.isChecked() else 'false'
         props['colormap.labels'] = str(self._labelCount.value())
-        props['colormap.format'] = self._labelFormat.text().strip() or '%-#6.5g'
+        props['colormap.format'] = self._labelFormat.text().strip() or '%-#6.4g'
         props['colormap.title'] = self._title.text().strip() or self._graphic.fieldDisplayName
         props['colormap.orientation'] = self._orientation.currentData()
         props['colormap.x'] = f'{self._legendX.value():.3f}'
@@ -328,6 +328,8 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
                                                  self._ui.relevantScaffoldsOnly.isChecked())
         shownMin, shownMax = legend_units.shownRange(self._graphic, rMin, rMax)   # GH U-2
         RM.showNow(self._ui.rangeMin, self._ui.rangeMax, (shownMin, shownMax))
+        from su2flow_ui.view.results.graphics import colormap_truth
+        colormap_truth.showData(self)      # empty when no field is loaded
 
         # W2-E A-14: staged; applied to the graphic only on OK
         self._stagedRange = (rMin, rMax)
@@ -373,7 +375,9 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
         if self._colorbarWidget is not None:
             self._colorbarLayout.removeWidget(self._colorbarWidget)
 
+        previous = getattr(self._colorbarWidget, 'look', None)
         self._colorbarWidget = ColorbarWidget(scheme, 240, 20)
+        self._colorbarWidget.look = previous
         self._colorbarLayout.addWidget(self._colorbarWidget)
 
         self._presetColorScheme = scheme
@@ -509,18 +513,18 @@ _fx1ApplyStaged = ColormapDialog._applyStaged
 
 def _setupAdvancedOptionsP3(self):
     _fx1SetupAdvancedOptions(self)
-    stored = P.getStr(self._graphic.renderOptions or {}, 'colormap.title', '')
-    self._titleAuto = (not stored) or stored == self._graphic.fieldDisplayName
+    from su2flow_ui.base.graphic import legend_title
+    self._titleAuto = not legend_title.typed(self._graphic)
     self._titleShown = self._title.text().strip()
 
 
 def _applyStagedP3(self):
     props = self._graphic.renderOptions
     text = self._title.text().strip()
-    if isinstance(props, dict) and (
-            not text or text == self._graphic.fieldDisplayName
-            or (getattr(self, '_titleAuto', False) and text == getattr(self, '_titleShown', None))):
-        props.pop('colormap.title', None)
+    if isinstance(props, dict):
+        from su2flow_ui.base.graphic import legend_title
+        legend_title.store(self._graphic, text,
+                           getattr(self, '_titleShown', None) if getattr(self, '_titleAuto', False) else None)
     return _fx1ApplyStaged(self)
 
 
@@ -548,6 +552,8 @@ def _setupAdvancedOptionsP4(self):
     regroup(self)
     # after its rows moved out: a full box is styled again row by row
     self.layout().insertWidget(self.layout().count() - 1, self._p4Extras.box)
+    from .colormap_truth import install
+    install(self)
 
 
 async def _validP4(self) -> bool:

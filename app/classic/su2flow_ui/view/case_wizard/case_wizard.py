@@ -7,12 +7,9 @@ from PySide6.QtWidgets import QWizard
 
 from su2flow_ui.coredb import coredb
 from .case_wizard_ui import Ui_CaseWizard
-from .last_page import LastPage
 from .workspace_page import WorkspacePage
 
-LAST = -1
 WORKSPACE = 0
-LAST_PAGE = 1
 
 
 class CaseWizard(QWizard):
@@ -26,7 +23,6 @@ class CaseWizard(QWizard):
         self._ui.setupUi(self)
 
         self.setPage(WORKSPACE, WorkspacePage(self, path))
-        self.setPage(LAST_PAGE, LastPage(self))
         self.setStartId(WORKSPACE)
 
         self.setSizeGripEnabled(True)
@@ -35,15 +31,6 @@ class CaseWizard(QWizard):
 
     def isMeshProject(self):
         return self._meshProject
-
-    def nextId(self):
-        curId = self.currentId()
-        if curId == WORKSPACE:
-            return LAST_PAGE
-        elif curId == LAST_PAGE:
-            return LAST
-        else:
-            raise AssertionError('Unknown Case Wizard Page')
 
     def reject(self):
         if self._db is not None:   # LF: never the open project's CoreDB

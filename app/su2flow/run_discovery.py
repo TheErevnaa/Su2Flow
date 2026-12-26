@@ -66,7 +66,7 @@ def attempts(base):
 
 def matching_console(folder, raw, expected):
     """Validate only the diagnostic association. Never authorize a restart."""
-    from .job_files import matching_zones
+    from .job_files import is_mesh_of, matching_zones
     try:
         from .run_status import ordinary_run_file
         log = ordinary_run_file(folder/'console.log')
@@ -82,7 +82,7 @@ def matching_console(folder, raw, expected):
             return False
         if report.get('boundary_check', {}).get('zones'):
             return matching_zones(report, raw)
-        return report['sha256'][report['mesh']] == expected
+        return is_mesh_of(report, expected)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return False
 

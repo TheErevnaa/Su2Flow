@@ -1,7 +1,7 @@
 """The Tab key goes through a page as it is read: from top to bottom, and in a row of value boxes from left to right.
 
 Qt goes by the time at which a widget was made. A page whose rows were built again so sent the Tab key to its lower
-headings first, to "Add" before the next value, and past "SU2 settings". Here the next field is looked up when the key
+headings first, to "Add" before the next value, and past "More settings". Here the next field is looked up when the key
 is pressed, from the layouts on screen. Nothing has to be put in order when a page is built, and Qt's own order stays."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QBoxLayout, QDialog, QFormLayout, QGridLayout, QLayout, QStackedLayout, QTableView, QWidget
@@ -160,6 +160,8 @@ def install(cls):
         if type(self).__module__.startswith('PySide6') or not self.isWindow():
             return qt(self, forward)
         at = self.focusWidget()
+        if at is not None and not at.isVisible():
+            return qt(self, forward)        # not the key: a wizard hides its page for a moment while its buttons change
         found = beside(self, kept(at), forward) if at is not None and at is not self else None
         found = found or end_of(self, forward)
         return qt(self, forward) if found is None else _go(found, forward)

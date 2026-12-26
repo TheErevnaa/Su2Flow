@@ -845,6 +845,9 @@ class PlaneManipulator(QObject):
         renderer = self.renderer()
         if renderer is None:
             return
+        from widgets.rendering.tool_marks import mark
+        for actor in (*self._sceneActors(), *self._overlayActors(), self._label):
+            mark(actor)
         for actor in self._sceneActors():
             renderer.AddActor(actor)
         self._overlay = self._makeOverlay(renderer)

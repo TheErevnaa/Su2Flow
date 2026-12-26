@@ -55,10 +55,30 @@ def handle_links():
     return links
 
 
+def choose_display(env, load):
+    """The 3D view draws into an X11 window. Qt takes Wayland where it can, and the program then ended with an X error.
+
+    A platform that the user chose stays. load opens a shared library and raises OSError if there is none."""
+    if env.get('QT_QPA_PLATFORM'):
+        return
+    if not env.get('DISPLAY'):
+        if env.get('WAYLAND_DISPLAY'):
+            raise RuntimeError('The 3D view needs X11. Install Xwayland, sign in again and start SU2Flow.')
+        return
+    try:
+        load('libxcb-cursor.so.0')
+    except OSError:
+        raise RuntimeError('The library libxcb-cursor is missing. On Ubuntu and Debian install the package libxcb-cursor0, '
+                           'on Fedora xcb-util-cursor. Then start SU2Flow again.') from None
+    env['QT_QPA_PLATFORM'] = 'xcb'
+
+
 def prepare():
     """Call before QApplication. Does nothing on Windows."""
     if not sys.platform.startswith('linux'):
         return
+    from ctypes import CDLL
+    choose_display(os.environ, CDLL)
     from PySide6.QtGui import QFont, QGuiApplication
     from .open_with import APP
     global _links

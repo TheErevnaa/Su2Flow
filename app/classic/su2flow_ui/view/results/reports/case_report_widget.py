@@ -26,7 +26,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QGroupBox, QHBoxLayout,
-                               QInputDialog, QLabel, QLineEdit, QPushButton, QTextBrowser,
+                               QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTextBrowser,
                                QVBoxLayout, QWidget)
 
 from su2flow_ui.services import case_report_data as D
@@ -110,6 +110,10 @@ class CaseReportWidget(QWidget):
         self._watchedModel = None
         self._build()
         self._reloadTemplates()
+        from su2flow import report_fields           # A28: the title page of this project
+        report_fields.fill(self._fields)
+        for key, box in self._fields.items():
+            box.textEdited.connect(lambda text, k=key: report_fields.keep(k, text))
         self._refresh()
 
     @classmethod
@@ -130,6 +134,17 @@ class CaseReportWidget(QWidget):
         self._template.setObjectName('results.caseReport.template')
         self._template.activated.connect(lambda _i: self.applyTemplate(self._template.currentData()))
         tr.addWidget(self._template, 1)
+        self.renameTemplateButton = QPushButton(self.tr('Rename'))
+        self.renameTemplateButton.setObjectName('results.caseReport.renameTemplate')
+        self.renameTemplateButton.clicked.connect(lambda: self.renameTemplate())
+        self.deleteTemplateButton = QPushButton(self.tr('Delete'))
+        self.deleteTemplateButton.setObjectName('results.caseReport.deleteTemplate')
+        self.deleteTemplateButton.clicked.connect(lambda: self.deleteTemplate())
+        for button in (self.renameTemplateButton, self.deleteTemplateButton):
+            button.setEnabled(False)
+            tr.addWidget(button)
+        self.askDelete = self._askDelete
+        self._template.currentIndexChanged.connect(self._templateChosen)
         root.addWidget(self._templateRow)
 
         title = QGroupBox(self.tr('Title page'))
@@ -436,8 +451,9 @@ class CaseReportWidget(QWidget):
         self._refresh()
 
     def _askTemplateName(self):
-        name, ok = QInputDialog.getText(self, self.tr('Save as a report template'),
-                                        self.tr('Template name'), text=self._fields['title'].text())
+        from su2flow.button_state import ask_name
+        name, ok = ask_name(self, self.tr('Save as a report template'),
+                            self.tr('Template name'), self._fields['title'].text())
         return name if ok else None
 
     def saveTemplate(self, name=None):
@@ -454,6 +470,46 @@ class CaseReportWidget(QWidget):
         self._reloadTemplates(select=str(name).strip())
         self._status.setText(self.tr('Saved as a report template; it is offered for every case.'))
         return path
+
+    def _templateChosen(self, *_):
+        chosen = bool(self._template.currentData())
+        self.renameTemplateButton.setEnabled(chosen)
+        self.deleteTemplateButton.setEnabled(chosen)
+
+    def renameTemplate(self, new=None):
+        old = self._template.currentData()
+        if not old:
+            return False
+        if new is None:
+            new, ok = QInputDialog.getText(self, self.tr('Rename template'), self.tr('Template name'), text=old)
+            if not ok:
+                return False
+        try:
+            _command('results.reports.case_report_template_rename',
+                     {'name': old, 'new_name': str(new), 'store_path': self._storePath()})
+        except CommandError as exc:
+            self._status.setText(self.tr('Template not renamed: {0}').format(exc.cause or exc))
+            return False
+        self._reloadTemplates(select=str(new).strip())
+        self._status.setText(self.tr('Template "{0}" renamed to "{1}"').format(old, str(new).strip()))
+        return True
+
+    def _askDelete(self, name):
+        return QMessageBox.question(self, self.tr('Delete template'), self.tr(
+            'Delete the template "{0}"? Every case loses it.').format(name)) == QMessageBox.StandardButton.Yes
+
+    def deleteTemplate(self):
+        name = self._template.currentData()
+        if not name or not self.askDelete(name):
+            return False
+        try:
+            _command('results.reports.case_report_template_delete', {'name': name, 'store_path': self._storePath()})
+        except CommandError as exc:
+            self._status.setText(self.tr('Template not deleted: {0}').format(exc.cause or exc))
+            return False
+        self._reloadTemplates()
+        self._status.setText(self.tr('Template "{0}" deleted').format(name))
+        return True
 
     def _storePath(self):
         return str(self._templates.path())
@@ -482,6 +538,7 @@ class CaseReportWidget(QWidget):
         if select is not None and self._template.findData(select) >= 0:
             self._template.setCurrentIndex(self._template.findData(select))
         self._template.blockSignals(False)
+        self._templateChosen()
         self._templateRow.setVisible(bool(names))
 
 

@@ -28,6 +28,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QComboBox, QFormLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from su2flow_ui.base.plot import plot_builder, plot_labels
+from su2flow_ui.view.results.plots.wall_walls import startWall
 from su2flow_ui.view.theming.live import setTone
 
 logger = logging.getLogger(__name__)
@@ -146,6 +147,25 @@ def _patchBounds(name):
         return None
 
 
+def _linesInside(bounds, line):
+    """The first line and the first curve of a new plot, both inside the model."""
+    from su2flow_ui.base.plot import line_gaps
+    from su2flow_ui.view.results.workspace import surface_geometry
+    snapshot = surface_geometry.meshSnapshot()
+    grids = [] if snapshot is None else [g for g in snapshot.regions.values() if g.GetNumberOfCells()]
+    key = [(id(g), g.GetMTime()) for g in grids], tuple(bounds)
+    if _linesInside.__dict__.get('key') != key:
+        try:
+            inside = line_gaps.Inside(grids) if grids else None
+            line = line_gaps.startLine(bounds, grids, line, inside)
+            found = line, line_gaps.startCurve(line, bounds, grids, inside)
+        except Exception:   # noqa: BLE001 - the centre of the model's box is used
+            logger.debug('plots: no line inside the model', exc_info=True)
+            found = line, plot_builder.defaultCurve(bounds)
+        _linesInside.key, _linesInside.found = key, found
+    return _linesInside.found
+
+
 def fillDefaults(editor) -> None:
     """Points, field and wall of a plot whose inputs are still those of an empty page.
     A value typed, picked or stored is never changed."""
@@ -162,12 +182,15 @@ def fillDefaults(editor) -> None:
     if line is not None:
         xy, curve, wall = editor._tabs['line'], editor._tabs['curve'], editor._tabs['wall']
         text = plot_builder.pointText
-        if (_plain(xy._p1.text()), _plain(xy._p2.text())) == (UNTOUCHED['p1'], UNTOUCHED['p2']):
+        newLine = (_plain(xy._p1.text()), _plain(xy._p2.text())) == (UNTOUCHED['p1'], UNTOUCHED['p2'])
+        if newLine or curve.pointsText() == UNTOUCHED['curve']:
+            line, raised = _linesInside(bounds, line)
+        if newLine:
             xy._p1.setText(text(line[0]))
             xy._p2.setText(text(line[1]))
         if curve.pointsText() == UNTOUCHED['curve']:
             curve.setPoints([tuple(float(v) for v in text(p).split(','))
-                             for p in plot_builder.defaultCurve(bounds)])
+                             for p in raised])
     wall = editor._tabs['wall']
     names = wallNames()
     if not wall._patch.currentText().strip() and names:
@@ -182,6 +205,8 @@ def fillDefaults(editor) -> None:
         centre = plot_builder.pointText([0.5 * (box[2 * i] + box[2 * i + 1]) for i in range(3)])
         for edit, key in ((wall._origin, 'origin'), (wall._startPoint, 'startPoint')):
             if _plain(edit.text()) == UNTOUCHED[key]:
+                if key == 'origin':   # a new plot starts in the usual form
+                    startWall(wall, bounds)
                 edit.setText(centre)
         row = editor._p4.get('pathline')
         if row is not None and row.seed.text() == UNTOUCHED['seed'] and bounds is not None:
@@ -399,6 +424,7 @@ def markField(editor, key: str, message: str) -> bool:
     widget.setStyleSheet(f'border: 2px solid {tokenHex("status.danger.text")};')
     label = editor._fieldMessage
     label.setText(message)
+    _watchMark(editor, key, widget)
     from su2flow_ui.view.widgets.xyz_boxes import rowWidget; widget = rowWidget(widget); holder = widget.parentWidget()  # noqa: E702
     lay = holder.layout() if holder is not None else None
     from su2flow_ui.view.results.plots.plot_p4_panels import _formOf
@@ -416,6 +442,30 @@ def markField(editor, key: str, message: str) -> bool:
     if scroll is not None:
         QTimer.singleShot(0, widget, lambda: scroll.ensureWidgetVisible(widget))
     return True
+
+
+def _watchMark(editor, key, widget) -> None:
+    """A marked field is asked again on every edit: the frame goes as soon as the entry is right."""
+    if widget.property('su2_mark_watched'):
+        return
+    widget.setProperty('su2_mark_watched', True)
+
+    def check():
+        held = getattr(editor, '_markedField', None)
+        if held is None or held[0] is not widget:
+            return
+        found = refusal(editor)
+        if found is None or _fieldOf(editor, found[0]) is not widget:
+            clearMark(editor)
+            editor._status.setText('')
+        else:
+            editor._fieldMessage.setText(found[1])
+    timer = QTimer(widget, singleShot=True, interval=0)     # after the editor has taken the entry
+    timer.timeout.connect(check)
+    for name in ('currentIndexChanged', 'editTextChanged', 'textChanged', 'valueChanged', 'itemChanged'):
+        signal = getattr(widget, name, None)
+        if signal is not None:
+            signal.connect(lambda *_: timer.start())
 
 
 def clearMark(editor) -> None:
@@ -481,7 +531,7 @@ def look(editor) -> dict:
         xLabel = extra.get('xTitle') or str(frame.index.name or '') or extra.get('xLabel')
     styles = list(extra.get('styles') or [])
     out = {'xLabel': xLabel, 'yLabel': yLabel, 'bars': extra.get('chart') == 'bar',
-           'logX': extra.get('logX'), 'reverseX': extra.get('reverseX'), 'grid': bool(extra.get('grid')),
+           'logX': extra.get('logX'), 'reverseX': extra.get('reverseX'), 'reverseY': extra.get('reverseY'), 'grid': bool(extra.get('grid')),
            'xRange': extra.get('xRange'), 'yRange': extra.get('yRange'), 'overlays': extra.get('overlays') or None,
            'lineWidth': extra.get('lineWidth'), 'names': extra.get('legendLoc') != 'off',
            'markers': ('only' if extra.get('scatter') or (styles and set(styles) == {'markers'})

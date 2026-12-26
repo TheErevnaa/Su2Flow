@@ -88,13 +88,13 @@ def select(window,zone):
         action.setChecked(action.data()==zone)
     data=window.su2_blocks[zone]['internalMesh'].dataSet
     results.fields(window,data)
-    ResultsService.instance().invalidate('SU2 result zone selected')
+    ResultsService.instance().invalidate('Result zone selected')
     # The editor can remain open while the viewport changes via the menu or API.
     from su2flow_ui.view.results.plots.plots_page import PlotEditor
     for editor in window.findChildren(PlotEditor):
         if editor.isVisibleTo(window):
             editor.refreshFieldOptions()
-    window.appendConsole(f'SU2 result zone · {zone} · {data.GetNumberOfPoints()} points\n')
+    window.appendConsole(f'Result zone · {zone} · {data.GetNumberOfPoints()} points\n')
     return info(window)
 
 
@@ -103,7 +103,7 @@ def assignment(window,paths,selected=None,moving=False):
     if type(moving) is not bool:
         raise ValueError('Use a boolean for moving geometry.')
     if not results.active(window) or len(window.su2_geometry[1].zones)<2:
-        raise ValueError('Load a shared multizone SU2 mesh first.')
+        raise ValueError('Load a shared multizone mesh first.')
     mesh=window.su2_geometry[1]
     names=[f'zone{zone.zone_id}' for zone in mesh.zones]
     if names!=[f'zone{i}' for i in range(len(names))] or set(paths)!=set(names):
@@ -142,7 +142,7 @@ def prepare(source,names,paths,moving=False,digests=None,structural_zones=(),can
                 if digests is not None:
                     from .multiblock import verify
                     if original not in digests:
-                        raise ValueError('Missing multizone volume receipt.')
+                        raise ValueError('The record of the zone files is missing. Run the case again.')
                     verify(original,digests,raw)
                 if zone.zone_id in structural_zones:
                     from .zone_multiblock import check_displacement
@@ -189,10 +189,12 @@ async def import_zones(window,paths,selected=None,moving=False,stop=None):
         return prepare(host,names,paths,moving,getattr(paths,'digests',None),
                        getattr(paths,'structural_zones',()),cancelled,say)
     try:
-        blocks,sources=await import_worker.run(window,'SU2 solution',f'Reading {len(names)} zones…',work,stop)
+        blocks,sources=await import_worker.run(window,'Result',f'Reading {len(names)} zones…',work,stop)
     except source_store.Cancelled:
         return import_worker.cancelled(window,'the zone solutions')
     import_worker.realize([blocks])
+    from .plot_histories import loaded
+    loaded(window,paths[names[0]])
     with import_worker.publishing(window):
         return publish(window,blocks,sources,selected,moving)
 
@@ -249,7 +251,7 @@ def ordered_timeline(window,rows,selected,time,moving):
     from .series import timeline,time_key
     from decimal import Decimal
     if not results.active(window) or len(window.su2_geometry[1].zones)<2:
-        raise ValueError('Load a shared multizone SU2 mesh first.')
+        raise ValueError('Load a shared multizone mesh first.')
     ordered=timeline(rows)
     if time is None:
         key=ordered[-1][0]
@@ -291,7 +293,7 @@ def read_timeline(source,files,key,selected,moving,digests,structural_zones,canc
             return
         for name,raw in entries:
             if paths[name] not in digests:
-                raise ValueError(f'{name} · {raw.name} · Missing multizone volume receipt.')
+                raise ValueError(f'{name} · {raw.name} · The record of the zone files is missing. Run the case again.')
             verify(paths[name],digests,raw)
     with load_trace.stage('series',frames=len(files),zones=len(bases)):
         staged=staged_rows(files,bases,dimensions,moving,check,cancelled,say)
@@ -323,10 +325,12 @@ async def import_timeline(window,rows,selected=None,time=None,moving=False,diges
         host.keep(frames)
         return frames,solution
     try:
-        frames,solution=await import_worker.run(window,'SU2 time series',f'Reading {len(files)} times…',work,stop)
+        frames,solution=await import_worker.run(window,'Time series',f'Reading {len(files)} times…',work,stop)
     except source_store.Cancelled:
-        return import_worker.cancelled(window,'the SU2 time series')
+        return import_worker.cancelled(window,'the time series')
     import_worker.realize(frames.resident().values())
+    from .plot_histories import loaded
+    loaded(window,files[0][1])
     with import_worker.publishing(window):
         return publish_timeline(window,frames,solution)
 
@@ -341,7 +345,7 @@ def browse(window):
     from .import_dialog import ImportDialog,show as open_dialog
     dialog=ImportDialog(window)
     geometry=window.su2_geometry if results.active(window) else None
-    dialog.setWindowTitle('Load SU2 point solution')
+    dialog.setWindowTitle('Load point solution')
     dialog.resize(560,180)
     form=QFormLayout(dialog)
     form.addRow(QLabel('Choose one matching point solution for each mesh zone.',wordWrap=True))
@@ -350,11 +354,11 @@ def browse(window):
     inputs={}
     from .desktop_series import start_folder
     def choose(field):
-        path,_=QFileDialog.getOpenFileName(dialog,'Zone solution',field.text() or start_folder(window),'SU2 (*.dat *.csv *.vtk *.vtu *.pvtu *.szplt)')
+        path,_=QFileDialog.getOpenFileName(dialog,'Zone solution',field.text() or start_folder(window),'Result files (*.dat *.csv *.vtk *.vtu *.pvtu *.szplt)')
         if path:
             field.setText(path)
     def choose_index():
-        path,_=QFileDialog.getOpenFileName(dialog,'Multiblock index',start_folder(window),'SU2 multiblock index (*.vtm)')
+        path,_=QFileDialog.getOpenFileName(dialog,'Multiblock index',start_folder(window),'Multiblock index (*.vtm)')
         if not path:
             return
         try:

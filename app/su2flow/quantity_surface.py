@@ -14,6 +14,11 @@ WEIGHTED = {'massWeightedAverage', 'weightedAverage', 'weightedSum', 'absMassWei
 ADDITIVE = {'heatTransferRate', 'sum', 'orientedSum', 'sumMag', 'Integral', 'weightedSum', 'weightedAreaIntegrate',
             'massFlowRate', 'volumeFlowRate'}
 SPLIT_LABELS = ['Net flow', 'Forward flow', 'Reverse flow (magnitude)', 'Absolute flow']
+# averages with a common value over several surfaces: their area or mass integrals over the whole area or mass
+AVERAGED = {'areaWeightedAverage', 'areaNormalAverage', 'massWeightedAverage', 'weightedAverage',
+            'absMassWeightedAverage', 'weightedAreaAverage'}
+EXTREMES = {'minimum', 'maximum', 'minimumMagnitude', 'maximumMagnitude'}
+NO_COMMON = 'These surfaces have no common value. Each surface has its own row.'
 
 
 def field_choices(dataset):
@@ -46,17 +51,17 @@ def _sources(qc, options):
         else:
             raise ValueError('Choose a boundary or a saved sampled surface.')
         if not name or key in seen:
-            raise ValueError('Choose distinct, nonempty SU2 surfaces.')
+            raise ValueError('Choose distinct, nonempty surfaces.')
         seen.add(key)
         result.append((name, record))
     if not result:
-        raise ValueError('Select at least one SU2 surface.')
+        raise ValueError('Select at least one surface.')
     return result
 
 
 def _sample(grid, token, geo, op):
     if not isinstance(token, str) or not token:
-        raise ValueError('Select a point field on the SU2 boundary.')
+        raise ValueError('Select a point field on the boundary.')
     if token.startswith(('SU2Cell:', 'su2:cell:')):
         raise ValueError('A volume cell field has no verified boundary trace. Choose a point field.')
     if op == 'areaNormalAverage':
@@ -68,7 +73,7 @@ def _sample(grid, token, geo, op):
         normal = np.asarray(geo.vertex_normal)
         if normal.shape != (len(samples), 3) or not np.allclose(
                 np.linalg.norm(normal, axis=1), 1.0, rtol=1e-10, atol=1e-12):
-            raise ValueError('Expected one unit inward normal per SU2 boundary vertex.')
+            raise ValueError('Expected one unit inward normal per boundary vertex.')
         if normal.shape != samples.shape:
             if samples.shape[1] != 2 or normal.shape[1] != 3 or np.any(normal[:, 2]):
                 raise ValueError('The vector and inward normal have incompatible dimensions.')
@@ -109,7 +114,7 @@ def _heat_unit(window, marker, geo, notes=None):
     solver = get('SOLVER')
     if (solver not in ('NAVIER_STOKES', 'RANS', 'INC_NAVIER_STOKES', 'INC_RANS')
             or get('MATH_PROBLEM') != 'DIRECT' or get('WEAKLY_COUPLED_HEAT_EQUATION')):
-        raise ValueError('Use a direct viscous SU2 fluid solution without a separate heat solver.')
+        raise ValueError('Use a direct viscous fluid solution without a separate heat solver.')
     if get('SYSTEM_MEASUREMENTS') != 'SI' or get('REF_DIMENSIONALIZATION') != 'DIMENSIONAL':
         raise ValueError('Use dimensional SI data for a heat-transfer rate.')
     if solver.startswith('INC_') and (not energy(case)[0] or get('INC_NONDIM') != 'DIMENSIONAL'):
@@ -131,12 +136,12 @@ def _heat_unit(window, marker, geo, notes=None):
             raise ValueError('Convection heat rates require resolved laminar, SA or SST walls without wall functions.')
         if verified_case(window) is None:
             raise ValueError('Load the matching steady, stationary SU2Flow job for convection walls.')
-        note = ('Convection walls use the reported SU2 temperature-gradient heat flux. '
+        note = ('Convection walls use the reported temperature-gradient heat flux. '
                 'The imposed coefficient and reservoir temperature define a separate wall condition.')
         if notes is not None and note not in notes:
             notes.append(note)
     elif marker not in walls:
-        raise ValueError('Choose a prescribed heat-flux, isothermal or convection SU2 wall.')
+        raise ValueError('Choose a prescribed heat-flux, isothermal or convection wall.')
     # LoadSurfaceData stores one value per point. Shared wall corners can be overwritten.
     others = (walls | tags('MARKER_HEATTRANSFER')) - {marker}
     ids = set(geo.vertex_ids)
@@ -146,19 +151,20 @@ def _heat_unit(window, marker, geo, notes=None):
     return 'W/m' if zones[0].ndime == 2 else 'W'
 
 
-def _reduce(grid, token, geo, op):
+def _reduce(grid, token, geo, op, weight=None):
+    """``weight``: a list that takes (denominator, sum of its magnitudes) of an average."""
     area = np.asarray(geo.vertex_area, dtype=float)
     if not area.size or not np.isfinite(area).all() or np.any(area < 0) or area.sum() <= 0:
-        raise ValueError('The boundary has no valid SU2 dual area.')
+        raise ValueError('The boundary has no valid dual area.')
     if op in FLOW or op in WEIGHTED:
         mass = op != 'volumeFlowRate'
         flux = geo.vertex_mass if mass else geo.vertex_volume
         name = 'Mass flow' if mass else 'Volume flow'
         if flux is None:
-            raise ValueError(f'{name} requires compatible SU2 solution arrays.')
+            raise ValueError(f'{name} requires compatible result arrays.')
         flux = np.asarray(flux, dtype=float)
         if flux.shape != area.shape or not np.isfinite(flux).all():
-            raise ValueError('Missing or non-finite SU2 fluxes.')
+            raise ValueError('Missing or non-finite fluxes.')
         if op == 'flowSplit':
             return np.array([flux.sum(), np.maximum(flux, 0).sum(),
                              np.maximum(-flux, 0).sum(), np.abs(flux).sum()]), name
@@ -185,6 +191,8 @@ def _reduce(grid, token, geo, op):
             if abs(w.sum()) <= 1e-6 * np.abs(w).sum():
                 raise ValueError('Undefined weighted average because the net flux is zero or cancels.')
             value = (w @ v) / w.sum()
+            if weight is not None:
+                weight.append((float(w.sum()), float(np.abs(w).sum())))
             tol = 1e-6 * max(np.abs(v).max(), 1e-300)
             if not v.min() - tol <= value <= v.max() + tol:
                 raise ValueError('Inflow and outflow cancel. The signed average lies outside the field range.')
@@ -201,6 +209,8 @@ def _reduce(grid, token, geo, op):
         value = data.min() if op.startswith('minimum') else data.max()
     elif op in ('areaWeightedAverage', 'areaNormalAverage', 'stdDev', 'cov', 'uniformity'):
         value = mean = np.average(v, weights=area)
+        if weight is not None:
+            weight.append((float(area.sum()), float(area.sum())))
         if op in ('cov', 'uniformity') and not mean:
             raise ValueError('The area-weighted mean is zero.')
         if op in ('stdDev', 'cov'):
@@ -214,7 +224,19 @@ def _reduce(grid, token, geo, op):
     return float(value), label
 
 
-def _table(qc, markers, values, op, difference, per, label):
+def _common(values, weights):
+    """The average over all surfaces together, or None when their mass flows cancel."""
+    if len(weights) != len(values):
+        return None
+    whole = sum(w for w, _ in weights)
+    if abs(whole) <= 1e-6 * sum(m for _, m in weights):
+        return None
+    total = sum(v * w for v, (w, _) in zip(values, weights)) / whole
+    tol = 1e-6 * max(max(abs(v) for v in values), 1e-300)
+    return float(total) if min(values) - tol <= total <= max(values) + tol else None
+
+
+def _table(qc, markers, values, op, difference, per, label, weights=()):
     if op == 'flowSplit':
         totals = np.sum(values, axis=0).tolist()
         columns = markers if per or len(markers) == 1 else []
@@ -233,13 +255,15 @@ def _table(qc, markers, values, op, difference, per, label):
         series.append(total)
     elif len(values) == 1 or op in ADDITIVE:
         total = sum(values)
-    elif op in ('minimum', 'maximum'):
-        total = min(values) if op == 'minimum' else max(values)
+    elif op in EXTREMES:
+        total = min(values) if op.startswith('minimum') else max(values)
     else:
-        total = 'not additive'
+        total = _common(values, weights) if op in AVERAGED else None
+    if total is None:
+        rows = rows or [[name, v] for name, v in zip(markers, values)]
+        return ['Surface', 'Value'], rows, f'{len(markers)} values', keys, series
     rows.append([total_label, total])
-    text = total if isinstance(total, str) else qc.fmt(total)
-    return ['Surface', 'Value'], rows, f'{label} = {text}', keys, series
+    return ['Surface', 'Value'], rows, f'{label} = {qc.fmt(total)}', keys, series
 
 
 def compute(window, options, *, overTime=False):
@@ -252,35 +276,38 @@ def compute(window, options, *, overTime=False):
         has_cut = any(record is not None for _, record in sources)
         op = options.get('reportType') or 'areaWeightedAverage'
         if has_cut and op == 'heatTransferRate':
-            raise ValueError('Wall heat transfer requires a verified SU2 boundary.')
+            raise ValueError('Wall heat transfer requires a verified boundary.')
         if has_cut and len(window.su2_blocks) > 1 and not options.get('region'):
-            raise ValueError('Select the SU2 zone to sample.')
+            raise ValueError('Select the zone to sample.')
         combine = options.get('combine') or 'total'
         difference = combine == 'difference'
         if combine not in ('difference', 'total') or difference and (len(markers) != 2 or op == 'flowSplit'):
-            raise ValueError('Choose Total, or use Difference on two single-value boundaries.')
+            raise ValueError('Choose Total, or choose Drop with two single-value boundaries.')
         if str(options.get('displayUnit') or '').strip() or options.get('weightField'):
-            raise ValueError('Use native SU2 values and the boundary mass flux for weighting.')
+            raise ValueError('Use native values and the boundary mass flux for weighting.')
         per = qc.flag(options.get('perSurface'), True)
-        if not per and len(markers) > 1 and not difference and op not in ADDITIVE | {'minimum','maximum','flowSplit'}:
+        if not per and len(markers) > 1 and not difference and op not in ADDITIVE | AVERAGED | EXTREMES | {'flowSplit'}:
             raise ValueError('Enable Per surface for a non-additive multi-boundary quantity.')
         region = quantity_times.region(window, options)
         token = fields.field_token(options)
         unit = '-' if op in ('cov', 'uniformity') else ''
         series = []
         notes = []
+        skipped = {}
         if has_cut:
-            notes.append('Native SU2 point values on sampled cuts. Integrals use piecewise linear vertex weights.')
+            notes.append('Native point values on sampled cuts. Integrals use piecewise linear vertex weights.')
         if any(record is None for _, record in sources):
-            notes.append('Native SU2 values at boundary vertices. Positive boundary flux points into the domain.')
+            notes.append('Native values at boundary vertices. Positive boundary flux points into the domain.')
         if op == 'heatTransferRate':
-            notes.append('Positive heat enters the fluid. SU2 fluid Heat_Flux is integrated with reversed sign.')
+            notes.append('Positive heat enters the fluid. Fluid Heat_Flux is integrated with reversed sign.')
         for stamp, blocks in quantity_times.frames(window, options, overTime=overTime):
-            values = []
+            values, weights = [], []
             if region not in blocks:
                 context = 'Surface'
-                raise ValueError(f'SU2 zone {region} is unavailable at {stamp} s.')
+                raise ValueError(f'Zone {region} is unavailable at {stamp} s.')
             for marker, record in sources:
+                if marker in skipped:
+                    continue
                 context = marker if stamp is None else f'{marker} at {stamp} s'
                 if record is not None and len(window.su2_blocks) > 1:
                     context += f' in {region}'
@@ -288,22 +315,35 @@ def compute(window, options, *, overTime=False):
                     grid = blocks[region]['internalMesh'].dataSet
                     if record is None:
                         if marker not in blocks[region]['boundary']:
-                            raise ValueError('No such SU2 boundary in the selected zone.')
+                            raise ValueError('No such boundary in the selected zone.')
                         geo = geometry(window, region, blocks, marker)
                         if op == 'heatTransferRate':
                             unit = _heat_unit(window, marker, geo, notes)
+                        value, label = _reduce(grid, token, geo, op, weights)
                     else:
                         from .quantity_sampled import sample
-                        grid, geo = sample(window, grid, record, token, op, region)
-                    value, label = _reduce(grid, token, geo, op)
-                    if record is not None and op == 'areaNormalAverage':
-                        label = label.removesuffix(' inward normal') + ' sampled normal'
+                        try:
+                            grid, geo = sample(window, grid, record, token, op, region)
+                            value, label = _reduce(grid, token, geo, op, weights)
+                        except ValueError as exc:
+                            # A cut surface that gives nothing leaves the others standing. A drop needs
+                            # both, and a later time must have the surfaces of the first one.
+                            if difference or len(sources) == 1 or series:
+                                raise
+                            skipped[marker] = str(exc)
+                            continue
+                        if op == 'areaNormalAverage':
+                            label = label.removesuffix(' inward normal') + ' sampled normal'
                 if not np.isfinite(value).all() or np.any(np.abs(value) >= 1e300):
-                    raise ValueError('Non-finite SU2 surface result.')
+                    raise ValueError('Non-finite surface result.')
                 values.append(value)
                 if geo.basis and geo.basis not in notes:
                     notes.append(geo.basis)
-            headers, rows, last, keys, data = _table(qc, markers, values, op, difference, per, label)
+            if not values:
+                context = next(iter(skipped))
+                raise ValueError(skipped[context])
+            kept = [marker for marker in markers if marker not in skipped]
+            headers, rows, last, keys, data = _table(qc, kept, values, op, difference, per, label, weights)
             if any(isinstance(v, float) and not np.isfinite(v) for row in rows for v in row):
                 raise ValueError('Surface totals must be finite.')
             time = None if stamp is None else float(stamp)
@@ -314,6 +354,7 @@ def compute(window, options, *, overTime=False):
         notes += run_units.axis_note(window, region, _dimension(blocks[region]['internalMesh'].dataSet))
     except (ValueError, TypeError, KeyError, AttributeError, IndexError, ArithmeticError) as exc:
         raise qc.QuantityRefusal(f'{context} · {exc}') from exc
+    notes += [f'{name} is left out: {why}' for name, why in skipped.items()]
     if unit and unit != '-':
         last += ' ' + unit
     result = qc.QuantityResult('surface', headers, [''] + [unit]*(len(headers)-1), rows, time=time,
@@ -331,13 +372,15 @@ def compute(window, options, *, overTime=False):
         result.deltaRows = {len(rows) - 1}
     if op not in FLOW and op != 'heatTransferRate':
         from . import quantity_field_units
-        quantity_field_units.surface(qc, window, result, grid, token, op, label, region)
+        quantity_field_units.surface(qc, window, result, grid, token, op, label, region,
+                                     totalled=last != f'{len(kept)} values')
         unit = result.units[1]
-    if rows[-1][-1] == 'not additive':
-        notes.append('This operation gives separate surface values and has no additive total.')
+    if last == f'{len(kept)} values' and op != 'flowSplit':
+        notes.append(NO_COMMON)
     result.computedOverTime = len(series) > 1
     if series and (overTime or result.computedOverTime):
         result.seriesHeaders = ['Time', *keys]
         result.seriesUnits = ['s'] + [unit]*len(keys)
-        result.series = series
+        from .quantity_field_units import scaled
+        result.series = scaled(result, series, uniform=True)
     return result

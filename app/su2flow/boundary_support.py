@@ -112,14 +112,14 @@ def _solver_rule(get,key):
         return None
     advice=_advice(key,solver)
     if key=='MARKER_NORMAL_DISPL':
-        return Finding(key,'SU2 8.6.0 never applies this displacement. '+advice,'107-160','CStructuralIntegration.cpp')
+        return Finding(key,'The solver never applies this displacement. '+advice,'107-160','CStructuralIntegration.cpp')
     if key=='MARKER_INLET' and solver in NEMO:
-        return Finding(key,f'SU2 stops, because {solver} has no working inlet. '+advice,'BC_Inlet','CNEMOEulerSolver.cpp')
+        return Finding(key,f'The solver stops, because {solver} has no working inlet. '+advice,'BC_Inlet','CNEMOEulerSolver.cpp')
     if solver in DG:
         if key=='MARKER_SUPERSONIC_INLET':
             return Finding(key,f'{solver} ignores the values entered here and applies the free stream. '+advice,
                            '6310-6314','CFEM_DG_EulerSolver.cpp')
-        return Finding(key,f'SU2 stops, because {solver} does not have this condition. '+advice,'6297-6347','CFEM_DG_EulerSolver.cpp')
+        return Finding(key,f'The solver stops, because {solver} does not have this condition. '+advice,'6297-6347','CFEM_DG_EulerSolver.cpp')
     if key=='MARKER_NEARFIELD':
         return Finding(key,f'{solver} applies no condition here. The boundary only suits a surface inside the mesh. '+advice,
                        *DISPATCH,'warning')
@@ -144,7 +144,7 @@ def _engine_scalars(get,key,continuous):
     extra=[name for name,on in (('the transition model',_turbulent(get) and get('KIND_TRANS_MODEL') not in (None,'NONE')),
                                 ('the species model',get('KIND_SCALAR_MODEL') not in (None,'NONE'))) if on]
     if extra:
-        return Finding(key,'Only the flow is treated at this surface. SU2 applies no condition for '+' and '.join(extra)+'.',
+        return Finding(key,'Only the flow is treated at this surface. The solver applies no condition for '+' and '.join(extra)+'.',
                        '100-115','CIntegration.cpp','warning',True)
 
 
@@ -159,7 +159,7 @@ def _transfer_scalars(get,key,continuous):
                                 ('the flamelet enthalpy',get('KIND_SCALAR_MODEL')=='FLAMELET'),
                                 ('the P1 radiation model',get('RADIATION_MODEL')=='P1')) if on]
     if extra:
-        return Finding(key,'SU2 applies no heat transfer wall for '+' and '.join(extra)+'. Use MARKER_HEATFLUX or MARKER_ISOTHERMAL.',
+        return Finding(key,'The solver applies no heat transfer wall for '+' and '.join(extra)+'. Use MARKER_HEATFLUX or MARKER_ISOTHERMAL.',
                        '159','CIntegration.cpp','warning',True)
 
 
@@ -171,13 +171,13 @@ def _continuous(get,key,continuous):
 
 def _nearfield(get,key,continuous):
     if get('SOLVER') in COMPRESSIBLE and get('EQUIV_AREA') is not True:
-        return Finding(key,'SU2 applies no condition here. It only reads the pressure for EQUIV_AREA= YES, '
+        return Finding(key,'The solver applies no condition here. It only reads the pressure for EQUIV_AREA= YES, '
                        'on a surface inside the mesh.','2045-2174','CFlowOutput.cpp','warning',True)
 
 
 def _custom(get,key,continuous):
     if get('KIND_VERIFICATION_SOLUTION') in (None,'NO_VERIFICATION_SOLUTION','NONE'):
-        return Finding(key,'SU2 stops here unless KIND_VERIFICATION_SOLUTION is set.','1555-1558','CFVMFlowSolverBase.inl')
+        return Finding(key,'The solver stops here unless KIND_VERIFICATION_SOLUTION is set.','1555-1558','CFVMFlowSolverBase.inl')
 
 
 def _solid_only(get,key,continuous):
@@ -246,14 +246,14 @@ def types(case,scope,key):
     """{type: reason} for the Riemann and Giles types that stop SU2 in this case."""
     get=reader(case,scope)
     if key=='MARKER_GILES':
-        good,why=GILES,'SU2 stops with "Invalid Giles input!".'
+        good,why=GILES,'The solver stops with "Invalid Giles input!".'
     elif key!='MARKER_RIEMANN':
         return {}
     elif names(get('MARKER_TURBOMACHINERY')) and get('SOLVER') not in DG:
-        good,why=RIEMANN_TURBO,'SU2 stops, because this type does not work with MARKER_TURBOMACHINERY.'
+        good,why=RIEMANN_TURBO,'The solver stops, because this type does not work with MARKER_TURBOMACHINERY.'
     else:
-        good,why=RIEMANN,('SU2 stops with "Invalid Riemann input!".' if get('SOLVER') in DG else
-                          'SU2 stops, because this type needs MARKER_TURBOMACHINERY or does not exist for MARKER_RIEMANN.')
+        good,why=RIEMANN,('The solver stops with "Invalid Riemann input!".' if get('SOLVER') in DG else
+                          'The solver stops, because this type needs MARKER_TURBOMACHINERY or does not exist for MARKER_RIEMANN.')
     fields=case.table.get(key).enum_values or ()
     return {v:why for v in fields if v not in good}
 
@@ -268,7 +268,7 @@ def _type_findings(case,scope,key,value):
                 ('7825-8100','CFEM_DG_EulerSolver.cpp') if get('SOLVER') in DG else ('5336-5458, 5689-5941','CEulerSolver.cpp'))
             yield Finding(key,f'{row.marker} uses {kind}. {refused[kind]} Choose another type.',lines,source)
         elif key=='MARKER_GILES' and kind.startswith('MIXING_') and not case.zone_scopes():
-            yield Finding(key,f'{row.marker} uses {kind}. It takes the state from the next zone, so SU2 crashes with one zone. '
+            yield Finding(key,f'{row.marker} uses {kind}. It takes the state from the next zone, so the solver crashes with one zone. '
                           'Choose another type.','5804-5807','CEulerSolver.cpp')
         elif key=='MARKER_GILES' and kind in GILES_NO_TURBULENCE and _turbulent(get):
             yield Finding(key,f'{row.marker} uses {kind}, for which the turbulence model has no condition.','70-97',

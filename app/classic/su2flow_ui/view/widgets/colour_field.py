@@ -86,11 +86,14 @@ def swatchStyleSheet(colour: QColor) -> str:
     disabled look are theme tokens (never a stale literal)."""
     text = '#000000' if colour.lightnessF() > 0.5 else '#ffffff'
     border = tokenHex('border')
-    off_bg = tokenHex('bg.elevated')
+    base = QColor(tokenHex('bg.elevated') or '#808080')
+    part = 0.65 * colour.alphaF()           # off: the same colour, paler
+    off_bg = QColor(*(round(part * c + (1 - part) * b)
+                      for c, b in zip(colour.getRgb()[:3], base.getRgb()[:3]))).name()
     off_fg = tokenHex('text.disabled')
     return (f'QPushButton {{ background-color: {cssColour(colour)}; color: {text}; '
             f'border: 1px solid {border}; }}'
-            f'QPushButton:disabled {{ background-color: {off_bg}; color: {off_fg}; }}')
+            f'QPushButton:disabled {{ background-color: {off_bg}; color: {off_fg}; border: 1px solid {off_fg}; }}')
 
 
 def parseColour(text: str, alpha: bool = False) -> Optional[QColor]:
@@ -151,7 +154,7 @@ def _chipPixmap(colour: QColor, size: int = 20) -> QPixmap:
                 p.fillRect(i, j, 5, 5, QColor(190, 190, 190) if (i // 5 + j // 5) % 2
                            else QColor(255, 255, 255))
     p.fillRect(0, 0, size, size, colour)
-    p.setPen(QColor(tokenHex('border')))
+    p.setPen(QColor(128, 128, 128))       # a mid grey: seen around very dark and very light colours
     p.drawRect(0, 0, size - 1, size - 1)
     p.end()
     return pm

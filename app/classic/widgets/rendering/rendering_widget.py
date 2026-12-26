@@ -353,7 +353,16 @@ class RenderingWidget(QWidget):
         self.finalizeRenderWindow()
         super().closeEvent(ev)
 
-    def fitCamera(self):
+    def fitBody(self) -> bool:
+        """Fit every wall of the mesh. False: the case has none."""
+        from su2flow_ui.view.results.graphics import picture_fit
+        bounds = picture_fit.wallBounds()
+        if bounds is None:
+            return False
+        self.fitCamera(bounds)
+        return True
+
+    def fitCamera(self, bounds=None):
         cubeAxesOn = False
         if self._cubeAxesActor is not None:
             self._hideCubeAxes()
@@ -365,11 +374,20 @@ class RenderingWidget(QWidget):
             rects = viewport_framing.clearRects()
         except Exception:
             rects = None
+        if not isinstance(bounds, tuple):       # a clicked signal passes its own argument
+            bounds = None
         if rects is None:
-            self._renderer.ResetCamera()
+            self._renderer.ResetCamera(*(bounds and [bounds] or []))
         else:
-            framing = viewport_framing.ViewportFraming(0.80) if cubeAxesOn else viewport_framing.framing()
-            framing.fit(self._renderer, rects[0], rects[1])      # room for the numbers of the box
+            clear = rects[0]
+            if cubeAxesOn:      # room for the numbers and titles of the box, at the left and below
+                box = BoxAxes(self._renderer, self.getBounds(), lambda: _inkColour(self))
+                left, below = box.room()
+                box.remove()
+                scale = max(1, self._renderer.GetSize()[0]) / rects[1].w
+                left, below = min(left / scale, 0.3 * clear.w), min(below / scale, 0.3 * clear.h)
+                clear = type(clear)(clear.x + left, clear.y, clear.w - left, clear.h - below)
+            viewport_framing.framing().fit(self._renderer, clear, rects[1], bounds)
 
         if cubeAxesOn:
             self._showCubeAxes()
@@ -461,6 +479,8 @@ class RenderingWidget(QWidget):
             if clip is not None:
                 widget, plane, mappers = clip
                 widget.Off(); _dropClipObserver(self)   # FF-0753
+                from su2flow import clip_panel
+                clip_panel.close(self.__dict__.pop('_clipPanel', None))
                 for m in mappers:
                     m.RemoveClippingPlane(plane)
                 self._clip = None
@@ -476,7 +496,7 @@ class RenderingWidget(QWidget):
         plane.SetOrigin(center)
         plane.SetNormal(1, 0, 0)
         rep = vtkImplicitPlaneRepresentation()
-        rep.SetPlaceFactor(1.05)
+        rep.SetPlaceFactor(1.0)          # the frame is the box of the model
         rep.PlaceWidget(bounds)
         rep.SetOrigin(center)
         rep.SetNormal(1, 0, 0)
@@ -501,11 +521,20 @@ class RenderingWidget(QWidget):
         # observer (_dropClipObserver).
         widget.On()
         self._clip = (widget, plane, mappers)
+        from su2flow import clip_panel
+
+        def place(origin, normal):
+            rep.SetOrigin(*origin)
+            rep.SetNormal(*normal)
+            moved()
+        self._clipPanel = clip_panel.attach(self, bounds, lambda: (rep.GetOrigin(), rep.GetNormal()), place,
+                                            lambda: clip_panel.canvas_clip_off(self))
+        widget.AddObserver(vtkCommand.InteractionEvent, self._clipPanel.read)
         self._widget.Render()
 
     def rollCamera(self):
         self._renderer.GetActiveCamera().Roll(-90)
-        self._widget.Render()
+        self.fitCamera()        # the turned model into the free part of the view
 
     def setParallelProjection(self, checked):
         # R11.26: the user's own choice; what is at the focal point keeps its size
@@ -525,7 +554,12 @@ class RenderingWidget(QWidget):
 
     def setCubeAxisVisible(self, checked):
         if checked:
+            fitted = getattr(self, '_fitted', None)
+            untouched = fitted is not None and camera_lens.samePlace(
+                fitted[0], camera_lens.place(self._renderer.GetActiveCamera()))
             self._showCubeAxes()
+            if untouched:       # a view nobody has moved is fitted again, with room for the numbers
+                self.fitCamera()
         else:
             self._hideCubeAxes()
         self._widget.Render()
@@ -1005,6 +1039,21 @@ def _placeOriginAxes(self) -> None:
     view_corners.setAxesSide(place[2] - place[0])
     if axes.GetInteractive():       # RG-182: no frame around the axes, no drag of them with the mouse
         axes.InteractiveOff()
+
+
+_placeOriginAxesWhole = _placeOriginAxes
+
+
+def _placeOriginAxes(self) -> None:
+    """In a split view the axes stand in the corner of the first part, and the other parts get theirs. VTK counts
+    the place of the axes in the part they belong to."""
+    axes = self._originAxes
+    if axes is not None and axes.GetCurrentRenderer() is not self._renderer:
+        axes.SetCurrentRenderer(self._renderer)
+    _placeOriginAxesWhole(self)
+    others = getattr(self, '_partAxes', None)
+    if others is not None:
+        others()
 
 
 RenderingWidget._placeOriginAxes = _placeOriginAxes

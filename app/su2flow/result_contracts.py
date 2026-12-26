@@ -28,6 +28,8 @@ def describe(op, params):
             description="Latest, current or a numeric time in seconds. Use lowercase latest or current.")
         add("region", "string", description="Loaded region name. Empty uses the current region.")
         add("rctx", "any", schema={"type":"null"}, description="Omit over HTTP. Samples the loaded SU2 mesh.")
+    elif op == "results.load_latest":
+        add("replace", "boolean", description="Set true to replace a time series from other files.")
     elif op in ("results.probe", "results.element_samples", "results.fft", "results.pressure_spectrum"):
         add("point", "integer", schema={"minimum": 0}, description="Zero-based mesh point ID.")
         add("element", "integer", schema={"minimum": 0}, description="Incident DG element ID, from zero.")

@@ -77,7 +77,7 @@ RULES=(
     Rule(('GRAVITY_FORCE',),solvers(*COMPRESSIBLE,*SOLID),'Acts for EULER, NAVIER_STOKES, RANS and ELASTICITY. '
          'For incompressible flow use BODY_FORCE or INC_DENSITY_MODEL= BOUSSINESQ.',
          'This solver does not apply gravity to the flow.','2101-2342','CEulerSolver.cpp','error'),
-    Rule(('GRID_MOVEMENT',*MOTION),lambda get:get('SOLVER') not in NEMO,'Has no effect for the NEMO solvers.',
+    Rule(('GRID_MOVEMENT',*MOTION),lambda get:get('SOLVER') not in NEMO,'No effect with the NEMO solvers.',
          'The NEMO solvers ignore the grid velocity inside the flow, so this motion has no effect. Set NONE.',
          '480-754','CNEMOEulerSolver.cpp','error',('GRID_MOVEMENT',),
          visible=('GRID_MOVEMENT',)),
@@ -86,8 +86,9 @@ RULES=(
     Rule(('PYTHON_CUSTOM_SOURCE',),lambda get:get('SOLVER') in (*FINITE_VOLUME,*HEAT) or solid_heat(get),
          'Acts for compressible and incompressible finite volume flow and for the heat equation.',
          'This solver ignores the custom source. Set NO.','2342','CEulerSolver.cpp','error'),
-    Rule(TRANSPORT,lambda get:get('SOLVER') not in NEMO,'The NEMO solvers use TRANSPORT_COEFF_MODEL instead.',
-         'The NEMO solvers ignore this and use TRANSPORT_COEFF_MODEL.','53','CNEMOGas.cpp'),
+    Rule(TRANSPORT,lambda get:get('SOLVER') not in (*NEMO,'EULER','INC_EULER','FEM_EULER') or _scalar_heat(get),
+         'Acts for viscous flow and heat. The NEMO solvers use TRANSPORT_COEFF_MODEL instead.',
+         'Inviscid flow has no viscosity or conductivity, and the NEMO solvers use TRANSPORT_COEFF_MODEL.','53','CNEMOGas.cpp'),
     Rule(DISK,solvers(*COMPRESSIBLE),'Acts for EULER, NAVIER_STOKES and RANS.',
          'Only EULER, NAVIER_STOKES and RANS have actuator disks and engines.','3583-3967','CEulerSolver.cpp',
          only=tuple(key for key in DISK if key!='BEM_PROP_FILENAME')),       # staging reports the unused disk file
@@ -115,7 +116,7 @@ RULES=(
     Rule(('AXISYMMETRIC',),solvers(*FLOW),'Acts for finite volume flow, NEMO included.',
          'This solver ignores it and solves a planar 2D case.','2102','CEulerSolver.cpp','error'),
     Rule(('HYBRID_RANSLES',),lambda get:get('SOLVER') in ('RANS','INC_RANS') and get('KIND_TURB_MODEL')=='SA',
-         'Acts with KIND_TURB_MODEL= SA only.','Only the SA model computes the DES length. This run is plain RANS, although SU2 '
+         'Acts with KIND_TURB_MODEL= SA only.','Only the SA model computes the DES length. This run is plain RANS, although '
          'prints the DES name. Set NONE or use SA.','212, 432, 1023','CTurbSASolver.cpp','error',
          when=lambda get:get('SOLVER') in ('RANS','INC_RANS')),
     Rule(('INTEGRATED_HEATFLUX',),lambda get:get('SOLVER') not in DG,'The DG solvers always read a heat flux.',
@@ -145,39 +146,39 @@ RULES=(
          and get('KIND_SCALAR_MODEL') not in (None,'NONE'),'Acts with a species model and DIFFUSIVITY_MODEL= CONSTANT_SCHMIDT.',
          'It acts only with a species model and DIFFUSIVITY_MODEL= CONSTANT_SCHMIDT.','141','CFluidModel.cpp'),
     Rule(('SAVE_LIBROM',),lambda get:get('SOLVER') not in HEAT,'Not available for HEAT_EQUATION.',
-         'SU2 looks for a flow solution, which HEAT_EQUATION does not have, and is expected to crash. Set NO.','210-211',
+         'The solver looks for a flow solution, which HEAT_EQUATION does not have, and is expected to crash. Set NO.','210-211',
          'CSinglezoneDriver.cpp','error'),
     Rule(('STREAMWISE_PERIODIC_OUTLET_HEAT',),lambda get:get('STREAMWISE_PERIODIC_TEMPERATURE') is not True
          and get('RADIATION_MODEL') in (None,'NONE'),'Acts with STREAMWISE_PERIODIC_TEMPERATURE= NO and without radiation.',
-         'SU2 ignores it with STREAMWISE_PERIODIC_TEMPERATURE= YES or with radiation.','1876-1881','CDriver.cpp'),
+         'The solver ignores it with STREAMWISE_PERIODIC_TEMPERATURE= YES or with radiation.','1876-1881','CDriver.cpp'),
     Rule(('SINE_LOAD','SINE_LOAD_COEFF'),lambda get:not (get('RAMP_LOADING') is True and (get('RAMP_TIME') or 0)>0),
-         'Acts with RAMP_LOADING= NO.','SU2 ignores the sine load, because RAMP_LOADING= YES comes first.','2124-2155','CFEASolver.cpp',
+         'Acts with RAMP_LOADING= NO.','The solver ignores the sine load, because RAMP_LOADING= YES comes first.','2124-2155','CFEASolver.cpp',
          only=('SINE_LOAD',),visible=('SINE_LOAD','SINE_LOAD_COEFF')),
     Rule(('MIXING_VISCOSITY_MODEL',),lambda get:get('FLUID_MODEL')=='FLUID_MIXTURE','Acts with FLUID_MODEL= FLUID_MIXTURE.',
          'It acts only with FLUID_MODEL= FLUID_MIXTURE.','51-52','CFluidScalar.cpp'),
     Rule(('USE_PINN',),lambda get:get('INTERPOLATION_METHOD')!='LUT','Acts with INTERPOLATION_METHOD= MLP.',
-         'SU2 ignores it with INTERPOLATION_METHOD= LUT.','56-58','CDataDrivenFluid.cpp'),
-    Rule(('VISUALIZE_CV','REORIENT_ELEMENTS'),lambda get:get('SOLVER') not in DG,'Has no effect for the DG solvers.',
+         'The solver ignores it with INTERPOLATION_METHOD= LUT.','56-58','CDataDrivenFluid.cpp'),
+    Rule(('VISUALIZE_CV','REORIENT_ELEMENTS'),lambda get:get('SOLVER') not in DG,'No effect with the DG solvers.',
          'The DG solvers ignore it.','741, 764','CDriver.cpp',only=('VISUALIZE_CV',)),
     Rule(('LINEAR_SOLVER_INNER',),lambda get:get('NEWTON_KRYLOV') is True or _linear(get)[0] in FLEXIBLE
          or get('LINEAR_SOLVER_INNER')=='SMOOTHER',         # CNewtonIntegration.hpp 164-190
          'Acts with FGMRES, RESTARTED_FGMRES, FGCRODR and SMOOTHER as the outer solver, and with NEWTON_KRYLOV= YES.',
-         'SU2 ignores the inner solver with this outer solver.','1378-1400','CSysSolve.cpp'),
+         'The solver ignores the inner solver with this outer solver.','1378-1400','CSysSolve.cpp'),
     # Values that belong to one model or scheme. A saved value is harmless, so there is no message for it.
     Rule(('MU_CONSTANT',),lambda get:get('VISCOSITY_MODEL')=='CONSTANT_VISCOSITY' or get('KIND_VERIFICATION_SOLUTION') not in
          (None,'NO_VERIFICATION_SOLUTION'),                                                                     # CMMSNS*Solution.cpp 50
-         'Acts with VISCOSITY_MODEL= CONSTANT_VISCOSITY.','Another viscosity model is chosen, so SU2 does not use it.','50-55',
+         'Acts with VISCOSITY_MODEL= CONSTANT_VISCOSITY.','Another viscosity model is chosen, so the solver does not use it.','50-55',
          'CFluidModel.cpp',when=lambda get:False),
     Rule(('MU_REF','MU_T_REF','SUTHERLAND_CONSTANT'),lambda get:get('VISCOSITY_MODEL')=='SUTHERLAND','Acts with VISCOSITY_MODEL= SUTHERLAND.',
-         'Another viscosity model is chosen, so SU2 does not use it.','56-60','CFluidModel.cpp',when=lambda get:False),
+         'Another viscosity model is chosen, so the solver does not use it.','56-60','CFluidModel.cpp',when=lambda get:False),
     Rule(('MU_POLYCOEFFS',),lambda get:get('VISCOSITY_MODEL')=='POLYNOMIAL_VISCOSITY','Acts with VISCOSITY_MODEL= POLYNOMIAL_VISCOSITY.',
-         'Another viscosity model is chosen, so SU2 does not use it.','61-62','CFluidModel.cpp',when=lambda get:False),
+         'Another viscosity model is chosen, so the solver does not use it.','61-62','CFluidModel.cpp',when=lambda get:False),
     Rule(('THERMAL_CONDUCTIVITY_CONSTANT',),lambda get:get('SOLVER') in HEAT or solid_heat(get)
          or get('CONDUCTIVITY_MODEL') in ('CONSTANT_CONDUCTIVITY','COOLPROP'),                              # CHeatSolver.cpp 107
          'Acts for HEAT_EQUATION and with CONDUCTIVITY_MODEL= CONSTANT_CONDUCTIVITY.',
-         'Another conductivity model is chosen, so SU2 does not use it.','83-97','CFluidModel.cpp',when=lambda get:False),
+         'Another conductivity model is chosen, so the solver does not use it.','83-97','CFluidModel.cpp',when=lambda get:False),
     Rule(('KT_POLYCOEFFS',),lambda get:get('CONDUCTIVITY_MODEL')=='POLYNOMIAL_CONDUCTIVITY',
-         'Acts with CONDUCTIVITY_MODEL= POLYNOMIAL_CONDUCTIVITY.','Another conductivity model is chosen, so SU2 does not use it.','110-117',
+         'Acts with CONDUCTIVITY_MODEL= POLYNOMIAL_CONDUCTIVITY.','Another conductivity model is chosen, so the solver does not use it.','110-117',
          'CFluidModel.cpp',when=lambda get:False),
     Rule(('JST_SENSOR_COEFF',),lambda get:get('CONV_NUM_METHOD_FLOW') in ('JST','JST_KE','JST_MAT','LD2'),      # centered.cpp 262
          'Acts with the JST schemes and LD2.','Only the JST schemes and LD2 use it.','216, 296, 422','centered.hpp',when=lambda get:False),
@@ -205,38 +206,38 @@ ADDED={'PYTHON_CUSTOM_SOURCE':_heat,'CFL_REDUCTION_TURB':_heat,                 
 
 # Settings that are read and never used, or only in part. One short line each, shown with the help.
 NOTES={
-    'SAVE_LIBROM':'It needs an SU2 build with libROM. Runs with several zones ignore it.',
+    'SAVE_LIBROM':'It needs a build with libROM. Runs with several zones ignore it.',
     'RBF_GREEDY_TOLERANCE':'It is the largest allowed error of the surface position, a length in the unit of the mesh.',
     'OPT_LINE_SEARCH_BOUND':'Largest surface movement of an FFD deformation. It acts for FFD only.',
     'OPT_BOUND_UPPER':'It has the unit of DV_VALUE and holds for every design variable: lengths and angles alike.',
     'OPT_BOUND_LOWER':'It has the unit of DV_VALUE and holds for every design variable: lengths and angles alike.',
-    'VALUE_OBJFUNC_FILENAME':'Only SU2_GEO writes it.',
-    'RAMP_OUTLET':'It needs a Giles outlet. SU2 stops with a pressure outlet in MARKER_RIEMANN.',
-    'MATERIAL_DENSITY':'For US enter slug/ft^3: 15.24 for steel. SU2 does not convert its default 7854.',
-    'MATERIAL_REFERENCE_TEMPERATURE':'For US enter R. SU2 does not convert its default 288.15 (518.67 R).',
-    'MG_CFL_SCALING':'SU2 limits every value to between 1e-6 and 1.',
-    'COMPUTE_AVERAGE':'No effect in SU2 8.6.0.',
-    'GEO_PLOT_STATIONS':'No effect in SU2 8.6.0.',
-    'DV_SENS_FILENAME':'No effect in SU2 8.6.0.',
-    'DISTORTION_RACK':'No effect in SU2 8.6.0.',
-    'MARKER_DESIGNING':'No effect in SU2 8.6.0.',
-    'SPECIAL_OUTPUT':'No effect in SU2 8.6.0.',
-    'UPDATE_IH':'No effect in SU2 8.6.0.',
-    'USE_VECTORIZATION':'No effect in SU2 8.6.0, which always uses the vectorized scheme where one exists.',
-    'REF_VELOCITY':'No effect in SU2 8.6.0. Every flow solver replaces it. Use INC_VELOCITY_REF for incompressible flow.',
-    'REF_VISCOSITY':'No effect in SU2 8.6.0. Every flow solver replaces it.',
-    'MUSCL_ADJTURB':'SU2 8.6.0 accepts NO only.',
-    'SLOPE_LIMITER_ADJTURB':'No effect in SU2 8.6.0, because MUSCL_ADJTURB must be NO.',
+    'VALUE_OBJFUNC_FILENAME':'Only the geometry evaluation writes it.',
+    'RAMP_OUTLET':'It needs a Giles outlet. The solver stops with a pressure outlet in MARKER_RIEMANN.',
+    'MATERIAL_DENSITY':'For US enter slug/ft^3: 15.24 for steel. The solver does not convert its default 7854.',
+    'MATERIAL_REFERENCE_TEMPERATURE':'For US enter R. The solver does not convert its default 288.15 (518.67 R).',
+    'MG_CFL_SCALING':'The solver limits every value to between 1e-6 and 1.',
+    'COMPUTE_AVERAGE':'No effect in the solver.',
+    'GEO_PLOT_STATIONS':'No effect in the solver.',
+    'DV_SENS_FILENAME':'No effect in the solver.',
+    'DISTORTION_RACK':'No effect in the solver.',
+    'MARKER_DESIGNING':'No effect in the solver.',
+    'SPECIAL_OUTPUT':'No effect in the solver.',
+    'UPDATE_IH':'No effect in the solver.',
+    'USE_VECTORIZATION':'No effect in the solver, which always uses the vectorized scheme where one exists.',
+    'REF_VELOCITY':'No effect in the solver. Every flow solver replaces it. Use INC_VELOCITY_REF for incompressible flow.',
+    'REF_VISCOSITY':'No effect in the solver. Every flow solver replaces it.',
+    'MUSCL_ADJTURB':'The solver accepts Off only.',
+    'SLOPE_LIMITER_ADJTURB':'No effect in the solver, because MUSCL_ADJTURB must be NO.',
     'SUBSONIC_ENGINE_VALUES':'NAVIER_STOKES and RANS ignore the pressure.',
-    'RAMP_MOTION_FRAME':'SU2 ramps only the rotation about z or the translation along y. Other components start at full value.',
-    'RAMP_MOTION_FRAME_COEFF':'SU2 ramps only the rotation about z or the translation along y.',
+    'RAMP_MOTION_FRAME':'The solver ramps only the rotation about z or the translation along y. Other components start at full value.',
+    'RAMP_MOTION_FRAME_COEFF':'The solver ramps only the rotation about z or the translation along y.',
     'WALL_ROUGHNESS':'Acts with the SA and SST turbulence models only.',
     'GUST_DIR':'Z_DIR needs a 3D mesh.',
     'NUM_METHOD_GRAD':'Plain least squares is available for the reconstruction only.',
     'REF_AREA':'For a planar 2D case enter the area per unit depth: m in SI, in for US, for example the chord length.',
-    'RADIAL_BASIS_FUNCTION_PARAMETER':'It is a length in the unit of the mesh. For US, SU2_DEF reads inches and SU2_CFD feet.',
-    'HOLD_GRID_FIXED_COORD':'For US, SU2_DEF reads inches and SU2_CFD feet.',
-    'DEFORM_LIMIT':'For US, SU2_DEF reads inches and SU2_CFD feet.',
+    'RADIAL_BASIS_FUNCTION_PARAMETER':'It is a length in the unit of the mesh. For US, the mesh deformation run reads inches and the solver feet.',
+    'HOLD_GRID_FIXED_COORD':'For US, the mesh deformation run reads inches and the solver feet.',
+    'DEFORM_LIMIT':'For US, the mesh deformation run reads inches and the solver feet.',
     'SMOOTHING_EPSILON2':'Its ratio to SMOOTHING_EPSILON1 is a length squared.',
     'MARKER_WALL_SPECIES':'FLUX is a mass flux in kg/(m² s). VALUE is a mass fraction.',
     'MULTIPOINT_OUTLET_VALUE':'Same unit as the value in MARKER_OUTLET.',
@@ -244,23 +245,23 @@ NOTES={
     'WRT_SURFACE_OVERWRITE':'A run with TIME_DOMAIN= YES needs YES.',
     'WRT_VOLUME_OVERWRITE':'A run with TIME_DOMAIN= YES needs YES.',
     'NONLINEAR_FEM_SOLUTION_METHOD':'MODIFIED_NEWTON_RAPHSON keeps the first stiffness, so a large load can give NaN.',
-    'MG_PRE_SMOOTH':'SU2 always uses 1 on the finest level.',
-    'MG_POST_SMOOTH':'SU2 always uses 0 on the finest and the coarsest level.',
-    'MG_CORRECTION_SMOOTH':'SU2 always uses 0 on the coarsest level.',
-    'THERMAL_CONDUCTIVITY_CONSTANT':'For US enter lbf/(s R): 0.00321 for air. The US default of SU2 (0.01485) is 4.6 times too large.',
-    'CRITICAL_DENSITY':'No effect in SU2 8.6.0.',
-    'FREESTREAM_INTERMITTENCY':'No effect in SU2 8.6.0, which only prints it.',
-    'FREESTREAM_VISCOSITY':'SU2 replaces it with the value of the viscosity model.',
-    'FREESTREAM_VELOCITY':'SU2 replaces it. Set MACH_NUMBER, AOA and SIDESLIP_ANGLE, or INC_VELOCITY_INIT for incompressible flow.',
+    'MG_PRE_SMOOTH':'The solver always uses 1 on the finest level.',
+    'MG_POST_SMOOTH':'The solver always uses 0 on the finest and the coarsest level.',
+    'MG_CORRECTION_SMOOTH':'The solver always uses 0 on the coarsest level.',
+    'THERMAL_CONDUCTIVITY_CONSTANT':'For US enter lbf/(s R): 0.00321 for air. The US default of the solver (0.01485) is 4.6 times too large.',
+    'CRITICAL_DENSITY':'No effect in the solver.',
+    'FREESTREAM_INTERMITTENCY':'No effect in the solver, which only prints it.',
+    'FREESTREAM_VISCOSITY':'The solver replaces it with the value of the viscosity model.',
+    'FREESTREAM_VELOCITY':'The solver replaces it. Set MACH_NUMBER, AOA and SIDESLIP_ANGLE, or INC_VELOCITY_INIT for incompressible flow.',
     'CFL_REDUCTION_TURB':'HEAT_EQUATION multiplies its CFL number by it as well.',
-    'INV_DESIGN_CP':'Only the SU2 Python scripts use it. A direct SU2_CFD run ignores it.',
-    'INV_DESIGN_HEATFLUX':'Only the SU2 Python scripts use it. A direct SU2_CFD run ignores it.',
+    'INV_DESIGN_CP':'Only the Python scripts use it. A direct run ignores it.',
+    'INV_DESIGN_HEATFLUX':'Only the Python scripts use it. A direct run ignores it.',
     'LINEAR_SOLVER':'The discrete adjoint uses DISCADJ_LIN_SOLVER instead.',
     'INLET_MATCHING_TOLERANCE':'It is a distance: m in SI, ft for US.',
     'DV_VALUE':'Most kinds add a length in the unit of the mesh: m in SI, in for US. Rotations are in degrees.',
-    'FREESTREAM_PRESSURE':'For US enter psf. SU2 does not convert its default 101325 (standard pressure is 2116.2 psf).',
-    'FREESTREAM_TEMPERATURE':'For US enter R. SU2 does not convert its default 288.15 (standard temperature is 518.67 R).',
-    'SPECIFIC_HEAT_CP':'For US enter lbf ft/(slug R): 6008 for air. SU2 does not convert its default 1004.703.',
+    'FREESTREAM_PRESSURE':'For US enter psf. The solver does not convert its default 101325 (standard pressure is 2116.2 psf).',
+    'FREESTREAM_TEMPERATURE':'For US enter R. The solver does not convert its default 288.15 (standard temperature is 518.67 R).',
+    'SPECIFIC_HEAT_CP':'For US enter lbf ft/(slug R): 6008 for air. The solver does not convert its default 1004.703.',
 }
 
 
@@ -293,17 +294,17 @@ def _gradient(get):
     """Why a case cannot do without gradients."""
     solver=get('SOLVER')
     if solver in (*WALLS,'NEMO_NAVIER_STOKES'):
-        return 'SU2 computes no gradients, so all viscous and turbulence terms that need them are zero.'
+        return 'The solver computes no gradients, so all viscous and turbulence terms that need them are zero.'
     if solver in HEAT:
-        return 'SU2 computes no gradients, which the heat equation needs on skewed meshes.'
+        return 'The solver computes no gradients, which the heat equation needs on skewed meshes.'
     if solver in FLOW and (any(_muscl(get,k) for k in ('FLOW','TURB','SPECIES','HEAT'))
                            or get('MATH_PROBLEM')=='CONTINUOUS_ADJOINT' and _muscl(get,'ADJFLOW')):
-        return 'SU2 computes no gradients, so MUSCL reconstruction does nothing.'
+        return 'The solver computes no gradients, so MUSCL reconstruction does nothing.'
     return ''
 
 
 def _limiter(system):
-    return lambda get:{'VAN_ALBADA_EDGE':'SU2 stops with "Unknown limiter type.". This limiter works for SLOPE_LIMITER_FLOW only.'}
+    return lambda get:{'VAN_ALBADA_EDGE':'The solver stops with "Unknown limiter type.". This limiter works for SLOPE_LIMITER_FLOW only.'}
 
 
 def _limits(system):
@@ -318,7 +319,7 @@ def _limits(system):
 
 def _nondim(get):
     if get('SOLVER') in (*COMPRESSIBLE,*NEMO,*DG):
-        why='This belongs to INC_NONDIM. With this solver SU2 divides by zero and the run gives NaN.'
+        why='This belongs to INC_NONDIM. With this solver the solver divides by zero and the run gives NaN.'
         refused=dict.fromkeys(('INITIAL_VALUES','REFERENCE_VALUES'),why)
         if get('SOLVER') in NEMO:
             refused.update(dict.fromkeys(('FREESTREAM_PRESS_EQ_ONE','FREESTREAM_VEL_EQ_MACH','FREESTREAM_VEL_EQ_ONE'),
@@ -328,7 +329,7 @@ def _nondim(get):
 
 
 def _inlet(get):
-    refused=dict.fromkeys(('INPUT_FILE','VELOCITY_INLET','PRESSURE_INLET'),'SU2 stops with "Unsupported INLET_TYPE.".')
+    refused=dict.fromkeys(('INPUT_FILE','VELOCITY_INLET','PRESSURE_INLET'),'The solver stops with "Unsupported INLET_TYPE.".')
     if get('SOLVER') in DG:
         refused['MASS_FLOW']='The DG solvers always use TOTAL_CONDITIONS.'
     return refused if get('SOLVER') in (*COMPRESSIBLE,*DG) else {}
@@ -365,7 +366,7 @@ class _Others(dict):
 
 def _model(get,kind):
     fluids={'FLAMELET':'FLUID_FLAMELET','CANTERA':'FLUID_CANTERA'}
-    return {v:f'It needs FLUID_MODEL= {fluid}. SU2 has no {kind} to use and is expected to crash.'
+    return {v:f'It needs FLUID_MODEL= {fluid}. The solver has no {kind} to use and is expected to crash.'
             for v,fluid in fluids.items() if get('FLUID_MODEL')!=fluid}
 
 
@@ -375,7 +376,7 @@ def _viscous(get,mode,gradient):
 
 def _jump(get):
     if get('ACTDISK_TYPE') in ('NET_THRUST','BC_THRUST','DRAG_MINUS_THRUST','MASSFLOW','POWER'):
-        return {'DIFFERENCE':'SU2 always uses RATIO for this ACTDISK_TYPE.'}
+        return {'DIFFERENCE':'The solver always uses RATIO for this ACTDISK_TYPE.'}
     return {}
 
 
@@ -388,15 +389,15 @@ def _krylov(get):
 def _scheme(get):
     solver=get('SOLVER')
     if solver in COMPRESSIBLE:
-        return dict.fromkeys(('NONE','CDS'),'SU2 stops at the first iteration, because the compressible solvers have no such scheme.')
+        return dict.fromkeys(('NONE','CDS'),'The solver stops at the first iteration, because the compressible solvers have no such scheme.')
     if solver=='INC_EULER':
-        return {'LD2':'SU2 crashes, because LD2 needs gradients that INC_EULER does not store. Use JST or an upwind scheme.'}
+        return {'LD2':'The solver crashes, because LD2 needs gradients that INC_EULER does not store. Use JST or an upwind scheme.'}
     return {}
 
 
 def _low_dissipation(get):
     if get('SOLVER')=='EULER' and get('CONV_NUM_METHOD_FLOW')=='ROE':
-        return dict.fromkeys(('FD','NTS','FD_DUCROS','NTS_DUCROS'),'SU2 crashes, because EULER has no such field. Use a viscous solver or NONE.')
+        return dict.fromkeys(('FD','NTS','FD_DUCROS','NTS_DUCROS'),'The solver crashes, because EULER has no such field. Use a viscous solver or NONE.')
     return {}
 
 
@@ -409,12 +410,12 @@ def _adjoint_scheme(get):
 
 
 def _shock(get):
-    return {'PERSSON':'SU2 crashes, because FEM_EULER has no shock capturing yet.'} if get('SOLVER')=='FEM_EULER' else {}
+    return {'PERSSON':'The solver crashes, because FEM_EULER has no shock capturing yet.'} if get('SOLVER')=='FEM_EULER' else {}
 
 
 def _verification(get):
     if get('INC_ENERGY_EQUATION') is True:
-        return {'MMS_INC_NS':'SU2 stops. Set INC_ENERGY_EQUATION= NO.'}
+        return {'MMS_INC_NS':'The solver stops. Set INC_ENERGY_EQUATION= NO.'}
     return {}
 
 
@@ -435,8 +436,8 @@ CHOICES={
     'REF_DIMENSIONALIZATION':Choice(_nondim,'1029-1054','CEulerSolver.cpp'),
     'NUM_METHOD_GRAD':Choice(lambda get:{'NONE':_gradient(get)} if _gradient(get) else {},'105-110','CNSSolver.cpp'),
     'TIME_DISCRE_ADJFLOW':Choice(lambda get:dict.fromkeys(('CLASSICAL_RK4_EXPLICIT','ADER_DG'),
-        'SU2 never updates the continuous adjoint with this method.'),'493-514','CAdjEulerSolver.hpp',when=_flow_adjoint),
-    'TIME_DISCRE_ADJTURB':Choice(_others(('EULER_IMPLICIT',),'SU2 updates the turbulent adjoint with EULER_IMPLICIT only.'),
+        'The solver never updates the continuous adjoint with this method.'),'493-514','CAdjEulerSolver.hpp',when=_flow_adjoint),
+    'TIME_DISCRE_ADJTURB':Choice(_others(('EULER_IMPLICIT',),'The solver updates the turbulent adjoint with EULER_IMPLICIT only.'),
         '187','CAdjTurbSolver.hpp',when=_turbulent_adjoint),
     **{'SLOPE_LIMITER_'+system:Choice(_limiter(system),'66-118','computeLimiters.hpp',when=_limits(system))
        for system in ('TURB','SPECIES','ADJFLOW','HEAT')},
@@ -450,12 +451,12 @@ CHOICES={
     'ACTDISK_JUMP':Choice(_jump,'4004-4007',CONFIG,'warning',when=lambda get,mode,gradient:bool(names(get('MARKER_ACTDISK')))),
     'LINEAR_SOLVER':Choice(_krylov,'CG_LinSolver','CSysSolve.cpp','warning',
         when=lambda get,mode,gradient:get('MATH_PROBLEM')!='DISCRETE_ADJOINT'),
-    'COMM_LEVEL':Choice(lambda get:{'NONE':'SU2 stops, because it is not implemented.'},'5754',CONFIG,report=False),
+    'COMM_LEVEL':Choice(lambda get:{'NONE':'The solver stops, because it is not implemented.'},'5754',CONFIG,report=False),
     'CONV_NUM_METHOD_ADJFLOW':Choice(_adjoint_scheme,'2130, 2157; CAdjEulerSolver.cpp 1038','CDriver.cpp',report=False),
     'CONV_NUM_METHOD_FLOW':Choice(_scheme,'385-387; CFlowVariable.cpp 53','CEulerSolver.cpp',when=_has('CONV_NUM_METHOD_FLOW')),
     'ROE_LOW_DISSIPATION':Choice(_low_dissipation,'1992-1993','CEulerSolver.cpp'),
     'DISCADJ_LIN_PREC':Choice(lambda get:dict.fromkeys(('NONE','IDENTITY','Q_IDENTITY'),
-        'SU2 stops, because the discrete adjoint has no such preconditioner. Use ILU, JACOBI, LU_SGS or LINELET.'),
+        'The solver stops, because the discrete adjoint has no such preconditioner. Use ILU, JACOBI, LU_SGS or LINELET.'),
         '1594-1619','CSysSolve.cpp',when=lambda get,mode,gradient:get('MATH_PROBLEM')=='DISCRETE_ADJOINT'),
     'KIND_FEM_DG_SHOCK':Choice(_shock,'5881-5884','CFEM_DG_EulerSolver.cpp'),
     'KIND_VERIFICATION_SOLUTION':Choice(_verification,'80-81','CMMSIncNSSolution.cpp',
@@ -549,10 +550,10 @@ def _units(get):
     solver=get('SOLVER')
     constant=solver in (*VISCOUS,*DG_VISCOUS) and get('CONDUCTIVITY_MODEL')=='CONSTANT_CONDUCTIVITY'
     if (constant or solver in HEAT) and not get.given('THERMAL_CONDUCTIVITY_CONSTANT'):
-        yield Finding('THERMAL_CONDUCTIVITY_CONSTANT','Not set. The US default of SU2 is 0.01485, but the solver reads lbf/(s R), so it '
+        yield Finding('THERMAL_CONDUCTIVITY_CONSTANT','Not set. The US default of the solver is 0.01485, but the solver reads lbf/(s R), so it '
                       'is 4.6 times too large for air. Enter 0.00321 for air (0.0257 W/(m K)).','4334',CONFIG,'warning')
     if solver in HEAT and not get.given('SPECIFIC_HEAT_CP'):
-        yield Finding('SPECIFIC_HEAT_CP','Not set. SU2 does not convert its default 1004.703 J/(kg K) for US. '
+        yield Finding('SPECIFIC_HEAT_CP','Not set. The solver does not convert its default 1004.703 J/(kg K) for US. '
                       'Enter 6008 lbf ft/(slug R) for the same value.','106-112','CHeatSolver.cpp','warning')
 
 
@@ -561,11 +562,11 @@ def _us_material(get):
         return
     solver=get('SOLVER')
     if solver in (*HEAT,*SOLID) and not get.given('MATERIAL_DENSITY'):
-        yield Finding('MATERIAL_DENSITY','Not set. SU2 does not convert its default 7854 for US, so the material is 515 times too dense. '
+        yield Finding('MATERIAL_DENSITY','Not set. The solver does not convert its default 7854 for US, so the material is 515 times too dense. '
                       'Enter 15.24 slug/ft^3 for the same density (steel).','5277',CONFIG,'warning')
     expands=any(isinstance(v,(int,float)) and v for v in get('MATERIAL_THERMAL_EXPANSION_COEFF') or ())
     if solver in SOLID and expands and not get.given('MATERIAL_REFERENCE_TEMPERATURE'):
-        yield Finding('MATERIAL_REFERENCE_TEMPERATURE','Not set. SU2 does not convert its default 288.15 for US, so the run uses 288.15 R '
+        yield Finding('MATERIAL_REFERENCE_TEMPERATURE','Not set. The solver does not convert its default 288.15 for US, so the run uses 288.15 R '
                       '(160 K). Enter 518.67 R for the same temperature.','2701',CONFIG,'warning')
 
 
@@ -575,7 +576,7 @@ def _step_limit(get):
         return
     key='INC_NONDIM' if solver in INC else 'REF_DIMENSIONALIZATION'
     if get(key) not in (None,'DIMENSIONAL') and not (solver in INC and _reference_ones(get)):
-        yield Finding('MAX_DELTA_TIME',f'SU2 does not scale this limit, so it is in seconds only with {key}= DIMENSIONAL. '
+        yield Finding('MAX_DELTA_TIME',f'The solver does not scale this limit, so it is in seconds only with {key}= DIMENSIONAL. '
                       'Otherwise multiply the seconds by the reference velocity.','569','CFVMFlowSolverBase.hpp','warning')
 
 
@@ -583,7 +584,7 @@ def _outlet_ramp(get):
     if get('RAMP_OUTLET') is True and get('SOLVER') in COMPRESSIBLE and get('MATH_PROBLEM')=='DIRECT':
         for row in get('MARKER_RIEMANN') or ():
             if getattr(row,'kind',None) in ('STATIC_PRESSURE','RADIAL_EQUILIBRIUM'):
-                yield Finding('RAMP_OUTLET',f'SU2 stops, because it cannot ramp the pressure of {row.marker} in MARKER_RIEMANN. '
+                yield Finding('RAMP_OUTLET',f'The solver stops, because it cannot ramp the pressure of {row.marker} in MARKER_RIEMANN. '
                               'Use MARKER_GILES or set NO.','352-356','CFluidIteration.cpp')
                 return
 
@@ -593,7 +594,7 @@ def _librom(get):
         if get('MULTIZONE') is True:
             yield Finding('SAVE_LIBROM','Runs with several zones ignore it.','210','CSinglezoneDriver.cpp','warning')
         else:
-            yield Finding('SAVE_LIBROM','It needs an SU2 build with libROM. Any other build stops at the first output.','4564','CSolver.cpp','warning')
+            yield Finding('SAVE_LIBROM','It needs a build with libROM. Any other build stops at the first output.','4564','CSolver.cpp','warning')
 
 
 def _us_state(get):
@@ -603,10 +604,10 @@ def _us_state(get):
         return
     reynolds=solver in (*VISCOUS,*DG_VISCOUS) and get('INIT_OPTION')=='REYNOLDS'
     if not reynolds and not get.given('FREESTREAM_PRESSURE'):
-        yield Finding('FREESTREAM_PRESSURE','Not set. SU2 does not convert its default 101325 for US, so the run uses 101325 psf, '
+        yield Finding('FREESTREAM_PRESSURE','Not set. The solver does not convert its default 101325 for US, so the run uses 101325 psf, '
                       '48 times standard pressure. Enter 2116.2 psf for standard pressure.','1460',CONFIG,'warning')
     if not get.given('FREESTREAM_TEMPERATURE') and get('FREESTREAM_OPTION')!='DENSITY_FS':
-        yield Finding('FREESTREAM_TEMPERATURE','Not set. SU2 does not convert its default 288.15 for US, so the run uses 288.15 R '
+        yield Finding('FREESTREAM_TEMPERATURE','Not set. The solver does not convert its default 288.15 for US, so the run uses 288.15 R '
                       '(160 K). Enter 518.67 R for the standard temperature.','1464',CONFIG,'warning')
 
 
@@ -628,7 +629,7 @@ def _incompressible_scales(get):
         yield Finding('INC_NONDIM','P1 radiation works in SI only, so its exchange with the flow has the wrong scale. '
                       'Set INC_NONDIM= DIMENSIONAL.','179-185','CRadP1Solver.cpp')
     if get('HEAT_SOURCE') is True and get('HEAT_SOURCE_VAL'):
-        yield Finding('HEAT_SOURCE_VAL','SU2 does not scale the heat source. Set INC_NONDIM= DIMENSIONAL.','1899',
+        yield Finding('HEAT_SOURCE_VAL','The solver does not scale the heat source. Set INC_NONDIM= DIMENSIONAL.','1899',
                       'CIncEulerSolver.cpp')
 
 
@@ -645,7 +646,7 @@ def _wall_scales(get):
 
 def _nemo_start(get):
     if get('SOLVER')=='NEMO_NAVIER_STOKES' and get('INIT_OPTION')!='TD_CONDITIONS':
-        yield Finding('INIT_OPTION','SU2 stops, because NEMO_NAVIER_STOKES starts from pressure and temperatures only. '
+        yield Finding('INIT_OPTION','The solver stops, because NEMO_NAVIER_STOKES starts from pressure and temperatures only. '
                       'Set INIT_OPTION= TD_CONDITIONS.','1098-1112','CNEMOEulerSolver.cpp')
 
 
@@ -653,10 +654,10 @@ def _coolprop(get):
     if get('CONDUCTIVITY_MODEL')!='COOLPROP' or not _viscous(get,'',''):
         return
     if get('SOLVER') in ('RANS','INC_RANS') and get('TURBULENT_CONDUCTIVITY_MODEL')=='CONSTANT_PRANDTL_TURB':
-        yield Finding('CONDUCTIVITY_MODEL','With a turbulent Prandtl number SU2 uses THERMAL_CONDUCTIVITY_CONSTANT, not CoolProp. '
+        yield Finding('CONDUCTIVITY_MODEL','With a turbulent Prandtl number the solver uses THERMAL_CONDUCTIVITY_CONSTANT, not CoolProp. '
                       'Set that value, or TURBULENT_CONDUCTIVITY_MODEL= NONE.','92-97','CFluidModel.cpp','warning')
     elif get('FLUID_MODEL')!='COOLPROP':
-        yield Finding('CONDUCTIVITY_MODEL','COOLPROP needs an SU2 8.6.0 build with CoolProp. The installed build is not checked here.',
+        yield Finding('CONDUCTIVITY_MODEL','COOLPROP needs a build with CoolProp. The installed build is not checked here.',
                       '99','CFluidModel.cpp','warning')
 
 
@@ -675,14 +676,14 @@ def _subspace(get):
     if not isinstance(count,int):
         return
     if solver=='FGMRES' and count>1000:
-        yield Finding(key,'FGMRES takes at most 1000. SU2 stops at the first linear solve. Use a lower value or RESTARTED_FGMRES.',
+        yield Finding(key,'FGMRES takes at most 1000. The solver stops at the first linear solve. Use a lower value or RESTARTED_FGMRES.',
                       '440','CSysSolve.cpp')
     # linear_settings.audit covers the direct finite volume flow solvers.
     covered=get('SOLVER') in FINITE_VOLUME and get('MATH_PROBLEM')=='DIRECT' and get('NEWTON_KRYLOV') is not True
     size=get('LINEAR_SOLVER_RESTART_FREQUENCY')
     if solver=='FGCRODR' and not covered and isinstance(size,int) and min(size,count)>200:
         yield Finding('LINEAR_SOLVER_RESTART_FREQUENCY',f'FGCRODR takes at most 200. The smaller of this and {key} is '
-                      f'{min(size,count)}. SU2 stops at the first linear solve.','665-679','CSysSolve.cpp')
+                      f'{min(size,count)}. The solver stops at the first linear solve.','665-679','CSysSolve.cpp')
 
 
 def _motion_ramp(get):
@@ -693,7 +694,7 @@ def _motion_ramp(get):
         return
     rates=get(key) or ()
     if any(float(v) for i,v in enumerate(rates) if i!=axis and isinstance(v,(int,float))):
-        yield Finding('RAMP_MOTION_FRAME',f'SU2 ramps only the {"XYZ"[axis]} component of {key}. The others start at full value.',
+        yield Finding('RAMP_MOTION_FRAME',f'The solver ramps only the {"XYZ"[axis]} component of {key}. The others start at full value.',
                       '4843-4857',CONFIG,'warning')
 
 
@@ -708,31 +709,31 @@ def _dg_limits(get):
     if get('SOLVER') not in DG:
         return
     if names(get('MARKER_ANALYZE')):
-        yield Finding('MARKER_ANALYZE','SU2 stops, because the DG solvers cannot analyze a surface. Clear this list.','257-258',
+        yield Finding('MARKER_ANALYZE','The solver stops, because the DG solvers cannot analyze a surface. Clear this list.','257-258',
                       'CFlowCompFEMOutput.cpp')
     if get('GRID_MOVEMENT') in ('ROTATING_FRAME','STEADY_TRANSLATION'):
-        yield Finding('GRID_MOVEMENT','SU2 crashes with the DG solvers. Use NONE.','3565; CGeometry.cpp 4033','CPhysicalGeometry.cpp')
+        yield Finding('GRID_MOVEMENT','The solver crashes with the DG solvers. Use NONE.','3565; CGeometry.cpp 4033','CPhysicalGeometry.cpp')
 
 
 def _sutherland(get):
     keys=('MU_REF','MU_T_REF','SUTHERLAND_CONSTANT')
     missing=[k for k in keys if not get.given(k)]
     if get('SOLVER') in (*VISCOUS,*DG_VISCOUS,'INC_NAVIER_STOKES','INC_RANS') and get('VISCOSITY_MODEL')=='SUTHERLAND' and 0<len(missing)<3:
-        yield Finding(missing[0],f'Set {" and ".join(missing)} too. SU2 fills in its defaults only when all three Sutherland values are '
+        yield Finding(missing[0],f'Set {" and ".join(missing)} too. The solver fills in its defaults only when all three Sutherland values are '
                       'missing, and crashes otherwise.','4329-4333',CONFIG)
 
 
 def _plane_objective(get):
     wrong=[k for k in names(get('OBJECTIVE_FUNCTION')) if k in ('SIDEFORCE','MOMENT_X','MOMENT_Y','FORCE_Z','THRUST','FIGURE_OF_MERIT')]
     if wrong and get('SOLVER') in COMPRESSIBLE and get('MATH_PROBLEM')=='CONTINUOUS_ADJOINT' and get.case.mesh_dimension(get.scope)==2:
-        yield Finding('OBJECTIVE_FUNCTION',f'SU2 stops, because the continuous adjoint has no {wrong[0]} in 2D. Choose another objective.',
+        yield Finding('OBJECTIVE_FUNCTION',f'The solver stops, because the continuous adjoint has no {wrong[0]} in 2D. Choose another objective.',
                       '764-862','CAdjEulerSolver.cpp')
 
 
 def _reference_objective(get):
     if (get('SOLVER') in SOLID and 'REFERENCE_GEOMETRY' in names(get('OBJECTIVE_FUNCTION')) and get('REFERENCE_GEOMETRY') is not True
             and get('MATH_PROBLEM')=='DISCRETE_ADJOINT'):
-        yield Finding('OBJECTIVE_FUNCTION','REFERENCE_GEOMETRY needs REFERENCE_GEOMETRY= YES and its file. SU2 crashes without them.','480-484',
+        yield Finding('OBJECTIVE_FUNCTION','REFERENCE_GEOMETRY needs REFERENCE_GEOMETRY= YES and its file. The solver crashes without them.','480-484',
                       'CFEASolver.cpp')
 
 
@@ -747,26 +748,26 @@ def _adjoint_pair(get):
 def _missing_partner(get):
     solver,fluid=get('SOLVER'),get('FLUID_MODEL')
     if fluid=='FLUID_FLAMELET' and solver in INC and get('KIND_SCALAR_MODEL')!='FLAMELET':
-        yield Finding('KIND_SCALAR_MODEL','FLUID_MODEL= FLUID_FLAMELET needs KIND_SCALAR_MODEL= FLAMELET. SU2 crashes without it.','45-71',
+        yield Finding('KIND_SCALAR_MODEL','FLUID_MODEL= FLUID_FLAMELET needs KIND_SCALAR_MODEL= FLAMELET. The solver crashes without it.','45-71',
                       'CFluidFlamelet.cpp')
     if solver in INC and get('INC_DENSITY_MODEL')=='FLAMELET' and fluid in (None,'STANDARD_AIR','IDEAL_GAS'):
-        yield Finding('INC_DENSITY_MODEL',f'FLAMELET needs FLUID_MODEL= FLUID_FLAMELET. SU2 stops with {fluid}.','355-377','CIncEulerSolver.cpp')
+        yield Finding('INC_DENSITY_MODEL',f'FLAMELET needs FLUID_MODEL= FLUID_FLAMELET. The solver stops with {fluid}.','355-377','CIncEulerSolver.cpp')
     if solver in COMPRESSIBLE and fluid=='DATADRIVEN_FLUID' and not get.given('FILENAMES_INTERPOLATOR'):
-        yield Finding('FILENAMES_INTERPOLATOR','DATADRIVEN_FLUID needs at least one file. SU2 crashes without it.','48-62','CDataDrivenFluid.cpp')
+        yield Finding('FILENAMES_INTERPOLATOR','DATADRIVEN_FLUID needs at least one file. The solver crashes without it.','48-62','CDataDrivenFluid.cpp')
     if get('VISCOSITY_MODEL')=='COOLPROP' and fluid!='COOLPROP' and _viscous(get,'',''):
-        yield Finding('VISCOSITY_MODEL','COOLPROP needs an SU2 8.6.0 build with CoolProp. The installed build is not checked here.',
+        yield Finding('VISCOSITY_MODEL','COOLPROP needs a build with CoolProp. The installed build is not checked here.',
                       '54-55','CFluidModel.cpp','warning')
     if solver in NEMO and not get.given('GAS_COMPOSITION'):
-        yield Finding('GAS_COMPOSITION','Give one mass fraction per species. SU2 has no default and crashes without them.','56-59',
+        yield Finding('GAS_COMPOSITION','Give one mass fraction per species. The solver has no default and crashes without them.','56-59',
                       'CSU2TCLib.cpp')
     if solver in DG and get('NUM_METHOD_FEM_FLOW')=='NONE' and get.given('NUM_METHOD_FEM_FLOW'):
-        yield Finding('NUM_METHOD_FEM_FLOW','SU2 crashes with NONE. Use DG.','599','CDriver.cpp')
+        yield Finding('NUM_METHOD_FEM_FLOW','The solver crashes with NONE. Use DG.','599','CDriver.cpp')
 
 
 def _inlet_interpolation(get):
     if (get('SOLVER') in FINITE_VOLUME and get('SPECIFIED_INLET_PROFILE') is True and any(names(get(key)) for key in INLETS)
             and get('INLET_INTERPOLATION_FUNCTION') not in (None,'NONE') and get.case.mesh_dimension(get.scope)==2):
-        yield Finding('INLET_INTERPOLATION_FUNCTION','In 2D, SU2 takes the radius as the temperature and the temperature as the '
+        yield Finding('INLET_INTERPOLATION_FUNCTION','In 2D, the solver takes the radius as the temperature and the temperature as the '
                       'pressure, so the run gives NaN. Set NONE and give the coordinates of the inlet points.','157-190','C1DInterpolation.cpp')
 
 

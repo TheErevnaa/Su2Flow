@@ -65,11 +65,11 @@ def _checked(session, data):
             'format', 'su2_version', 'scope', 'context', 'settings', 'reviews'}:
         raise ValueError('Supply an unchanged result of materials.material.snapshot.')
     if data['su2_version'] != session.schema.su2_version:
-        raise ValueError(f"The snapshot is for SU2 {data['su2_version']}. This case uses {session.schema.su2_version}.")
+        raise ValueError(f"The snapshot is for the solver {data['su2_version']}. This case uses {session.schema.su2_version}.")
     case = _scope(session, data['scope'])
     current = _context(case, data['scope'])
     if data['context'] != current:
-        raise ValueError('The solver or unit system changed since the snapshot. Now: '
+        raise ValueError('The SU2 version or the unit system changed since the snapshot. Now: '
                          +', '.join(f'{k} = {v}' for k, v in current.items())+'. Restore these first.')
     settings, reviews = data['settings'], data['reviews']
     if not isinstance(settings, dict) or set(settings) != set(KEYS):
@@ -77,7 +77,7 @@ def _checked(session, data):
     for key, value in settings.items():
         if value is not None and (not isinstance(value, str) or not value.strip() or len(value) > 4096
                                   or any(ord(c) < 32 for c in value) or '%' in value):
-            raise ValueError(f'{key} must be one line of SU2 text or null.')
+            raise ValueError(f'{key} must be one line of text or null.')
     if not isinstance(reviews, dict) or not set(reviews) <= set(REVIEWS) or not all(
             isinstance(v, list) and len(json.dumps(v)) <= 8192 for v in reviews.values()):
         raise ValueError('The snapshot holds an unknown review.')
@@ -233,7 +233,7 @@ def spec(session, scope='master', phase=None):
         """Every value must be known, or the model is left out."""
         if None in values.values():
             return
-        row = models.setdefault(key, {'origin': 'SU2 configuration'})
+        row = models.setdefault(key, {'origin': 'Case settings'})
         span = ranges.get(setting)
         old = row.get('T_range')
         if len(row) > 1 and old != span:
@@ -263,16 +263,16 @@ def spec(session, scope='master', phase=None):
     else:
         raise ValueError(f'SOLVER = {solver} has no material that the library can hold.')
     if not models and not constants:
-        raise ValueError('No material value is set in this scope. SU2 defaults are not saved. Set: '+', '.join(read.unset)+'.')
+        raise ValueError('No material value is set in this scope. Defaults are not saved. Set: '+', '.join(read.unset)+'.')
     cautions = []
     if read.unset:
-        cautions.append('Not saved, because the configuration leaves them to SU2 defaults: '+', '.join(dict.fromkeys(read.unset))+'.')
+        cautions.append('Not saved, because the configuration leaves them to defaults: '+', '.join(dict.fromkeys(read.unset))+'.')
     cautions.extend(notes)
     without = sorted(k for k, m in models.items() if 'T_range' not in m)
     if without:
         cautions.append('No reviewed temperature range is known for '+', '.join(map(title, without))+'.')
     return UserMaterialSpec(
-        name=f'SU2 {phase} ({scope})', category='solid' if phase == 'solid' else 'fluid/pure', phases=[phase],
+        name=f'{phase.capitalize()} of this case ({scope})', category='solid' if phase == 'solid' else 'fluid/pure', phases=[phase],
         constants=constants, models=models, cautions=cautions,
         origin=dict(source='SU2Flow configuration', scope=scope, su2_version=session.schema.su2_version,
                     fluid_model=str(case.get('FLUID_MODEL', scope).value) if phase != 'solid' else None))
@@ -308,12 +308,12 @@ def _fluid(read, case, scope, solver, phase, constants, add):
     if fluid not in (('CONSTANT_DENSITY', 'INC_IDEAL_GAS', 'INC_IDEAL_GAS_POLY') if inc else ('IDEAL_GAS',)):
         why = {'STANDARD_AIR': 'It has fixed values. Select IDEAL_GAS and set the gas data.',
                'VW_GAS': 'The library has no Van der Waals model.',
-               'PR_GAS': 'The library model also needs a critical volume, which SU2 does not store.'}
+               'PR_GAS': 'The library model also needs a critical volume, which the solver does not store.'}
         raise ValueError(f'FLUID_MODEL = {fluid} cannot be saved as one library material. '
                          +why.get(fluid, 'Its properties come from species, a table or an external library.'))
     if fluid == 'CONSTANT_DENSITY':
         if phase not in ('gas', 'liquid'):
-            raise ValueError('SU2 does not store the phase of a constant-density fluid. Set phase to gas or liquid.')
+            raise ValueError('The solver does not store the phase of a constant-density fluid. Set phase to gas or liquid.')
     elif phase not in (None, 'gas'):
         raise ValueError(f'{fluid} describes a gas.')
     else:

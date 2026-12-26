@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLay
 
 from su2flow_ui.view.results.disclosure import hideWhenDisabled, setRowVisible
 from su2flow_ui.view.results.graphics.panel_layout import box, caption, containingLayout, dropLabel, moveRow
+from su2flow.unit_label import with_unit
 
 
 def _buttons(dialog):
@@ -65,8 +66,7 @@ def repeats(dialog):
     for edit in (dialog._mirrorOrigin, dialog._mirrorNormal, dialog._axis, dialog._axisOrigin):
         edit.setPlaceholderText('x, y, z')
     form = dialog._count.parentWidget().layout()
-    dialog._angle.setSuffix(tr(' deg'))
-    moveRow(form, tr('Sector angle'), dialog._angle)
+    moveRow(form, with_unit(tr('Sector angle'), 'deg'), dialog._angle)
     moveRow(form, tr('Axis'), dialog._axis)
     moveRow(form, tr('Axis origin'), dialog._axisOrigin)
     from su2flow_ui.view.widgets.xyz_boxes import replaceField
@@ -146,10 +146,8 @@ def cameraAnimation(dialog):
         lst.setCurrentRow(0)
 
     playBox, playForm = box(tr('Playback'), 'cameraPlaybackGroup', dialog)
-    dialog._duration.setSuffix(tr(' s'))
-    dialog._fps.setSuffix(tr(' fps'))
-    moveRow(playForm, tr('Total duration'), dialog._duration)
-    moveRow(playForm, tr('Frame rate'), dialog._fps)
+    moveRow(playForm, with_unit(tr('Total duration'), 's'), dialog._duration)
+    moveRow(playForm, with_unit(tr('Frame rate'), 'fps'), dialog._fps)
     layout.insertWidget(1, playBox)
 
 

@@ -35,6 +35,24 @@ def restart_plan(case, warnings):
     return dict(prefix=stem,extensions=extensions)
 
 
+def fixed_lift_stop(case):
+    """What a stop leaves of a run with a fixed lift. SU2 saves a steady run at multiples of OUTPUT_WRT_FREQ
+    (CFlowOutput.cpp 4137, default 250 in CConfig.cpp 3744-3765), and run_su2.stop_signal ends it at once."""
+    outputs = list(case.get('OUTPUT_FILES').value or ())
+    places = [i for i,name in enumerate(outputs) if name in ('RESTART','RESTART_ASCII','CSV')]
+    steps = [int(n) for n in case.get('OUTPUT_WRT_FREQ').value or ()] if case.is_set('OUTPUT_WRT_FREQ') else []
+    steps = steps or [250]
+    begin = 'Fixed lift: Stop ends this run at once, because the solver does not react to a stop request here. '
+    if not places:
+        return begin+'No restart file is among OUTPUT_FILES, so a stopped run cannot be continued.'
+    every = min(steps[min(i,len(steps)-1)] for i in places)
+    if every >= int(case.get('ITER').value or 0):
+        return begin+(f'The restart file is saved every {every} iterations (OUTPUT_WRT_FREQ), which this run does not reach. '
+                      'A stopped run then keeps no restart file. Enter a smaller interval to keep one.')
+    return begin+(f'The restart file is saved every {every} iterations (OUTPUT_WRT_FREQ). '
+                  'The iterations after the last saved file are lost.')
+
+
 def restart_extensions(report):
     spec=report.get('restart_output')
     if spec is None:
@@ -69,7 +87,7 @@ def output_path(folder, name):
     root = folder.resolve()
     path = root / portable(name)
     if path.is_symlink() or path.resolve()!=path or not path.is_file():
-        raise ValueError(f'Missing or redirected SU2 output {name}.')
+        raise ValueError(f'Missing or redirected output {name}.')
     return path
 
 
@@ -151,7 +169,7 @@ def destinations(case, files, inputs, warnings):
                 raise ValueError(f'{overwrite}=NO can overwrite {principal[name]} with {fmt} at {name}.')
             if (key=='RESTART_FILENAME' and not transient and case.get('RESTART_SOL').value and name==base+ext
                     and base==restart_stem(case.get('SOLUTION_FILENAME').value or 'solution').casefold()):
-                warnings.append('SOLUTION_FILENAME and RESTART_FILENAME are the same. SU2 reads the copy in the run '
+                warnings.append('SOLUTION_FILENAME and RESTART_FILENAME are the same. The solver reads the copy in the run '
                                 'folder and then replaces it. Your own file stays unchanged.')
                 continue
             raise ValueError(f'{key} ({fmt}) could overwrite staged input or directory {name}.')

@@ -125,7 +125,7 @@ class ModelsPage(ContentPage, DialogManagerMixin):
         self._items = {}
 
         for model, title in ((Models.ENERGY, self.tr('Energy')),
-                             (Models.TURBULENCE, self.tr('Turbulence')),
+                             (Models.TURBULENCE, self.tr('Viscous Model')),
                              (Models.RADIATION, self.tr('Radiation')),
                              (Models.SPECIES_COMBUSTION, self.tr('Species & Combustion')),
                              (Models.STRUCTURAL, self.tr('Structural Mechanics')),
@@ -157,7 +157,7 @@ class ModelsPage(ContentPage, DialogManagerMixin):
         Project.instance().solverStatusChanged.connect(self._updateEnabled)
 
         self._ui.list.itemSelectionChanged.connect(self._selectionChanged)
-        self._ui.list.itemDoubleClicked.connect(self._edit)
+        self._ui.list.itemActivated.connect(self._edit)     # Enter or a double click
 
         self._ui.edit.clicked.connect(self._edit)
 

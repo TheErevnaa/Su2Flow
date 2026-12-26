@@ -42,7 +42,7 @@ def check(state):
             or any(type(state[k]) is not bool for k in _FLAGS)
             or not all(isinstance(state[k], str) for k in ('mesh', 'zone'))
             or not all(state[k] is None or isinstance(state[k], str) for k in ('time', 'mode', 'field'))):
-        raise ValueError('The saved SU2 view of this scene is damaged. Update the scene from the view.')
+        raise ValueError('The saved view of this scene is damaged. Update the scene from the view.')
     return state
 
 
@@ -51,11 +51,11 @@ def restore_data(window, state):
     import su2_results as results
     from . import desktop_series, desktop_zone_results
     if not results.active(window):
-        return False, ['Load the SU2 mesh of this scene to restore its result view.']
+        return False, ['Load the mesh of this scene to restore its result view.']
     if getattr(window, 'su2_surface_view', None):
-        return False, ['Return to the project view to restore the SU2 result of this scene.']
+        return False, ['Return to the project view to restore the result of this scene.']
     if state['mesh'] != _digest(window):
-        return False, ['This scene was saved with another SU2 mesh. Its result view was not restored.']
+        return False, ['This scene was saved with another mesh. Its result view was not restored.']
     if state['zone'] != results.region(window):
         if state['zone'] not in desktop_zone_results.info(window)['zones']:
             return False, [f"The result zone {state['zone']} of this scene is not loaded."]
@@ -115,11 +115,11 @@ def require(window, state):
     import su2_results as results
     from . import desktop_zone_results
     if not results.active(window):
-        raise ValueError('Load the SU2 mesh of this scene to draw its picture.')
+        raise ValueError('Load the mesh of this scene to draw its picture.')
     if getattr(window, 'su2_surface_view', None):
         raise ValueError('Return to the project view to draw the picture of this scene.')
     if state['mesh'] != _digest(window):
-        raise ValueError('This scene was saved with another SU2 mesh. Load that mesh to draw its picture.')
+        raise ValueError('This scene was saved with another mesh. Load that mesh to draw its picture.')
     if state['zone'] != results.region(window) and state['zone'] not in desktop_zone_results.info(window)['zones']:
         raise ValueError(f"The result zone {state['zone']} of this scene is not loaded.")
     if state['time'] is not None and loaded_time(window, state['time']) is None:
@@ -201,8 +201,8 @@ def _attempt(call, *args):
     try:
         return call(*args)
     except Exception as exc:  # The inherited page logs and continues. Do the same, but say so.
-        logger.exception('SU2 scene view not restored')
-        return [f'The SU2 view of this scene was not restored. {exc}']
+        logger.exception('Scene view not restored')
+        return [f'The view of this scene was not restored. {exc}']
 
 
 def unread_time(window, scene):
@@ -288,8 +288,8 @@ def install():
         try:
             state = capture(window)
         except Exception:
-            logger.exception('SU2 scene view not captured')
-            results_notice.tell('The SU2 result view could not be read, so the scene does not hold it.')
+            logger.exception('Scene view not captured')
+            results_notice.tell('The result view could not be read, so the scene does not hold it.')
             state = None
         if state is not None:
             look[KEY] = state

@@ -41,8 +41,9 @@ async def verify(window, home, root):
             or QApplication.windowIcon().isNull() or window.windowIcon().isNull()):
         raise RuntimeError("SU2Flow application icon did not load.")
     from su2flow_ui.view.setup.general.general_page import GeneralPage
+    from .desktop_general import FIRST_STEP
     general = window.findChild(GeneralPage)
-    if general is None or general._execFailed or 'New SU2 configuration' not in general._solverPreviewSummary.text():
+    if general is None or general._execFailed or FIRST_STEP not in general._solverPreviewSummary.text():
         raise RuntimeError('Fresh project did not offer solver selection: ' +
                            (general._solverPreviewSummary.text() if general else 'missing General page'))
     if window.su2_document.session.case.is_set('SOLVER'):

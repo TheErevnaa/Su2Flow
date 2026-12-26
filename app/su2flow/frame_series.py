@@ -53,7 +53,7 @@ def stage(rows, cancelled=None):
         entries = []
         for region, path in paths.items():
             if Path(path).suffix.lower() not in ('.dat', '.csv', '.vtk', '.vtu', '.cgns'):
-                raise ValueError('Expected an SU2 point CSV, restart, Tecplot ASCII, CGNS or serial VTK volume.')
+                raise ValueError('Expected a point CSV, restart, Tecplot ASCII, CGNS or serial VTK volume.')
             try:
                 entries.append((region, source_store.stage(path, cancelled)))
             except source_store.SourceChanged:
@@ -125,7 +125,7 @@ def note(store):
     """Console line that never presents an unread frame as checked."""
     states = list(store.states().values())
     waiting = states.count('indexed')
-    text = f'SU2 time series · {len(states)} frames load on demand · cache {store.budget / 1024 ** 2:.0f} MB'
+    text = f'Time series · {len(states)} frames load on demand · cache {store.budget / 1024 ** 2:.0f} MB'
     if waiting:
         text += f' · {waiting} frames indexed from their headers and not verified yet'
     return text + '\n'

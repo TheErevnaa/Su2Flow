@@ -3,7 +3,7 @@ from functools import lru_cache
 import json
 import math
 import numpy as np
-from . import library_corrections, library_notes, library_points
+from . import library_corrections, library_notes, library_points, material_units
 from .materials import LIBRARY, R
 from .material_review import review_lines, write_review, write_values
 
@@ -15,6 +15,7 @@ FIELDS = {
     'VW_GAS': ('GAMMA_VALUE', 'GAS_CONSTANT', 'CRITICAL_TEMPERATURE', 'CRITICAL_PRESSURE'),
     'PR_GAS': ('GAMMA_VALUE', 'GAS_CONSTANT', 'CRITICAL_TEMPERATURE', 'CRITICAL_PRESSURE', 'ACENTRIC_FACTOR'),
     'INC_IDEAL_GAS': ('MOLECULAR_WEIGHT', 'SPECIFIC_HEAT_CP'),
+    'CONSTANT_DENSITY': ('INC_DENSITY_INIT', 'SPECIFIC_HEAT_CP'),
     'BOUSSINESQ': ('INC_DENSITY_INIT', 'THERMAL_EXPANSION_COEFF', 'SPECIFIC_HEAT_CP'),
     'CONSTANT_PRANDTL': ('PRANDTL_LAM',),
 }
@@ -23,6 +24,9 @@ UNITS = dict(GAMMA_VALUE='', GAS_CONSTANT='J/(kg K)', CRITICAL_TEMPERATURE='K', 
              INC_DENSITY_INIT='kg/m³', THERMAL_EXPANSION_COEFF='1/K', PRANDTL_LAM='')
 # Range each SU2 equation of state accepts for its compressibility factor. Outside it
 # the solver silently keeps the previous value.
+ANY_PHASE = ('CONSTANT_DENSITY', 'BOUSSINESQ', 'CONSTANT_PRANDTL')
+FLOW = ('EULER', 'NAVIER_STOKES', 'RANS')
+INCOMPRESSIBLE = ('INC_EULER', 'INC_NAVIER_STOKES', 'INC_RANS')
 ACCEPTED = dict(VW_GAS=(.05, 1.01), PR_GAS=(.05, 1.0001))
 
 
@@ -61,7 +65,7 @@ def catalogue(query='', model=None):
     for _, _, row, _ in sources().values():
         if query.casefold() not in (row['material']+' '+row['name']).casefold():
             continue
-        if model not in (None, 'BOUSSINESQ', 'CONSTANT_PRANDTL') and row['phase'] == 'liquid':
+        if model not in (None, *ANY_PHASE) and row['phase'] == 'liquid':
             continue
         if model in CUBIC and _critical(row, model)[1]:
             continue
@@ -127,7 +131,7 @@ def _departure(model, t, rho, gas, critical):
 
 def used(model):
     """Library properties that the constants of this model come from or are compared with."""
-    return dict(BOUSSINESQ=('rho', 'beta', 'cp'), CONSTANT_PRANDTL=('mu', 'cp', 'kappa'),
+    return dict(CONSTANT_DENSITY=('rho', 'cp'), BOUSSINESQ=('rho', 'beta', 'cp'), CONSTANT_PRANDTL=('mu', 'cp', 'kappa'),
                 INC_IDEAL_GAS=('rho', 'cp')).get(model, ('rho', 'cp', 'cv'))
 
 
@@ -154,7 +158,7 @@ def _preview(material, phase, pressure, model, minimum, maximum, temperature, ra
         raise ValueError('Choose one of '+', '.join(FIELDS)+'.')
     if not all(map(_positive, (pressure, minimum, maximum, temperature))) or not minimum <= temperature <= maximum or minimum == maximum:
         raise ValueError('Use an increasing interval in K that contains the reference temperature.')
-    if phase == 'liquid' and model not in ('BOUSSINESQ', 'CONSTANT_PRANDTL'):
+    if phase == 'liquid' and model not in ANY_PHASE:
         raise ValueError(f'{model} describes a gas. Choose gas or supercritical data.')
     data, row, record = _data(material, phase, pressure, raw)
     needed = used(model)
@@ -176,7 +180,11 @@ def _preview(material, phase, pressure, model, minimum, maximum, temperature, ra
         value = float(source['Prandtl number'][at])
         fields = dict(PRANDTL_LAM=value)
         predicted = {'Prandtl number': np.full_like(t, value)}
-        notes.append('SU2 computes conductivity as viscosity times Cp over this number. Its error also includes the case Cp and viscosity.')
+        notes.append('The solver computes conductivity as viscosity times Cp over this number. Its error also includes the case Cp and viscosity.')
+    elif model == 'CONSTANT_DENSITY':
+        fields = dict(INC_DENSITY_INIT=float(ref['rho'][at]), SPECIFIC_HEAT_CP=float(ref['cp'][at]))
+        source = {'Density': ref['rho'], 'Cp': ref['cp']}
+        predicted = {'Density': np.full_like(t, fields['INC_DENSITY_INIT']), 'Cp': np.full_like(t, fields['SPECIFIC_HEAT_CP'])}
     elif model == 'BOUSSINESQ':
         density, beta, cp = (float(ref[key][at]) for key in needed)
         fields = dict(INC_DENSITY_INIT=density, THERMAL_EXPANSION_COEFF=beta, SPECIFIC_HEAT_CP=cp)
@@ -199,8 +207,8 @@ def _preview(material, phase, pressure, model, minimum, maximum, temperature, ra
                 z = _compressibility(model, t, pressure, gas, critical)
                 lo, hi = ACCEPTED[model]
                 if not np.isfinite(z).all() or np.any(z < lo) or np.any(z > hi):
-                    raise ValueError(f'SU2 8.6.0 accepts a {model} compressibility factor of {lo:g}–{hi:g}. '
-                                     f'This interval gives {z.min():.5g}–{z.max():.5g}, where SU2 keeps an earlier value.')
+                    raise ValueError(f'The solver accepts a {model} compressibility factor of {lo:g}–{hi:g}. '
+                                     f'This interval gives {z.min():.5g}–{z.max():.5g}, where the solver keeps an earlier value.')
                 rho = pressure/(z*gas*t)
                 extra, gap = _departure(model, t, rho, gas, critical)
             else:
@@ -212,7 +220,7 @@ def _preview(material, phase, pressure, model, minimum, maximum, temperature, ra
             cv = base+extra
             source = {'Density': ref['rho'], 'Cv': ref['cv'], 'Cp': ref['cp']}
             predicted = {'Density': rho, 'Cv': cv, 'Cp': cv+gap}
-            notes.append('GAMMA_VALUE is the ideal-gas ratio that reproduces the library Cv at the reference temperature. SU2 keeps that part constant.')
+            notes.append('GAMMA_VALUE is the ideal-gas ratio that reproduces the library Cv at the reference temperature. The solver keeps that part constant.')
             if model == 'VW_GAS':
                 notes.append('Van der Waals constants come from the critical point and are approximate for most gases.')
     errors = {}
@@ -224,7 +232,7 @@ def _preview(material, phase, pressure, model, minimum, maximum, temperature, ra
         errors[key] = dict(error=float(relative[i]), worst=float(t[i]))
     notes += [str(n) for n in (record.get('quality') or {}).get('cautions') or ()]
     reference = (record.get('constants') or {}).get('referenceState')
-    notes.append('Enthalpy and entropy offsets are not transferred. SU2 uses its own zero'
+    notes.append('Enthalpy and entropy offsets are not transferred. The solver uses its own zero'
                  +(f', the library uses {reference}.' if reference else '.'))
     pick = np.unique(np.linspace(0, len(t)-1, 25, dtype=int))
     return dict(material=material, phase=phase, pressure=pressure, model=model, interval=[minimum, maximum],
@@ -243,20 +251,48 @@ def standard_air(case, scope):
     return dict(GAMMA_VALUE=1.4, GAS_CONSTANT=1716.49 if get('SYSTEM_MEASUREMENTS') == 'US' else 287.058)
 
 
+def effective(case, scope):
+    """The fluid model that SU2 uses. A constant or Boussinesq density replaces the written one (CConfig.cpp 5490-5493)."""
+    get = lambda key: case.get(key, scope).value
+    if get('SOLVER') in INCOMPRESSIBLE and get('INC_DENSITY_MODEL') in ('CONSTANT', 'BOUSSINESQ'):
+        return 'CONSTANT_DENSITY'
+    return get('FLUID_MODEL')
+
+
+def written(case, scope, model):
+    """The settings of a transfer that SU2 reads now. It reads no heat capacity of a constant-density fluid without energy."""
+    keys = FIELDS[model]
+    from .operating import energy
+    if model == 'CONSTANT_DENSITY' and not energy(case, scope)[0]:
+        keys = tuple(k for k in keys if k != 'SPECIFIC_HEAT_CP')
+    return keys
+
+
+def limit(case, scope, result, keys):
+    """Keep only these settings of a preview, and the errors that belong to them."""
+    if 'SPECIFIC_HEAT_CP' in keys or 'SPECIFIC_HEAT_CP' not in {f['key'] for f in result['fields']}:
+        return result
+    errors = {k: v for k, v in result['errors'].items() if k != 'Cp'}
+    return dict(result, fields=[f for f in result['fields'] if f['key'] in keys], errors=errors,
+                max_error=max(e['error'] for e in errors.values()),
+                curve={k: v for k, v in result['curve'].items() if k != 'Cp'},
+                notes=[*result['notes'], 'The energy equation is off, so the solver uses no heat capacity and none is written.'])
+
+
 def model_for(case, scope):
     """Equation-of-state transfer that matches the case, or None."""
     get = lambda key: case.get(key, scope).value
     if get('SYSTEM_MEASUREMENTS') != 'SI':
-        return None
-    fluid, solver = get('FLUID_MODEL'), get('SOLVER')
+        return None                      # SU2 takes US units only with STANDARD_AIR
+    fluid, solver = effective(case, scope), get('SOLVER')
     if solver in ('EULER', 'NAVIER_STOKES', 'RANS'):
         return fluid if fluid in ('IDEAL_GAS', *CUBIC) else None
-    if solver in ('INC_NAVIER_STOKES', 'INC_RANS'):
+    if solver in INCOMPRESSIBLE and (solver != 'INC_EULER' or get('INC_DENSITY_MODEL') == 'CONSTANT'):
         density = get('INC_DENSITY_MODEL')
         if fluid == 'INC_IDEAL_GAS' and density == 'VARIABLE':
             return fluid
-        if fluid == 'CONSTANT_DENSITY' and density == 'BOUSSINESQ':
-            return 'BOUSSINESQ'
+        if fluid == 'CONSTANT_DENSITY':
+            return 'BOUSSINESQ' if density == 'BOUSSINESQ' else 'CONSTANT_DENSITY' if density == 'CONSTANT' else None
     return None
 
 
@@ -266,23 +302,22 @@ def applicable(session, scope, model):
     case = session.case
     get = lambda key: case.get(key, scope).value
     if model == 'CONSTANT_PRANDTL':
-        ready = (get('SYSTEM_MEASUREMENTS') == 'SI' and get('FLUID_MODEL') not in ('FLUID_MIXTURE', 'FLUID_FLAMELET', 'FLUID_CANTERA', 'COOLPROP')
+        ready = ((get('SYSTEM_MEASUREMENTS') == 'SI' or get('SOLVER') in FLOW) and effective(case, scope) not in ('FLUID_MIXTURE', 'FLUID_FLAMELET', 'FLUID_CANTERA', 'COOLPROP')
                  and get('SOLVER') in ('NAVIER_STOKES', 'RANS', 'INC_NAVIER_STOKES', 'INC_RANS')
                  and get('CONDUCTIVITY_MODEL') == 'CONSTANT_PRANDTL')
     else:
         ready = model_for(case, scope) == model
-    return bool(ready and set(FIELDS[model]) <= set(session.active[scope]))
+    return bool(ready and set(written(case, scope, model)) <= set(session.active[scope]))
 
 
 def _state(case, scope):
-    get = lambda key: case.get(key, scope).value
-    inc = str(get('SOLVER')).startswith('INC_')
-    value = get('INC_TEMPERATURE_INIT' if inc else 'FREESTREAM_TEMPERATURE')
-    return float(value) if value is not None else None
+    return material_units.state(case, scope)
 
 
-def apply(session, material, phase, pressure, model, minimum, maximum, tolerance, scope='master', confirm=False):
-    """Write one reviewed set of constants, matched at the case's initial or freestream temperature."""
+def apply(session, material, phase, pressure, model, minimum, maximum, tolerance, scope='master', confirm=False, accept=False):
+    """Write one reviewed set of constants, matched at the case's initial or freestream temperature.
+
+    With `accept` the error above the tolerance was shown to the user, who takes the values anyway."""
     if confirm is not True or type(tolerance) not in (int, float) or not 0 <= tolerance < 1:
         raise ValueError('Confirm this transfer and choose a fractional tolerance below one.')
     if not applicable(session, scope, model):
@@ -291,11 +326,15 @@ def apply(session, material, phase, pressure, model, minimum, maximum, tolerance
     temperature = _state(case, scope)
     if temperature is None or not minimum <= temperature <= maximum:
         raise ValueError('The initial or freestream temperature is outside the reviewed interval.')
-    result = preview(material, phase, pressure, model, minimum, maximum, temperature)
-    for key in FIELDS[model]:
+    keys = written(case, scope, model)
+    result = limit(case, scope, preview(material, phase, pressure, model, minimum, maximum, temperature), keys)
+    for key in keys:
         current = case.get(key, scope).value
         if isinstance(current, (list, tuple)) and len(current) > 1:
             raise ValueError(f'{key} has {len(current)} entries. Use the mixture transfer for species lists.')
+    if result['max_error'] > tolerance:
+        if accept:
+            tolerance = accepted(result['max_error'])
     if result['max_error'] > tolerance:
         raise ValueError(f"The largest error is {100*result['max_error']:.3g}%, above the selected tolerance.")
     if model in ('IDEAL_GAS', *CUBIC):
@@ -308,6 +347,11 @@ def apply(session, material, phase, pressure, model, minimum, maximum, tolerance
     entry = [model, material, phase, pressure, minimum, maximum, temperature, tolerance]
     write_values(session, scope, rows, PREFIX, lambda draft: write_review(draft, scope, PREFIX, [*saved_rows, entry]))
     return result
+
+
+def accepted(error):
+    """The limit that is stored for an error which the user accepted."""
+    return math.nextafter(float(error), math.inf)
 
 
 def _reviews(case, scope):
@@ -332,12 +376,13 @@ def saved(case, scope='master'):
     if scope != 'master':
         own = {r[0] == 'CONSTANT_PRANDTL' for r in rows}
         rows = rows+[r for r in _reviews(case, 'master')[0] if (r[0] == 'CONSTANT_PRANDTL') not in own
-                     and all(case.get(k, scope).inherited_from == 'master' for k in FIELDS[r[0]])]
+                     and all(case.get(k, scope).inherited_from == 'master' for k in written(case, scope, r[0]))]
     result = []
     for row in rows:
         try:
             model, material, phase, pressure, low, high, temperature, tolerance = row
             fit = preview(material, phase, pressure, model, low, high, temperature)
+            fit = limit(case, scope, fit, written(case, scope, model))
             for field in fit['fields']:
                 value = case.get(field['key'], scope).value
                 if isinstance(value, (list, tuple)):
@@ -369,10 +414,10 @@ def audit(case, scope='master'):
                           f"{item['minimum']:g}–{item['maximum']:g} K. Review Materials.")
     for key, value in standard_air(case, scope).items():
         if case.get(key, scope).is_set and float(get(key)) != value:
-            notes.append(f'FLUID_MODEL = STANDARD_AIR uses {key} = {value:g}. SU2 ignores the stored {float(get(key)):g}. '
+            notes.append(f'FLUID_MODEL = STANDARD_AIR uses {key} = {value:g}. The solver ignores the stored {float(get(key)):g}. '
                          'Select IDEAL_GAS to use your value.')
     if str(get('SOLVER')) in ('EULER', 'NAVIER_STOKES', 'RANS') and get('FLUID_MODEL') in CUBIC:
         for key in FIELDS[get('FLUID_MODEL')]:
             if not case.get(key, scope).is_set:
-                notes.append(f'{key} is not set. SU2 uses its default, which may describe another gas.')
+                notes.append(f'{key} is not set. The solver uses its default, which may describe another gas.')
     return errors, notes

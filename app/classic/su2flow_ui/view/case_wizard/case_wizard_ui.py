@@ -31,7 +31,7 @@ class Ui_CaseWizard(object):
         CaseWizard.setMaximumSize(QSize(420, 300))
         CaseWizard.setStyleSheet(u"")
         CaseWizard.setWizardStyle(QWizard.ModernStyle)
-        CaseWizard.setOptions(QWizard.CancelButtonOnLeft|QWizard.HaveHelpButton|QWizard.NoBackButtonOnStartPage)
+        CaseWizard.setOptions(QWizard.CancelButtonOnLeft|QWizard.NoBackButtonOnStartPage)
 
         self.retranslateUi(CaseWizard)
 

@@ -199,6 +199,10 @@ def patched_element(graphic, patch=None, render_options=None, items=None):
                     if e.findtext('scaffoldUuid', namespaces=nsmap) == str(uid))
         change = dict(change)
         properties = change.pop('properties', None)
+        if isinstance(properties, dict):
+            from su2flow_ui.base.render.representation import startLic
+            properties = dict(properties)
+            startLic(properties, graphic.displayItems[uid].properties)
         _set_tags(node, change, ITEM_TAGS, f'items.{key}')
         _merge_props(node, 'properties', graphic.displayItems[uid].properties, properties,
                      f'items.{key}.properties')
@@ -289,12 +293,21 @@ def save(graphic, patch=None, render_options=None, items=None) -> dict:
     return _record(g)
 
 
+def _look(item) -> tuple:
+    return tuple(str(getattr(item, name, None)) for name in ('opacity', 'solidColor', 'edges', 'faces', 'frontFaceCulling')
+                 ) + (getattr(getattr(item, 'color', None), 'name', str)(),)
+
+
 async def apply(graphic, patch=None, render_options=None, items=None) -> dict:
     """Persist the graphic, then redraw its views (``notifyReportUpdated``)."""
     g = resolve_graphic(graphic)
+    before = {uid: _look(item) for uid, item in g.displayItems.items()} if items else {}
     _apply_json(g, patch, render_options, items)
     from su2flow_ui.base.graphic.validation import GraphicValidationError
     try:
+        for uid, look in before.items():       # the drawn surface takes its look from the item's own signal
+            if look != _look(g.displayItems[uid]):
+                await g.displayItems[uid].markUpdated()
         await g.notifyReportUpdated()          # the model's own persist + redraw
     except GraphicValidationError as exc:
         raise _refusal(exc) from exc

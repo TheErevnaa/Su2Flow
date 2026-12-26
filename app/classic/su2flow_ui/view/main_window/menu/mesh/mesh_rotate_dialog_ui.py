@@ -144,7 +144,7 @@ class Ui_MeshRotateDialog(object):
     def retranslateUi(self, MeshRotateDialog):
         MeshRotateDialog.setWindowTitle(QCoreApplication.translate("MeshRotateDialog", u"Mesh Rotate", None))
         self.label.setText(QCoreApplication.translate("MeshRotateDialog", u"Rotation Angle (deg)", None))
-        self.rotationAngle.setText(QCoreApplication.translate("MeshRotateDialog", u"10", None))
+        self.rotationAngle.setText(QCoreApplication.translate("MeshRotateDialog", u"0", None))
         self.groupBox.setTitle(QCoreApplication.translate("MeshRotateDialog", u"Rotation Origin", None))
         self.label_2.setText(QCoreApplication.translate("MeshRotateDialog", u"X (m)", None))
         self.label_3.setText(QCoreApplication.translate("MeshRotateDialog", u"Y (m)", None))

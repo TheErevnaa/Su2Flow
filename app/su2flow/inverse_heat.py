@@ -2,7 +2,7 @@
 
 FLAG='INV_DESIGN_HEATFLUX'
 OBJECTIVE='INVERSE_DESIGN_HEATFLUX'
-NOTICE=('SU2 8.6.0 does not read TargetHeatFlux.dat to compute a heat-flux mismatch. '
+NOTICE=('The solver does not read TargetHeatFlux.dat to compute a heat-flux mismatch. '
         'A zero objective does not indicate a match. TOTAL_HEATFLUX and MAXIMUM_HEATFLUX '
         'measure wall heat transfer without comparing a target.')
 

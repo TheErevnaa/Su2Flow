@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QLabel, Q
                                QPushButton, QVBoxLayout)
 
 from . import original_commands
+from .local_runtime import usual
 
 
 class SolverEnvironmentDialog(QDialog):
@@ -23,8 +24,8 @@ class SolverEnvironmentDialog(QDialog):
         self.folder = QLineEdit(found['bin_dir'] or '')
         self.folder.setPlaceholderText('PATH, then ~/su2_v8.6.0/install/bin')
         form.addRow('SU2 program folder', self.folder)
-        note = QLabel('The check uses the values above. Runs read them from the environment variables '
-                      + ' and '.join(found['variables']) + ' when SU2Flow starts.')
+        note = QLabel('Every run uses the saved values. An empty box uses the environment variable '
+                      + ' or '.join(found['variables']) + ', then the default.')
         note.setWordWrap(True)
         note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.check = QPushButton('Check SU2')
@@ -33,7 +34,8 @@ class SolverEnvironmentDialog(QDialog):
         self.result = QPlainTextEdit()
         self.result.setReadOnly(True)
         self.result.setPlaceholderText('Not checked')
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Close)
+        buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
         layout.addLayout(form)
@@ -50,6 +52,16 @@ class SolverEnvironmentDialog(QDialog):
         if self.folder.text().strip():
             out['bin_dir'] = self.folder.text().strip()
         return out
+
+    def _save(self):
+        try:
+            # A box that shows what applies anyway is not saved, so the environment variable still counts later.
+            plain = usual()
+            original_commands._save_environment({k: v for k, v in self.values().items() if v != plain[k]})
+        except Exception as exc:
+            self.result.setPlainText(str(exc))
+            return
+        self.accept()
 
     @qasync.asyncSlot()
     async def _check(self):
@@ -75,6 +87,12 @@ def report(found):
     tools = found.get('tools') or {}
     rows = tools.items() if isinstance(tools, dict) else ((t, '') for t in tools)
     lines += [f'{name}  {path or "not found"}' if isinstance(tools, dict) else str(name) for name, path in rows]
+    builds = found.get('builds')
+    if builds is not None:
+        lines.append('This SU2 build has MPI.' if 'MPI' in builds else 'This SU2 build has no MPI. Use one process.')
+        for key, name in (('mlp', 'a build for MLP interpolation'), ('wall', 'a build for the equilibrium wall model')):
+            if key in builds:
+                lines.append(f'Also found: {name}. A run uses it only while no program folder is chosen.')
     if 'mpirun' in found:
         lines.append('mpirun was found.' if found['mpirun'] else
                      'mpirun was not found. Runs with more than one rank need mpirun or mpiexec.')

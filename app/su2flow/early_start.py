@@ -4,7 +4,6 @@ main.py calls begin() first. desktop.main() takes the same application and card.
 tokens and the drawing of the card are imported here, which takes about a quarter of a second.
 """
 TITLE = 'SU2Flow'
-VERSION = 'SU2 8.6.0'
 card = None
 
 
@@ -29,10 +28,10 @@ def begin(argv):
     global card
     qt = application(argv)
     try:
-        from app_properties import flowAppProperties
+        from app_properties import flowAppProperties, release
         from su2flow_ui.view import splash
         qt.setWindowIcon(flowAppProperties.icon())
-        card = splash.createSplash(qt, TITLE, VERSION, qt.windowIcon())
+        card = splash.createSplash(qt, TITLE, 'Version '+release(), qt.windowIcon())
         step('Loading the program', .05)
     except Exception:
         import logging

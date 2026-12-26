@@ -93,7 +93,7 @@ class ExpressionDialog(QDialog):
                             (self.tr('Referenced fields:'), self._previewReferenced)):
             setThemedColor(label, status_colors.muted)
             form.addRow(text, label)
-        self._previewSection = CollapsibleGroup(self.tr('Evaluated SU2 field (preview)'),
+        self._previewSection = CollapsibleGroup(self.tr('Evaluated field (preview)'),
                                                 'generatedOutputPreview', self)
         self._previewSection.setBodyWidget(self._previewGroup)
 

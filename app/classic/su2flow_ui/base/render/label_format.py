@@ -17,7 +17,7 @@ import weakref
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_FORMAT = '%-#6.5g'
+DEFAULT_FORMAT = '%-#6.4g'
 _MAX_LEN = 64
 # literal text, '%%', or one conversion: flags, width <= 3 digits, precision <= 3 digits
 _CONVERSION = re.compile(r'%[-+ #0]{0,5}\d{0,3}(?:\.\d{1,3})?[eEfFgG]')

@@ -2,9 +2,19 @@
 import numpy as np
 from core.su2_quality import measures
 
+SHARE = 0.01    # more bad cells than this share of all cells and nothing is worked out
 
-def _oriented(faces):
-    """Refuse the first cell that repeats an earlier one or meets another face the wrong way round."""
+
+def left_note(count, share):
+    """What a result says about the cells it could not use. ``share``: their part of the volume or area."""
+    part = 'below 0.001 %' if share < 1e-5 else f'{share*100:.2g} %'
+    return f"{count:,} {'cell' if count == 1 else 'cells'} left out, {part} of the volume"
+
+
+def _oriented(faces, left=None):
+    """Refuse the first cell that repeats an earlier one or meets another face the wrong way round.
+
+    ``left``: cells known to be bad. A face that one of them turns the wrong way is not refused."""
     from core.mesh_faces import repeated_cells
     later,_=repeated_cells(faces.table)
     twice=int(later[0]) if len(later) else len(faces.types)
@@ -20,6 +30,8 @@ def _oriented(faces):
             start=(second==first[:,:1]).argmax(axis=1)
             turned=second[np.arange(len(second))[:,None],(start[:,None]-np.arange(width))%width]
             wrong=(turned!=first).any(axis=1)
+        if left:
+            wrong&=~np.isin(group.cell[pairs,:2],list(left)).any(axis=1)
         for k in np.flatnonzero(wrong|(group.count[pairs]>2)).tolist():
             # The face is refused at its second cell, or at the third when the second fits.
             face=pairs[k]
@@ -29,7 +41,7 @@ def _oriented(faces):
     if worst[2]:
         raise ValueError(f'Non-manifold or inconsistently oriented face {worst[2]}.')
     if twice<len(faces.types):
-        raise ValueError(f'Duplicate SU2 element at index {twice}.')
+        raise ValueError(f'Duplicate element at index {twice}.')
 
 
 class Exterior:
@@ -50,29 +62,35 @@ class Exterior:
         return result
 
 
-def geometry(zone):
+def geometry(zone, left=None):
+    """The face mesh of a zone. ``left``: a set that takes the bad cells. Without it one bad cell refuses."""
     from core.mesh_arrays import CellTable
     from core.mesh_faces import Faces,job,table
     from su2flow_ui.base.render.face_mesh import FaceMesh
 
     points, _, signed = measures(zone)
     planar = zone.ndime == 2
-    if not len(signed) or not np.isfinite(signed).all() or np.any(signed == 0):
-        raise ValueError('Empty, nonfinite or zero-measure SU2 cells. Run Mesh Check.')
-    if not planar and np.any(signed < 0):
-        raise ValueError('Inverted SU2 cell. Run Mesh Check.')
-    if planar and np.any(signed * np.sign(signed[0]) < 0):
+    if not len(signed) or left is None and (not np.isfinite(signed).all() or np.any(signed == 0)):
+        raise ValueError('Empty, nonfinite or zero-measure cells. Run Mesh Check.')
+    way = 1.
+    if planar:     # the way most of the area runs, or the first cell when every cell has to be good
+        way = np.sign(signed[0] if left is None else np.nansum(signed)) or 1.
+    if left is not None:
+        left.update(np.flatnonzero(~np.isfinite(signed) | (signed * way <= 0)).tolist())
+    elif not planar and np.any(signed < 0):
+        raise ValueError('Inverted cell. Run Mesh Check.')
+    elif planar and np.any(signed * way < 0):
         raise ValueError('Inconsistent planar winding. Run Mesh Check.')
     points = points - points[0]
     count = len(points)
     if planar:
         points = np.vstack((points, points + [0., 0., 1.]))
     cells = table(zone.elements)
-    if planar and signed[0]<0:      # all cells run clockwise: read them the other way round
+    if planar and way<0:      # all cells run clockwise: read them the other way round
         ends = np.repeat(cells.offsets[:-1]+cells.offsets[1:]-1,cells.sizes)
         cells = CellTable(cells.types,cells.offsets,cells.connectivity[ends-np.arange(len(ends))])
     faces = Faces(cells)
-    _oriented(faces)
+    _oriented(faces, left)
     groups = list(faces.groups.values())
     marked = [np.zeros(len(g),dtype=np.int64) for g in groups]
     for marker in zone.markers:
@@ -132,19 +150,36 @@ def geometry(zone):
     job().checkpoint()
     mesh._cellCentres()
     job().checkpoint()
-    if (np.any(mesh.cellVolumes<=0) or not np.isfinite(mesh.cellVolumes).all()
-            or np.any(np.linalg.norm(mesh.fA,axis=1)==0)):
+    empty = ~(mesh.cellVolumes>0) | ~np.isfinite(mesh.cellVolumes)
+    closed = np.flatnonzero(~(np.linalg.norm(mesh.fA,axis=1)>0))
+    if left is not None:
+        left.update(np.flatnonzero(empty).tolist())
+        left.update(mesh.owner[closed].tolist())
+        left.update(mesh.neighbour[closed[closed<inside]].tolist())
+    elif empty.any() or len(closed):
         raise ValueError('Invalid face or cell geometry. Run Mesh Check.')
     return mesh, Exterior(faces)
 
 
-def compute(zone):
+def compute(zone, left=None):
+    """The cell fields. Cells in ``left`` and cells found bad have no value (NaN)."""
     from su2flow_ui.services.results.mesh_quality_fields import compute as original
-    mesh, owners = geometry(zone)
+    left = set(left or ())
+    mesh, owners = geometry(zone, left)
     arrays = original(mesh)
     for name,values in arrays.items():
-        if values.shape!=(mesh.nCells,) or not np.isfinite(values).all():
+        if values.shape!=(mesh.nCells,):
             raise ValueError(f'Cannot compute {name} on this mesh.')
+        left.update(np.flatnonzero(~np.isfinite(values)).tolist())
+    if len(left)>SHARE*mesh.nCells:
+        raise ValueError(f'{len(left):,} of {mesh.nCells:,} cells are flat, inverted or singular, '
+                         'more than 1 %. Run Mesh Check.')
+    if left:
+        bad = sorted(left)
+        for name in arrays:
+            values = np.array(arrays[name],dtype=float)
+            values[bad] = np.nan
+            arrays[name] = values
     return arrays,owners
 
 
@@ -162,16 +197,16 @@ def prepared_fields(zone, reorient):
     def checked(source):
         report = audit(source, np.asarray(source.points, dtype=float), reorient)
         corners = report['corner_quality']
-        if (report['inconsistent'] or report['flat'] or corners['mixed'] or corners['singular']
-                or corners['uniformly_reversed'] != len(report['flip'])):
-            raise ValueError('Inconsistent or singular SU2 cell corners. Run Mesh Check.')
-        return report['flip']
+        bad = set(report['inconsistent']) | set(report['flat']) | set(corners['mixed']) | set(corners['singular'])
+        if not bad and corners['uniformly_reversed'] != len(report['flip']):
+            raise ValueError('Inconsistent or singular cell corners. Run Mesh Check.')
+        return [cell for cell in report['flip'] if cell not in bad], bad
 
-    reversed_cells = checked(zone)
+    reversed_cells, left = checked(zone)
     if not reversed_cells:
-        return (*compute(zone), 0)
+        return (*compute(zone, left), 0)
     if not reorient:
-        raise ValueError('Reversed SU2 cells with REORIENT_ELEMENTS disabled. Run Mesh Check.')
+        raise ValueError('Reversed cells with REORIENT_ELEMENTS disabled. Run Mesh Check.')
     corrected = copy(zone)
     cells = table(zone.elements)
     nodes = np.array(cells.connectivity)
@@ -180,9 +215,19 @@ def prepared_fields(zone, reorient):
         ids = turned[cells.types[turned]==kind]
         nodes[cells.offsets[ids][:,None]+np.arange(len(FLIPS[kind]))] = nodes_of(cells,ids,len(FLIPS[kind]))[:,FLIPS[kind]]
     corrected.elements = CellTable(cells.types,cells.offsets,nodes)
-    if checked(corrected):
-        raise ValueError('SU2 orientation check failed after correction. Run Mesh Check.')
-    return (*compute(corrected), len(reversed_cells))
+    turned_again, left = checked(corrected)
+    if turned_again:
+        raise ValueError('Orientation check failed after correction. Run Mesh Check.')
+    return (*compute(corrected, left), len(reversed_cells))
+
+
+def left_of(zone, arrays):
+    """(count, note) of the cells without a value, or (0, '')."""
+    bad = np.isnan(next(iter(arrays.values())))
+    if not bad.any():
+        return 0, ''
+    size = np.abs(np.nan_to_num(measures(zone)[2]))
+    return int(bad.sum()), left_note(int(bad.sum()), float(size[bad].sum()/(size.sum() or 1.)))
 
 
 def record(session,apply=False):

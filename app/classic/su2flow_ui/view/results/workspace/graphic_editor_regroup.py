@@ -448,8 +448,9 @@ def displaySpec(kind: str) -> list:
         R('Curvature and normals/Curvature'),
         S('Surface LIC'),
         R('Surface LIC/LIC'), R('Surface LIC/Vector field', indent=True),
+        R('Surface LIC/Streaks follow', indent=True),
         R('Surface LIC/Steps · step size', indent=True), R('Surface LIC/Enhance contrast', indent=True),
-        R('Surface LIC/Enhanced LIC', indent=True), R('Surface LIC/LIC intensity', indent=True),
+        R('Surface LIC/Enhanced LIC', indent=True), R('Surface LIC/Strength of the streaks', indent=True),
         S('Volume rendering'),
         R('Volume rendering/Volume'), R('Volume rendering/Field', indent=True),
         R('Volume rendering/Resolution', indent=True), R('Volume rendering/Opacity preset', indent=True),
@@ -779,10 +780,11 @@ def _rules(editor, kind: str, placed: dict) -> None:
         pairs = (('Feature edges', 'Feature edges', ('Feature angle', 'Edge colour · width'), fp._featureEdges),
                  ('Curvature and normals', 'Normals', ('Normal length · max',), fp._normalGlyphs),
                  ('Surface LIC', 'LIC', ('Vector field', 'Steps · step size', 'Enhance contrast',
-                                         'Enhanced LIC', 'LIC intensity'), fp._licOn))
+                                         'Enhanced LIC', 'Strength of the streaks'), fp._licOn))
         for section, _switch, rows, box in pairs:
             for text in rows:
                 add(_byOrig(placed, 'Display', section, text), box.isChecked)
+        add(_byOrig(placed, 'Display', 'Surface LIC', 'Streaks follow'), fp.licFollowsShown)
         grid2x2(_byOrig(placed, 'Display', 'Viewports', 'Shown in'))
         if kind == 'vectors':
             captionAfter(_byOrig(placed, 'Display', 'Detail', 'Max sampling points'),

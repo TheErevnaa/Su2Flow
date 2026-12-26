@@ -88,7 +88,7 @@ def zones(raw):
             except UnicodeDecodeError:
                 raise ValueError('A boundary name in the SU2 binary mesh is not ASCII.') from None
             if name == 'SEND_RECEIVE' or name in markers:
-                raise ValueError(f'SU2 cannot read boundary {name} from a binary mesh.')
+                raise ValueError(f'The solver cannot read boundary {name} from a binary mesh.')
             markers[name] = _elements(data, data.count(), 0)
         zone = Zone(dim, table['x'].astype(float), cells, markers)
         check(zone, f'Zone {number}')

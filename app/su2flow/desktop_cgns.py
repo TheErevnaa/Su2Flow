@@ -69,7 +69,7 @@ async def _load(w,name,data,token,commit,record,doc,session,case,project):
         for note in notes:
             w.appendConsole(shown('CGNS · '+note+'\n'))
         if reports[0]['cgns_zone_type']=='Structured':
-            w.appendConsole('Structured CGNS converted to SU2. Boundary order can affect solver results. Review '
+            w.appendConsole('Structured CGNS converted to the solver. Boundary order can affect solver results. Review '
                             + ' → '.join(reports[0]['markers'])+'\n')
         return dict(name=name,source=digest_of(data),target=digest_of(raw),
                     zones=reports,notice=NOTICE,notes=notes,source_embedded=binding is not None)
@@ -113,8 +113,9 @@ class Import:
 
 
 @qasync.asyncSlot()
-async def browse(w):
-    path,_=QFileDialog.getOpenFileName(w,'Convert CGNS geometry to SU2','','CGNS (*.cgns)')
+async def browse(w,path=''):
+    if not path:
+        path,_=QFileDialog.getOpenFileName(w,'Convert CGNS mesh to a solver mesh (.su2)','','CGNS (*.cgns)')
     if not path:
         return
     try:

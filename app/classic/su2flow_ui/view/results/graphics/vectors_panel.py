@@ -197,6 +197,8 @@ def _gw6Regroup(self):
     glyph.setObjectName('vectorsGlyphGroup')
     form = glyph.layout()
     L.moveRow(form, self.tr('Colour by'), self._colorField)
+    from su2flow.name_picker import offer_fields
+    offer_fields(self._colorField)
     self._colorField.setPlaceholderText(self.tr('empty = vector field magnitude'))
     form.addRow('', L.caption(self.tr("empty = vector field magnitude; 'fixed' = item colour; "
                                       "or a field name"), 'colorFieldHint', glyph))

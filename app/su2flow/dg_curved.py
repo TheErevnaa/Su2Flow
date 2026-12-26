@@ -37,7 +37,7 @@ def parse(raw, degree, elements, points, markers):
     """Build conforming display subcells on the solution lattice only."""
     if degree not in (2, 3):
         raise ValueError(
-            "Quadratic native FEM geometry needs uniform P2 or P3 solution quads."
+            "Quadratic high-order geometry needs uniform P2 or P3 solution quads."
         )
     points = np.asarray(points, dtype=float)
     if not np.isfinite(points).all() or len(np.unique(points, axis=0)) != len(points):

@@ -23,7 +23,7 @@ def _reasons(window, options, choices):
         for token in tokens:
             quantity_sampled.resolve(qc, token)
         if any(token not in valid for token in tokens):
-            raise ValueError('This saved cut is unavailable on the current SU2 mesh or field data.')
+            raise ValueError('This saved cut is unavailable on the current mesh or field data.')
     except (AttributeError, KeyError, ValueError, TypeError) as exc:
         return {key: f'{exc} Choose an available surface or zone.' for key, _ in choices}
     mass_types = WEIGHTED | {'massFlowRate', 'flowSplit'}
@@ -41,7 +41,7 @@ def _reasons(window, options, choices):
     if not any(vector(attrs.GetArray(i)) and not (attrs.GetArrayName(i) or '').startswith(
                ('Skin_Friction', 'Surface_Sensitivity', 'Mean_Skin_Friction', 'vtk'))
                for i in range(attrs.GetNumberOfArrays())):
-        reasons['areaNormalAverage'] = 'Load an SU2 volume point vector to project onto the sampled surface normal.'
+        reasons['areaNormalAverage'] = 'Load a volume point vector to project onto the sampled surface normal.'
     return reasons
 
 

@@ -114,7 +114,7 @@ def transform(raw,kind,values):
             corners+=count
             blocks.append((index+1,count,0,dimension))
     if not points:
-        raise ValueError('Expected SU2 mesh points.')
+        raise ValueError('Expected mesh points.')
     if dimension==2:
         # FFD control points of a 2D mesh stay at the Z of their corners, which SU2 fixes at -0.5 and 0.5.
         matrix[2,2]=1.

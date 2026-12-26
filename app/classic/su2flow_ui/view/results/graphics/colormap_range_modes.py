@@ -20,6 +20,8 @@ custom     the typed Min / Max                           ``useCustomRange`` + cu
 """
 from __future__ import annotations
 
+from math import isfinite
+
 from su2flow_ui.base.graphic.props_xml import numberText
 from su2flow_ui.base.render import colormap_options as O
 from su2flow_ui.base.units import field_units
@@ -154,4 +156,17 @@ def typedRangeValid(low, high):
         low, high = float(low), float(high)
     except (TypeError, ValueError):
         return None
-    return (low, high) if low < high else None
+    return (low, high) if low < high and isfinite(low) and isfinite(high) else None
+
+
+def rangeProblem(low, high) -> tuple[str, str]:
+    """Why the two typed texts are no range, one message per box."""
+    out = []
+    for name, text in (('Min', low), ('Max', high)):
+        try:
+            out.append('' if isfinite(float(text)) else f'{name} needs one finite number.')
+        except (TypeError, ValueError):
+            out.append(f'{name} needs one number.')
+    if not any(out) and typedRangeValid(low, high) is None:
+        out[1] = f'Max must be above Min ({float(low):g}).'
+    return tuple(out)

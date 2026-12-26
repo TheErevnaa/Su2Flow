@@ -20,9 +20,9 @@ COUPLING = {
     'AITKEN_PARAM': (float, 'positive', 'Relaxation factor. The first one if AITKEN_RELAX is DYNAMIC.'),
     'UNST_TIMESTEP': (float, 'positive', 'Time step in s.'),
     'UNST_TIME': (float, 'positive', 'Physical end time in s.'),
-    'TIME_TRESHOLD': (int, 'threshold', 'Time step after which the structure may move. -1 couples at once. SU2 spells the key this way.'),
+    'TIME_TRESHOLD': (int, 'threshold', 'Time step after which the structure may move. -1 couples at once. The solver spells the key this way.'),
     'FSI_TOLERANCE': (float, 'positive', 'Largest displacement residual of a converged coupling, in m.'),
-    'CFD_CONFIG_FILE_NAME': (str, 'file', 'SU2 fluid configuration.'),
+    'CFD_CONFIG_FILE_NAME': (str, 'file', 'Fluid configuration.'),
     'CSD_SOLVER': (str, ('NATIVE',), 'Structural solver.'),
     'CSD_CONFIG_FILE_NAME': (str, 'file', 'Structural input file.'),
     'RESTART_SOL': (str, YES, 'Restart the coupled run.'),
@@ -96,7 +96,7 @@ def _group(given, table, what):
         raise ValueError(f'{what} needs one entry per key.')
     unknown = sorted(set(given)-set(table))
     if unknown:
-        raise ValueError(f"{what} has no key {', '.join(map(str, unknown))} in SU2 8.6.0.")
+        raise ValueError(f"{what} has no key {', '.join(map(str, unknown))} in the solver.")
     needed = [k for k in table if k not in given and k not in OPTIONAL and (k != 'RESTART_ITER' or table is COUPLING)]
     if needed:
         raise ValueError(f"{what} needs {', '.join(needed)}.")
@@ -141,12 +141,12 @@ def setup(coupling, solid, initial_modes, imposed_motions):
             raise ValueError(f"A {kind} motion needs {', '.join(wanted)} and may have TIME_STOP.")
         values = {k: _number(values[k], k) for k in (*wanted, 'TIME_STOP') if k in values}
         if kind == 'BLENDED_STEP' and not all(values[k] > 0 for k in MOTIONS[kind]):
-            raise ValueError('K_MAX, V_INF and L_REF must be positive. SU2 divides by them.')
+            raise ValueError('K_MAX, V_INF and L_REF must be positive. The solver divides by them.')
         motions.append(dict(mode=_mode(row, count), type=kind, **values))
     if given['IMPOSED_MOTION'] == 'YES' and not motions:
         raise ValueError('With IMPOSED_MOTION YES, supply at least one imposed motion.')
     if motions and given['IMPOSED_MOTION'] != 'YES':
-        raise ValueError('SU2 ignores imposed motions while IMPOSED_MOTION is NO. Set it to YES or remove them.')
+        raise ValueError('The solver ignores imposed motions while IMPOSED_MOTION is NO. Set it to YES or remove them.')
     return coupling, solid, initial, motions
 
 
@@ -182,7 +182,7 @@ def parse(text, table, what):
             continue
         key, value = (part.strip() for part in line.split('=', 1))
         if key in values:
-            notes.append(f'{what} / line {number} / {key} is set again. SU2 uses the last value.')
+            notes.append(f'{what} / line {number} / {key} is set again. The solver uses the last value.')
         try:
             if key in table:
                 values[key] = table[key][0](value)
@@ -191,11 +191,11 @@ def parse(text, table, what):
                 if not isinstance(values[key], dict):
                     raise ValueError
             elif table is SOLID:
-                raise ValueError(f'{what} / line {number} / SU2 stops on the unknown key {key}.')
+                raise ValueError(f'{what} / line {number} / the solver stops on the unknown key {key}.')
             else:
-                notes.append(f'{what} / line {number} / SU2 ignores the unknown key {key}.')
+                notes.append(f'{what} / line {number} / the solver ignores the unknown key {key}.')
         except (SyntaxError, ValueError, TypeError, MemoryError, RecursionError) as exc:
-            if 'SU2 stops' in str(exc):
+            if 'the solver stops' in str(exc):
                 raise
             raise ValueError(f'{what} / line {number} / {key} has no valid value.') from exc
     return values, notes
@@ -287,13 +287,13 @@ def disk_text(disks):
                 raise ValueError(f'{where}{key} needs x, y and z.')
             points[key] = [_number(disk[key][a], f'{where}{key} {a}') for a in 'xyz']
         if abs(math.hypot(*points['axis'])-1) > 1e-6:
-            raise ValueError(f'{where}axis needs a vector of length one. SU2 uses it as it is.')
+            raise ValueError(f'{where}axis needs a vector of length one. The solver uses it as it is.')
         radius, ratio = (_number(disk[k], where+k) for k in ('radius', 'advance_ratio'))
         if radius <= 0 or ratio <= 0:
             raise ValueError(f'{where}radius and advance_ratio must be positive.')
         stations = _rows(disk['stations'], where+'stations', {'r', 'dct', 'dcp', 'dcr'})
         if len(stations) < 2:
-            raise ValueError(f'{where}Supply at least two radial stations. SU2 interpolates between them.')
+            raise ValueError(f'{where}Supply at least two radial stations. The solver interpolates between them.')
         rows = [[_number(s[k], f'{where}station {i} {k}') for k in ('r', 'dct', 'dcp', 'dcr')] for i, s in enumerate(stations, 1)]
         if any(b[0] <= a[0] for a, b in zip(rows, rows[1:])) or rows[0][0] < 0:
             raise ValueError(f'{where}r must start at zero or more and increase from station to station.')
@@ -348,7 +348,7 @@ def element_text(rows, count=None):
     data = [[_number(r[n], f'row {i} {n}', float if n == 'density' else int) for n in names] for i, r in enumerate(rows, 1)]
     wrong = next((i for i, r in enumerate(data) if r[0] != i), None)
     if wrong is not None:
-        raise ValueError(f'Row {wrong+1} must be element {wrong}. SU2 skips the index and takes the rows in mesh order.')
+        raise ValueError(f'Row {wrong+1} must be element {wrong}. The solver skips the index and takes the rows in mesh order.')
     if any(v < 0 for r in data for v in r):
         raise ValueError('Property numbers start at 0 and a density cannot be negative.')
     if count is not None and count != len(data):
@@ -451,7 +451,7 @@ def commands(window):
         target = inside(window, path, existing=False, suffixes=('.dat', '.txt'))
         content = disk_text(disks)
         # CEulerSolver.cpp: the node search uses station iEl-1, which does not exist below the first station.
-        notes = [f"{d['inlet']} / SU2 has no load for mesh nodes nearer to the center than r = {d['stations'][0]['r']:g}. "
+        notes = [f"{d['inlet']} / the solver has no load for mesh nodes nearer to the center than r = {d['stations'][0]['r']:g}. "
                  'Leave a hub hole of this size in the disk or start at 0.' for d in disks if d['stations'][0]['r'] > 0]
         notes += [f"{d['inlet']} / Mesh nodes beyond r = {d['stations'][-1]['r']:g} get no load."
                   for d in disks if d['stations'][-1]['r'] < 1]
@@ -486,7 +486,7 @@ def commands(window):
     cells = many({n: number for n in COLUMNS[6]})
     return {
         'inputs.fsi.read': contract(fsi_read, result(
-            'Values of both files, the files that they name, and what SU2 would refuse.', path=text, coupling=free, solid=free,
+            'Values of both files, the files that they name, and what the solver would refuse.', path=text, coupling=free, solid=free,
             initial_modes=modes, imposed_motions=dict(type='array', items=free), files=many(dict(name=text, use=text, found=dict(type='boolean'))),
             errors=names, notes=names), path=dict(file, description='Coupling file in the project folder, such as fsi.cfg.')),
         'inputs.fsi.write': contract(fsi_write, result('The new files and the named files that are still missing.', files=names, missing=names, notes=names),

@@ -2,7 +2,7 @@
 
 import math
 import re
-from .species_inlets import uniform_inlets
+from .species_inlets import WALLS, uniform_inlets, wrong_counts
 
 MODEL = "KIND_SCALAR_MODEL"
 SPECIES = "SPECIES_TRANSPORT"
@@ -54,7 +54,7 @@ def read(case):
     ):
         raise ValueError(
             "Choose direct single-zone SI Navier–Stokes or RANS with standard air, ideal gas "
-            "or constant-density incompressible flow. Use SU2 settings for other cases."
+            "or constant-density incompressible flow. Use More settings for other cases."
         )
     if (
         get(MODEL) not in ("NONE", SPECIES)
@@ -63,21 +63,21 @@ def read(case):
         or get("SPECIFIED_INLET_PROFILE")
     ):
         raise ValueError(
-            "Edit chemistry, other diffusion models, wall species or inlet profiles in SU2 settings."
+            "Edit chemistry, other diffusion models, wall species or inlet profiles under More settings."
         )
     markers = list(uniform_inlets(case))
     rows = get(INLETS) or ()
     supplied = {r.marker: r.values for r in rows}
     initial = get(INITIAL) or ()
     if len(set(markers)) != len(markers) or len(supplied) != len(rows) or set(supplied) - set(markers):
-        raise ValueError("Resolve duplicate or unmatched inlets in SU2 settings.")
+        raise ValueError("Resolve duplicate or unmatched inlets under More settings.")
     if len(initial) > 20 or any(len(values) != len(initial) for values in supplied.values()):
-        raise ValueError("Check the initial and inlet species counts in SU2 settings.")
+        raise ValueError("Check the initial and inlet species counts under More settings.")
     if get("SPECIES_CLIPPING"):
         for key in ("SPECIES_CLIPPING_MIN", "SPECIES_CLIPPING_MAX"):
             if not initial or not case.is_set(key, "master") or len(get(key) or ()) != len(initial):
                 raise ValueError(
-                    "Set one clipping minimum and maximum per transported species in SU2 settings."
+                    "Set one clipping minimum and maximum per transported species under More settings."
                 )
     return initial, markers, supplied
 
@@ -96,7 +96,7 @@ def edits(case, enabled, initial, inlets, model, coefficient, turbulent):
         return changes
     values = fractions(initial, INITIAL)
     if previous and len(values) != len(previous):
-        raise ValueError("Change existing species counts and related lists together in SU2 settings.")
+        raise ValueError("Change existing species counts and related lists together under More settings.")
     if tuple(values) != previous:
         change(INITIAL, values)
     if set(markers) != set(inlets):
@@ -126,7 +126,7 @@ def edits(case, enabled, initial, inlets, model, coefficient, turbulent):
 
 
 BOUNDS = ("SPECIES_CLIPPING_MIN", "SPECIES_CLIPPING_MAX")
-EDIT_KEYS = {INITIAL, INLETS, *BOUNDS, "SPECIES_CLIPPING", DIFF, *COEFFICIENT.values(), TURBULENT, MODEL}
+EDIT_KEYS = {INITIAL, INLETS, WALLS, *BOUNDS, "SPECIES_CLIPPING", DIFF, *COEFFICIENT.values(), TURBULENT, MODEL}
 
 
 def input_issues(case, scope):
@@ -199,6 +199,13 @@ def input_issues(case, scope):
 def check_edits(case, fields):
     """Validate the final transaction, allowing unrelated edits and raw repair."""
     targets = {}
+    typed = {(row.get("scope", "master"), row["key"].upper()) for row in fields if not row.get("raw")}
+    for scope in {scope for scope, key in typed if key in (INLETS, WALLS)}:
+        for issue in wrong_counts(case, scope):
+            if (scope, issue.key) in typed:
+                exc = ValueError(f"{issue.key} / {issue.message}")
+                exc.key, exc.scope = issue.key, scope
+                raise exc
     for row in fields:
         key = row["key"].upper()
         if key in EDIT_KEYS and not row.get("raw"):
@@ -228,7 +235,7 @@ def transport_notice(case, scope):
             and get("SOLVER") in ("NAVIER_STOKES", "RANS")
             and get("FLUID_MODEL") in ("IDEAL_GAS", "STANDARD_AIR")):
         return Diagnostic("warning", "species_schmidt_review",
-                          "In SU2 8.6.0 channel tests, constant Schmidt gave uniform Diffusivity_i "
+                          "In channel tests, constant Schmidt gave uniform Diffusivity_i "
                           "despite varying density. The solver uses these values in species transport, "
                           "so mass fractions may be affected. Check the volume output before relying on them.",
                           key=DIFF, scope=scope)

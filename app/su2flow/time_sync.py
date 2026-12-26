@@ -53,7 +53,7 @@ def follow(view):
     try:
         desktop_series.select(window, key)
     except Exception as exc:
-        window.appendConsole(shown(f'SU2 values stay at {desktop_series.times(window)["selected"]} s · {exc}\n'))
+        window.appendConsole(shown(f'Values stay at {desktop_series.times(window)["selected"]} s · {exc}\n'))
     finally:
         window._su2_time_cost = perf_counter() - start
         window._su2_time_moving = False

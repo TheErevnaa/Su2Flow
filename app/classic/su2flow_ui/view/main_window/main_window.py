@@ -96,6 +96,19 @@ class CloseState(Enum):
     CLOSING   = auto()
 
 
+from su2flow.optimization_pages import (AdjointPage, ConstraintsPage, DesignVariablesPage, FFDBoxesPage,
+                                        ObjectivesPage, OptimizationSettingsPage)
+from su2flow.optimization_run import DesignHistoryPage, RunOptimizationPage
+
+
+def _forgetRecovery(project):
+    """A43: Discard is final at once; a start after this offers nothing."""
+    try:
+        project.fileDB().discardRecovery()
+    except Exception:  # noqa: BLE001 - the clean close removes it again
+        logger.debug('recovery copy not removed yet', exc_info=True)
+
+
 class MenuPage:
     def __init__(self, pageClass=None):
         self._pageClass = pageClass
@@ -198,9 +211,6 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
         }
 
         self._menuPages = {
-            MenuItem.MENU_SETUP.value: MenuPage(),
-            MenuItem.MENU_SOLUTION.value: MenuPage(),
-            MenuItem.MENU_RESULTS.value: MenuPage(),
 
             MenuItem.MENU_SETUP_GENERAL.value: MenuPage(GeneralPage),
             MenuItem.MENU_SETUP_MATERIALS.value: MenuPage(MaterialPage),
@@ -218,6 +228,15 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
             MenuItem.MENU_SOLUTION_RUN.value: MenuPage(ProcessInformationPage),
             MenuItem.MENU_SOLUTION_FUNCTION_OBJECTS.value: MenuPage(FunctionObjectsPage),
             MenuItem.MENU_SOLUTION_EXPRESSIONS.value: MenuPage(ExpressionsPage),
+
+            MenuItem.MENU_OPTIMIZATION_OBJECTIVES.value: MenuPage(ObjectivesPage),
+            MenuItem.MENU_OPTIMIZATION_CONSTRAINTS.value: MenuPage(ConstraintsPage),
+            MenuItem.MENU_OPTIMIZATION_DESIGN_VARIABLES.value: MenuPage(DesignVariablesPage),
+            MenuItem.MENU_OPTIMIZATION_FFD_BOXES.value: MenuPage(FFDBoxesPage),
+            MenuItem.MENU_OPTIMIZATION_ADJOINT.value: MenuPage(AdjointPage),
+            MenuItem.MENU_OPTIMIZATION_SETTINGS.value: MenuPage(OptimizationSettingsPage),
+            MenuItem.MENU_OPTIMIZATION_RUN.value: MenuPage(RunOptimizationPage),
+            MenuItem.MENU_OPTIMIZATION_HISTORY.value: MenuPage(DesignHistoryPage),
 
             MenuItem.MENU_RESULTS_SCAFFOLDS.value: visualResultsPage,
             MenuItem.MENU_RESULTS_GRAPHICS.value: visualResultsPage,
@@ -463,8 +482,13 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
     def load(self):
         self._project.opened()
 
+    _closeRunning = False       # A01: one close at a time. The second would act on an emptied window.
+
     def closeEvent(self, event):
-        if self._closeState == CloseState.NONE:
+        if self._closeRunning and self._closeState != CloseState.CLOSING:
+            event.ignore()
+
+        elif self._closeState == CloseState.NONE:
             self._closeState = CloseState.POSTED
             event.ignore()
 
@@ -545,7 +569,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
 
         self._ui.actionSave.triggered.connect(self._save)
         self._ui.actionSaveAs.triggered.connect(self._saveAs)
-        self._ui.actionSaveProjectAs = QAction(self.tr('Save Project As...'), self)
+        self._ui.actionSaveProjectAs = QAction(self.tr('Copy Project With Results...'), self)
         self._ui.actionSaveProjectAs.setShortcut('Ctrl+Shift+S')
         self._ui.actionSaveProjectAs.triggered.connect(self._saveProjectAsAction)
         # Insert after Save As
@@ -624,9 +648,12 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
 
     @qasync.asyncSlot()
     async def _saveAs(self):
-        await AsyncMessageBox().information(
+        answer = await AsyncMessageBox().information(
             self, self.tr('Save as a new project'),
-            self.tr('Only configuration and mesh are saved. (Calculation results are not copied)'))
+            self.tr('Only configuration and mesh are saved. (Calculation results are not copied)'),
+            QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Ok)
+        if answer == QMessageBox.StandardButton.Cancel:
+            return
 
         self._dialog = NewProjectDialog(self, self.tr('Save as new project'),
                                         Path(AppSettings.getRecentLocation()).resolve(), flowAppProperties.projectSuffix)
@@ -674,13 +701,22 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
 
     @qasync.asyncSlot()
     async def _newProject(self):
+        if self._closeRunning:
+            return
         if (request := await self._askNewProject()) is None:
             return   # LF: a cancelled wizard leaves the open project exactly as it was
+        if self._closeRunning:
+            if request is not True:
+                request.forgetFolder()
+            return
         app.pending_new_project, app.pending_project_path = request, None
         await self._closeForNewProject(request)
 
     @qasync.asyncSlot()
     async def _openProject(self):
+        if self._closeRunning:
+            return      # the running one keeps its target
+
         async def selectProjectDirectory():
             directory = await self._selectProjectDirectory()
             if not directory:
@@ -713,6 +749,8 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
     @qasync.asyncSlot()
     async def _openRecentProject(self, directory):
         """LOOK-16: File > Open Recent. Same checks as Open, without the folder dialog."""
+        if self._closeRunning:
+            return
         async def selectRecent():
             projectPath = self._resolveProjectDirectory(Path(directory))
             if projectPath is None:
@@ -809,7 +847,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
                     QMessageBox.Cancel
                 )
 
-                if reply == QMessageBox.Cancel:
+                if reply not in (QMessageBox.Save, QMessageBox.Discard):   # Cancel, and any other way out of the question
                     self._closeState = CloseState.NONE
                     return False  # Stay open
 
@@ -822,6 +860,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
 
                 if reply == QMessageBox.Discard:
                     # Clean up temp directory after close
+                    _forgetRecovery(self._project)
                     self._cleanupTempOnClose = True
                 else:
                     self._cleanupTempOnClose = False
@@ -834,9 +873,11 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
                                                        | QMessageBox.StandardButton.Discard)
             if confirm in (QMessageBox.StandardButton.Save, QMessageBox.StandardButton.Ok):
                 await self._saveOrKeepOpen()
-            elif confirm == QMessageBox.StandardButton.Cancel:
+            elif confirm != QMessageBox.StandardButton.Discard:            # Cancel, and any other way out of the question
                 self._closeState = CloseState.NONE
                 return False
+            else:
+                _forgetRecovery(self._project)
 
         if beforeClose is not None:
             goesOn = False
@@ -881,6 +922,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
             # released by the in-place close, which happens during the reopen,
             # so defer the removal to Baram.
             app.pending_cleanup_temp_path = temp_path
+            await self._project.waitForBackgroundSaves()    # A01: each writes what the window still holds
             self.showLoadingOverlay()
             self._resetForReload()
             self._closeState = CloseState.NONE
@@ -940,13 +982,13 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
 
     # The SU2 mesh transform (su2flow/desktop_transform.py) wraps these three. They run without a mesh only.
     def _scaleMesh(self):
-        QMessageBox.information(self, self.tr('Mesh Scaling'), self.tr('Load an SU2 mesh first.'))
+        QMessageBox.information(self, self.tr('Mesh Scaling'), self.tr('Load a mesh first.'))
 
     def _translateMesh(self):
-        QMessageBox.information(self, self.tr('Mesh Translation'), self.tr('Load an SU2 mesh first.'))
+        QMessageBox.information(self, self.tr('Mesh Translation'), self.tr('Load a mesh first.'))
 
     def _rotateMesh(self):
-        QMessageBox.information(self, self.tr('Mesh Rotation'), self.tr('Load an SU2 mesh first.'))
+        QMessageBox.information(self, self.tr('Mesh Rotation'), self.tr('Load a mesh first.'))
 
     def _openMeshScaleDialog(self):
         self._dialog = MeshScaleDialog(self)
@@ -989,7 +1031,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
     @qasync.asyncSlot()
     async def _saveAsDirectorySelected(self, path):
         if await self._saveCurrentPage():
-            progressDialog = ProgressDialog(self, self.tr('Save As'))
+            progressDialog = ProgressDialog(self, self.tr('Save Setup As New Project'))
             progressDialog.open()
 
             progressDialog.setLabelText(self.tr('Saving project'))
@@ -1104,19 +1146,10 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
 
     @qasync.asyncSlot()
     async def _solverStatusChanged(self, status, name, liveStatusChanged=False):
-        solverRunning = status == SolverStatus.RUNNING
-
-        self._ui.actionSaveAs.setDisabled(solverRunning)
-        self._ui.menuLoadMesh.setDisabled(solverRunning)
-        self._ui.menuMesh.setDisabled(solverRunning)
-        self._ui.menuParallel.setDisabled(solverRunning)
-
+        # The menus stay on. Their commands say what an active run does not allow.
         self._navigatorView.updateEnabled()
         self._shell.refreshOutline()
         self._shell.onSolverStatus(status)
-        if status == SolverStatus.ENDED and liveStatusChanged:
-            await AsyncMessageBox().information(self, self.tr('Calculation Terminated'),
-                                                self.tr('Calculation is terminated.'))
 
     @qasync.asyncSlot()
     async def _projectOpened(self):
@@ -1173,6 +1206,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
             CacheManager.load()
 
             db = coredb.CoreDB()
+            ScaffoldsDB().load()
             if db.hasMesh():
                 # Workaround to give some time for QT to set up timer or event loop.
                 # This workaround is not necessary on Windows because BARAM for Windows
@@ -1487,6 +1521,9 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
             page._viewport.clear()
 
     def _projectClosed(self):
+        from su2flow_ui.view.results.graphics.viewport_dialogs import FieldValuesDialog
+        for window in self.findChildren(FieldValuesDialog):     # the values of the closed case
+            window.hide()
         tasks.cancel_project()   # STB-14: nothing may run on against the closed project
         self._setTerminalCaseAvailable(False)
         autosave = getattr(self, '_autosave', None)   # STB-04
@@ -1571,6 +1608,15 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
         recovers. An unexpected error is logged, the state is reset and, on
         exit, the user may close anyway instead of being left with a window
         that ignores every later close request."""
+        if getattr(self, '_closeRunning', False):
+            return False
+        self._closeRunning = True
+        try:
+            return await self._asyncCloseOnce(closeType, beforeClose)
+        finally:
+            self._closeRunning = False
+
+    async def _asyncCloseOnce(self, closeType, beforeClose):
         # P1-14: before the steps ask whether the project has unsaved changes.
         _flushPendingPageEdits()
         try:
@@ -1585,6 +1631,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
         except Exception as e:
             logger.exception('Closing failed')
             self._closeState = CloseState.NONE
+            self.hideLoadingOverlay()
             if closeType != CloseType.EXIT_APP:
                 if getattr(self, '_commandQuit', None) is None:   # S5-6 B3: a command's close asks nothing
                     await AsyncMessageBox().critical(
@@ -1907,6 +1954,8 @@ async def quitFromCommand(self, discard_unsaved: bool = False) -> bool:
     """app.quit: File > Exit with every question answered and no box shown.
     Unsaved changes are dropped when ``discard_unsaved`` (app.quit refused
     otherwise); a running solver keeps running (the exit box's default)."""
+    if self._closeRunning:
+        return False
     self._commandQuit = bool(discard_unsaved)
     closed = False
     try:

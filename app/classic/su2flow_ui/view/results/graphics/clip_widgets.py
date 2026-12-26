@@ -40,6 +40,7 @@ class ClipWidgetController:
         self._again = False           # released while a commit ran: commit once more after it
         self._manipulator = None      # plane clip: the shared PlaneManipulator
         self._preview = None          # plane clip: mapper clipping while dragging
+        self._panel = None            # plane clip: the small panel with the numbers
 
     def manipulator(self):
         return self._manipulator
@@ -47,6 +48,9 @@ class ClipWidgetController:
     def off(self):
         if self._manipulator is not None:
             manipulator, self._manipulator = self._manipulator, None
+            from su2flow import clip_panel
+            panel, self._panel = self._panel, None
+            clip_panel.close(panel)
             preview, self._preview = self._preview, None
             self._control = None
             try:
@@ -115,6 +119,28 @@ class ClipWidgetController:
         manipulator.show()
         self._manipulator = manipulator
         self._preview = ClipPreview(control.actors())
+        from su2flow import clip_panel
+
+        def place(origin, normal):
+            manipulator.setPlane(origin, normal)
+            self._onPlaneMoved(origin, normal)
+            self._commit()
+        self._panel = clip_panel.attach(self._view, bounds, manipulator.plane, place, self.clipOff)
+        manipulator.planeMoved.connect(self._panel.read)
+        self._view.refresh()
+
+    def clipOff(self):
+        """Off in the panel: the graphic is drawn whole again."""
+        control = self._control
+        if control is None:
+            return
+        control.displayItem.properties['clip.shape'] = ''
+        self.off()
+        tasks.spawn(self._uncut(control), owner=self._view, name='clip off')
+
+    async def _uncut(self, control):
+        await _gfx.item_apply(control.displayItem)
+        await control.executePipeline()
         self._view.refresh()
 
     @staticmethod

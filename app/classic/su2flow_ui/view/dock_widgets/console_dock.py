@@ -718,10 +718,7 @@ class ConsoleView(QWidget):
     async def _solverStatusChanged(self, status, name, liveStatusChanged):
         if status == SolverStatus.NONE:
             self._clearAll()
-        elif status == SolverStatus.RUNNING:
-            self.startCollecting()
-        else:
-            self.stopCollecting()
+        # The run itself writes to the console, see Job.log in su2flow.desktop_run.
 
     async def _readAllLog(self):
         async def _readLog(path):

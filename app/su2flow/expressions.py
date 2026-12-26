@@ -61,7 +61,7 @@ def _expand(text,macros):
         else:
             first=next(k for k in macros if name.startswith(k))
             if first!=name:
-                raise MelError(f'SU2 replaces ${first} inside ${name}. Rename one macro or define the longer name first.')
+                raise MelError(f'The solver replaces ${first} inside ${name}. Rename one macro or define the longer name first.')
             expr=macros[name]
         prefix=text[pos:match.start()]
         size+=len(prefix)+len(expr)
@@ -86,11 +86,11 @@ def formula(text, macros=(), *, wrapper=False, define=None):
         raise MelError('Expanded formula exceeds the 8192-character review limit. Split it into outputs.')
     compact=text.replace(' ','')
     if '--' in compact or '++' in compact:
-        raise MelError('SU2 removes adjacent identical signs. Use parentheses such as 2-(-1) or 2+(+1).')
+        raise MelError('The solver removes adjacent identical signs. Use parentheses such as 2-(-1) or 2+(+1).')
     if '**' in text:
-        raise MelError('Use pow(base, exponent) for powers in SU2.')
+        raise MelError('Use pow(base, exponent) for powers.')
     if '#' in text or '\\' in text:
-        raise MelError('Remove Python comments and escapes from the SU2 expression.')
+        raise MelError('Remove Python comments and escapes from the expression.')
     try:
         node = ast.parse(text,mode='eval').body
     except (SyntaxError,RecursionError) as e:
@@ -106,7 +106,7 @@ def formula(text, macros=(), *, wrapper=False, define=None):
             name = part.func.id
             if name not in FUNCTIONS:
                 hint={'abs':' Use fabs(x).','log10':' Use log(x)/log(10).'}.get(name,'')
-                raise MelError(f'SU2 8.6.0 does not support {name}().'+hint)
+                raise MelError(f'The solver does not support {name}().'+hint)
             elif len(part.args)!=FUNCTIONS[name]:
                 raise MelError(f'{name} requires {FUNCTIONS[name]} argument(s)')
         elif isinstance(part,ast.Constant):
@@ -132,12 +132,12 @@ def formula(text, macros=(), *, wrapper=False, define=None):
                                   ast.USub,ast.Load,ast.Pow)):
             raise ValueError(f'Unsupported formula construct {type(part).__name__}')
     if count>LIMIT:
-        raise MelError(f'SU2 supports up to {LIMIT} expression nodes. Split this formula into outputs.')
+        raise MelError(f'The solver supports up to {LIMIT} expression nodes. Split this formula into outputs.')
     if grouped.strip()!=text:
         try:
             intended=ast.parse(grouped.strip(),mode='eval').body
             if ast.dump(node)!=ast.dump(intended):
-                warnings.append('SU2 inserts macro text literally and changes the grouping here. '
+                warnings.append('The solver inserts macro text literally and changes the grouping here. '
                                 'Use parentheses around the reference, for example 2*($name).')
         except (SyntaxError,RecursionError) as exc:
             raise MelError('Check grouping around the macro reference.') from exc
@@ -152,7 +152,7 @@ def audit(key, value, markers=None, dimension=None, *, blocking=None):
     if key not in KEYS:
         raise KeyError(key)
     if not isinstance(value,str):
-        errors.append('Expected a string in SU2 syntax')
+        errors.append('Expected a string in solver syntax')
         return result
     text = value.strip()
     if text.startswith(("'",'"')):
@@ -203,7 +203,7 @@ def audit(key, value, markers=None, dimension=None, *, blocking=None):
                             errors.append('Boundaries absent from mesh: '+', '.join(missing))
                 warnings.extend(formula(expr,macros,define=name if kind=='Macro' else None))
                 if kind=='Function' and probes.intersection(re.findall(NAME,expr)):
-                    warnings.append(f'{name} uses probe values. An SU2 8.6.0 transient case used the previous inner iteration. For synchronized data, combine direct probe columns after export.')
+                    warnings.append(f'{name} uses probe values. A transient case used the previous inner iteration. For synchronized data, combine direct probe columns after export.')
                 names.add(name)
                 if kind!='Macro':
                     result['outputs'].append(name)

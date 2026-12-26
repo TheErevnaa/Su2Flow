@@ -102,7 +102,7 @@ def leaf(data, dimension, volume, q, cells=(), swirl=False):
         data = graphic_vectors.pressure_alias(data)
     except ValueError as exc:
         # An unsuitable p must not be drawn. The pressure contour reports the reason.
-        logger.info("SU2 pressure alias: %s", exc)
+        logger.info("Pressure alias: %s", exc)
         output = data.NewInstance()
         output.ShallowCopy(data)
         output.GetPointData().RemoveArray("p")
@@ -137,7 +137,7 @@ def prepare(block, dimension, q=False, cells=(), swirl=False):
     ``cells`` are further point fields that need cell means. ``swirl`` adds the vortex measures."""
     from vtkmodules.vtkCommonDataModel import vtkCompositeDataSet, vtkMultiBlockDataSet
     if not isinstance(block, vtkMultiBlockDataSet):
-        raise ValueError("Expected an SU2 result block.")
+        raise ValueError("Expected a result block.")
     if "su2flow_ui.volume_ops.registry" in sys.modules:
         # Every volume of the data process passes here, so it knows the SU2 operations.
         from . import volume_service_ops  # noqa: F401

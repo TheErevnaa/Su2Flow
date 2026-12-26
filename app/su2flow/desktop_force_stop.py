@@ -1,11 +1,12 @@
 """The waiting dialog after Stop, with Force Stop for a solver that does not end.
 
-It never blocks the window. It shows only while the stopped run has a live solver and it
+It never blocks the window. It opens with the press, shows while the stopped run has not ended and it
 closes by itself. A steady run may take as long as it needs to write its files.
 Force Stop calls run_control.force_stop, as run.kill of the API does: only the
 processes of this run are ended.
 """
 import asyncio
+import time
 from datetime import datetime
 from itertools import product
 
@@ -21,10 +22,11 @@ from .output_names import restart_stem
 from .run_su2 import restart_names
 
 TITLE = 'Calculation Canceling'
-WAITING = ('Waiting for SU2 to end its iteration and write its files.\nThis can take minutes on a large mesh.\n'
+WAITING = ('Waiting for the solver to end its iteration and write its files.\nThis can take minutes on a large mesh.\n'
            '"Force Stop" does not wait and can damage the restart file.')
-ENDING = 'Ending the SU2 solver of this run…'
+ENDING = 'Ending the solver of this run…'
 POLL_MS = 250
+SLOW = 10.          # s after which the box says what is still running
 
 
 def last_restart(folder, report):
@@ -64,7 +66,7 @@ def question(job):
             'No restart file of the design step that runs now was found. The iterations of this step are lost. '
             'The files of the finished design steps are kept.' if report.get('mode') == 'optimization' else
             'This run has not written a restart file yet. All its iterations are lost.')
-    return (f'End the SU2 solver now?\n\n{lost}\nIf SU2 is writing its restart file now, that file '
+    return (f'End the solver now?\n\n{lost}\nIf the solver is writing its restart file now, that file '
             'is damaged and cannot be used to continue.')
 
 
@@ -75,6 +77,7 @@ class ForceStopDialog(ProgressDialog):
         self.setWindowModality(Qt.WindowModality.NonModal)
         self._window, self._job, self._task = window, window.su2_job, window.su2_job.task
         self._box = self._ending = None
+        self._since = time.monotonic()
         self.setLabelText(WAITING)
         self.showCancelButton('Force Stop')
         self.cancelClicked.connect(self._ask)
@@ -98,8 +101,13 @@ class ForceStopDialog(ProgressDialog):
                 self._box.close()
             self.done(0)                # close() would ask reject(), which keeps the dialog
             self.deleteLater()
-        elif self._job.process is not None and not self.isVisible():
+            return
+        if not self.isVisible():
             self.show()                 # not open(): the window stays usable
+        if self._since is not None and time.monotonic()-self._since >= SLOW and self._ui.label.text() == WAITING:
+            from .run_page import still_running
+            self._since = None
+            self.setLabelText(WAITING+'\n'+still_running(self._job))
 
     def _ask(self):
         self._box = box = QMessageBox(QMessageBox.Icon.Warning, 'Force Stop', question(self._job),
@@ -133,7 +141,7 @@ class ForceStopDialog(ProgressDialog):
 
 
 def watch(parent, window):
-    """After an accepted Stop: one dialog for each run. It appears once the solver process exists."""
+    """After an accepted Stop: one dialog for each run."""
     old = getattr(window, 'su2_force_stop', None)
     if old is not None and isValid(old) and old.pending():
         return old

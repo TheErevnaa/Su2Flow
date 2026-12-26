@@ -48,6 +48,7 @@ class SettingKey(Enum):
     RECENT_CASES = 'recent_cases'
     RECENT_MESH_DIRECTORY = 'recent_mesh_directory'
     RECENT_PROJECT_PATHS = 'recent_project_paths_v1'
+    RECENT_FILE_FOLDERS = 'recent_file_folders_v1'      # the last folder for each kind of file
     LAST_START_WINDOW_GEOMETRY = 'last_start_window_position'
     LAST_MAIN_WINDOW_GEOMETRY = 'last_main_window_position'
     LAST_MAIN_WINDOW_MAXIMIZED = 'last_main_window_maximized'
@@ -68,6 +69,7 @@ class SettingKey(Enum):
     FOAMMESH_SRC = 'foammesh_src'          # FA-A56-19: FoamMesh source folder (the Gmsh remesh backend's publisher)
     FOAMMESH_VENDOR = 'foammesh_vendor'    # FA-A56-19: FoamMesh vendor folder
     LOCAL_API_ENABLED = 'local_api_enabled'      # the local API for programs on this PC (off by default)
+    SOLVER_ENVIRONMENT = 'solver_environment'    # the WSL distribution and the SU2 program folder
 
 # STB-04: minutes between recovery copies of a changed project; 0 turns it off.
 DEFAULT_AUTOSAVE_INTERVAL_MINUTES = 5
@@ -219,7 +221,12 @@ class AppSettings:
             return str(project_folder.get())
         recent = cls._get(SettingKey.RECENT_DIRECTORY, None)
         # An earlier version stored the temp folder.
-        return str(Path.home()) if not recent or cls._inTempFolder(recent) else recent
+        if not recent or cls._inTempFolder(recent) or not os.path.isdir(recent):
+            return str(Path.home())
+        # A project made inside another one left that project here. Start beside it.
+        from su2flow_ui.core_utils.project_path_check import enclosingProject
+        project = enclosingProject(Path(recent)/'new')
+        return str(project.parent) if project is not None else recent
 
     @staticmethod
     def _inTempFolder(folder):
@@ -268,6 +275,13 @@ class AppSettings:
     def updateRecentMeshDirectory(cls, path):
         settings = cls._load()
         settings[SettingKey.RECENT_MESH_DIRECTORY.value] = path
+        cls._save(settings)
+
+    @classmethod
+    def updateRecentFileFolder(cls, kind, path):
+        settings = cls._load()
+        settings[SettingKey.RECENT_FILE_FOLDERS.value] = {
+            **(settings.get(SettingKey.RECENT_FILE_FOLDERS.value) or {}), kind: path}
         cls._save(settings)
 
     @classmethod
@@ -476,6 +490,23 @@ class AppSettings:
     def setLocalApiEnabled(cls, enabled: bool):
         settings = cls._load()
         settings[SettingKey.LOCAL_API_ENABLED.value] = bool(enabled)
+        cls._save(settings)
+
+    @classmethod
+    def getSolverEnvironment(cls) -> dict:
+        """distribution and bin_dir where the person set them."""
+        try:
+            value = cls._get(SettingKey.SOLVER_ENVIRONMENT, {})
+        except Exception:                      # settings not set up (a worker process) or unreadable
+            return {}
+        if not isinstance(value, dict):
+            return {}
+        return {k: v for k, v in value.items() if k in ('distribution', 'bin_dir') and isinstance(v, str) and v}
+
+    @classmethod
+    def setSolverEnvironment(cls, values: dict):
+        settings = cls._load()
+        settings[SettingKey.SOLVER_ENVIRONMENT.value] = dict(values)
         cls._save(settings)
 
     @classmethod

@@ -1,6 +1,7 @@
 """One SU2 document per open desktop project. Never regenerate imported files from defaults."""
 from pathlib import Path
 
+from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QInputDialog
 from su2flow_ui.coredb import coredb
 from su2flow_ui.coredb.general_db import GeneralDB
@@ -10,6 +11,7 @@ from su2flow_ui.view.setup.models.models_page import ModelsPage
 from core.su2model import package_files
 from .boundary_names import shown
 from .model import Session, marked_files
+from .operating import default_edits,flow_type,note_start,refused,start_edits
 
 MODELS={'inviscid':('EULER','NONE'),'laminar':('NAVIER_STOKES','NONE'),
         'SpalartAllmaras':('RANS','SA'),'kOmegaSST':('RANS','SST')}
@@ -37,11 +39,18 @@ def solver_choices():
     return options
 
 
+def solver_name(choice):
+    """The plain name of a choice such as INC_RANS / SST."""
+    from .plain_names import name
+    solver,_,turb=choice.partition(' / ')
+    return name('SOLVER',solver)+(', '+name('KIND_TURB_MODEL',turb) if turb else '')
+
+
 def new_solver(choice,transient=False):
     from su2_adapter import draft
     options=solver_choices()
     if choice not in options:
-        raise ValueError('Unknown SU2 8.6.0 solver.')
+        raise ValueError('Unknown solver.')
     if options[choice] is not None:
         compressible,model=options[choice]
         return draft(compressible,transient,model)
@@ -101,6 +110,11 @@ def apply_widgets(window,state):
             TurbulenceModelsDB.setModelKey(db,model)
     for page in window.findChildren(GeneralPage):
         page._load()
+        # The document can still hold the case before this one, and a case without a flow type sets both controls.
+        box,time=page._flowTypeCombo,page._ui
+        with QSignalBlocker(box),QSignalBlocker(time.steady),QSignalBlocker(time.transient_):
+            box.setCurrentIndex(box.findData('compressible' if compressible else 'incompressible'))
+            (time.transient_ if transient else time.steady).setChecked(True)
     for page in window.findChildren(ModelsPage):
         page._reloadAll()
 
@@ -124,6 +138,7 @@ class Document:
         self.loaded=False
         self.pending={}
         self.groups=[]
+        self.flow_review=None
 
     def attach(self,new):
         state=decode(new.case)
@@ -133,6 +148,7 @@ class Document:
         self.session=new
         self.loaded=True
         self.bound=state
+        self.flow_review=None
         self.pending.clear()
         self.refresh()
         self.tell_unknown()
@@ -147,13 +163,13 @@ class Document:
     def tell_unknown(self):
         found=self.unknown()
         if found:
-            self.window.appendConsole(f'SU2 8.6.0 does not know these settings and would stop: {found}. '
-                                      'Save SU2 configuration as offers to remove them.\n')
+            self.window.appendConsole(f'The solver does not know these settings and would stop: {found}. '
+                                      'Export case settings file (.cfg) offers to remove them.\n')
         marked=marked_files(self.session.case)
         if marked:
-            self.window.appendConsole('These files start with a UTF-8 byte-order mark and SU2 would stop: '
+            self.window.appendConsole('These files start with a UTF-8 byte-order mark and the solver would stop: '
                                       +', '.join(marked.values())+
-                                      '. Save SU2 configuration as offers to remove it.\n')
+                                      '. Export case settings file (.cfg) offers to remove it.\n')
 
     def open(self,path,box=False):
         new=Session()
@@ -165,20 +181,22 @@ class Document:
 
     def new_dialog(self):
         options=solver_choices()
-        choice,ok=QInputDialog.getItem(self.window,'New SU2 configuration',
-            'Solver and turbulence model',list(options),0,False)
+        named={solver_name(option):option for option in options}
+        choice,ok=QInputDialog.getItem(self.window,'New case settings',
+            'Solver and turbulence model',list(named),0,False)
+        choice=named.get(choice,choice)
         if ok and self.confirm_discard():
             try:
                 session=new_solver(choice,widgets(self.window)[1] if options[choice] else False)
                 state=self.attach(session)
-                self.window.appendConsole(f'New SU2 configuration · {choice}\n')
+                self.window.appendConsole(f'New case settings · {choice}\n')
                 if state is None:
-                    self.window.appendConsole('Use SU2 settings for this solver. Legacy flow controls do not change its configuration.\n')
+                    self.window.appendConsole('Use More settings for this solver. Legacy flow controls do not change its configuration.\n')
                 for issue in session.validate_case():
                     if issue['severity']=='error':
                         self.window.appendConsole(shown(f"Required · {issue['key']} · {issue['message']}\n"))
             except Exception as exc:
-                QMessageBox.warning(self.window,'New SU2 configuration',shown(exc))
+                QMessageBox.warning(self.window,'New case settings',shown(exc))
 
     def sync(self):
         # An unbound document has no verified correspondence to the shell.
@@ -190,7 +208,7 @@ class Document:
             return
         compressible,transient,model=state
         if model not in MODELS:
-            raise ValueError(f'{model} has no verified SU2 equivalent. Choose a supported model under Models.')
+            raise ValueError(f'{model} has no verified equivalent. Choose a supported model under Models.')
         solver,turb=MODELS[model]
         edits={}
         if (compressible,model)!=(self.bound[0],self.bound[2]):
@@ -198,8 +216,70 @@ class Document:
             edits['KIND_TURB_MODEL']=turb
         if transient!=self.bound[1]:
             edits.update(time_edits(self.session.case,transient,edits.get('SOLVER')))
-        self.session.apply_fields([dict(key=k,value=v,raw=True) if v else dict(key=k,unset=True) for k,v in edits.items()])
+        self.apply_solver([dict(key=k,value=v,raw=True) if v else dict(key=k,unset=True) for k,v in edits.items()])
         self.bound=state
+
+    def apply_solver(self,rows):
+        """One edit with the start values of a new case. After a change of the flow type the settings that the new
+        solver refuses are kept for General, which offers the way out. None of them is changed here."""
+        before=self.session.case
+        solver=next((row.get('value') for row in rows if row['key']=='SOLVER'),None)
+        start=start_edits(before,solver) if solver else []
+        self.session.apply_fields(rows+start)
+        after=self.session.case
+        if start and after is not before:
+            note_start(after,start)
+        if solver and flow_type(before)!=flow_type(after)!=None:
+            found,choose=refused(before,after)
+            self.flow_review=dict(before=before,after=after,solver=after.get('SOLVER').value,rows=found,choose=choose)
+
+    def choose_flow(self,compressible):
+        """Flow Type of a case whose solver or turbulence model is still open. Laminar flow is the start, Models has
+        the rest. A RANS case without a model only changes its family."""
+        case=self.session.case
+        solver=case.get('SOLVER').value
+        prefix='' if compressible else 'INC_'
+        edits={}
+        if solver in ('RANS','INC_RANS'):
+            edits['SOLVER']=prefix+'RANS'
+        elif solver in (None,'NONE'):
+            edits['SOLVER']=prefix+'NAVIER_STOKES'
+            if not case.is_set('KIND_TURB_MODEL'):
+                edits['KIND_TURB_MODEL']='NONE'
+            transient=bool(case.get('TIME_DOMAIN').value)
+            if transient or not case.is_set('TIME_DOMAIN'):
+                edits.update(time_edits(case,transient,edits['SOLVER']))
+        if not edits or edits['SOLVER']==solver:
+            return
+        self.apply_solver([dict(key=k,value=v,raw=True) if v else dict(key=k,unset=True) for k,v in edits.items()])
+        state=decode(self.session.case)
+        apply_widgets(self.window,state)
+        self.bound=state
+        self.loaded=True
+
+    def open_review(self):
+        """(rows, choose) of the last change of the flow type that still hold for the open case."""
+        review,case=self.flow_review,self.session.case
+        if review is None or case.get('SOLVER').value!=review['solver']:
+            return [],[]
+        def same(row):
+            held=case.get(row[1],row[0]) if row[0] in case.scopes() else None
+            now=held.raw if held is not None and held.is_set else None
+            return held is not None and now==(row[2] if review['after'].is_set(row[1],row[0]) else None)
+        return [r for r in review['rows'] if same(r)],[r for r in review['choose'] if same(r)]
+
+    def use_defaults(self):
+        """Settle the refused settings. Directly after the change of the flow type both are one step of Undo."""
+        rows=self.open_review()[0]
+        if not rows:
+            return
+        session,review=self.session,self.flow_review
+        held=session.case
+        session.apply_fields(default_edits(rows))
+        stack=session.undo_stack
+        if held is review['after'] and len(stack)>1 and stack[-1] is held and stack[-2] is review['before']:
+            session.undo_stack=stack[:-1]
+        self.refresh()
 
     def current(self, *, publish=True):
         from .numeric_fields import NumericDraft
@@ -212,8 +292,10 @@ class Document:
             if key=='CUSTOM_OBJFUNC':
                 edits.append(dict(scope=scope,key=key,value=objective_expression(draft)))
                 continue
-            if isinstance(draft,ListDraft) and not draft.rows and key!='CUSTOM_OUTPUTS' and \
-                    self.session.case.table.get(key).default_kind in ('empty','required'):
+            if isinstance(draft,ListDraft):
+                draft=draft.filled(self.session.case.table.get(key))    # a new row that nobody typed in
+            if isinstance(draft,ListDraft) and not draft.rows and key!='CUSTOM_OUTPUTS' or \
+                    isinstance(draft,NumericDraft) and draft.blank:
                 edits.append(dict(scope=scope,key=key,unset=True))      # no entry left means the SU2 default
                 continue
             if key=='CUSTOM_OUTPUTS' and isinstance(draft,ListDraft):
@@ -224,7 +306,15 @@ class Document:
         self.sync()
         if edits:
             from .desktop_outputs import apply_outputs
-            apply_outputs(self.window,self.session,edits)
+            solver=next((row.get('value') for row in reversed(edits)
+                         if (row['scope'],row['key'])==('master','SOLVER')),None)
+            given={row['key'] for row in edits if row['scope']=='master'}
+            start=[row for row in start_edits(self.session.case,str(solver).strip())
+                   if row['key'] not in given] if solver else []
+            before=self.session.case
+            apply_outputs(self.window,self.session,edits+[dict(scope='master',**row) for row in start])
+            if start and self.session.case is not before:
+                note_start(self.session.case,start)
             if any(row['scope']=='master' and row['key'] in ('SOLVER','KIND_TURB_MODEL','TIME_DOMAIN') for row in edits):
                 state=decode(self.session.case)
                 if state!=self.bound:
@@ -269,31 +359,34 @@ class Document:
     def confirm_discard(self):
         if not self.dirty():
             return True
-        choice=QMessageBox.question(self.window,'Unsaved SU2 configuration',
-            'Save the SU2 configuration separately before continuing?',
+        choice=QMessageBox.question(self.window,'Unsaved case settings',
+            'Save the case settings separately before continuing?',
             QMessageBox.Save|QMessageBox.Discard|QMessageBox.Cancel,QMessageBox.Cancel)
         return choice==QMessageBox.Discard or (choice==QMessageBox.Save and self.save_dialog())
 
     def open_dialog(self):
-        path,_=QFileDialog.getOpenFileName(self.window,'Open SU2 configuration','','SU2 (*.cfg)')
+        path,_=QFileDialog.getOpenFileName(self.window,'Import case settings file','','Case settings (*.cfg)')
         if not path or not self.confirm_discard():
             return
         try:
             state=self.open(path,box=True)
             if state is None:
-                QMessageBox.information(self.window,'SU2 configuration',
+                QMessageBox.information(self.window,'Case settings',
                     'This solver has no verified General and Models mapping. Those controls will not modify this document.')
-            self.window.appendConsole(f'Opened SU2 configuration {path}\n')
+            self.window.appendConsole(f'Opened case settings {path}\n')
+            from .mesh_choice import opened
+            opened(self.window)
         except Exception as exc:
-            QMessageBox.warning(self.window,'Open SU2 configuration',shown(exc))
+            QMessageBox.warning(self.window,'Import case settings file',shown(exc))
 
     def revert_pending(self):
         if not self.pending:
             return
         zones=self.session.zones()
-        entries='\n'.join(f'{zones.get(scope,scope)} · {key}' for scope,key in self.pending)
-        if QMessageBox.question(self.window,'Revert pending SU2 edits',
-                'Discard all pending SU2 settings across all pages?\n\n'+entries,
+        from .boundary_names import label
+        entries='\n'.join((f'{zones[scope]} · ' if scope in zones else '')+label(key) for scope,key in self.pending)
+        if QMessageBox.question(self.window,'Revert changes',
+                'Discard the changes that are not applied, on all pages?\n\n'+entries,
                 QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
             self.pending.clear()
             self.refresh()
@@ -313,8 +406,8 @@ class Document:
     def save_dialog(self):
         try:
             session=self.current()
-            path,_=QFileDialog.getSaveFileName(self.window,'Save SU2 configuration as',
-                str(session.case.path or self._first_place()),'SU2 (*.cfg)')
+            path,_=QFileDialog.getSaveFileName(self.window,'Export case settings file',
+                str(session.case.path or self._first_place()),'Case settings (*.cfg)')
             if not path:
                 return False
             extra,strange=[],[]
@@ -331,19 +424,19 @@ class Document:
                 return False
             unknown=self.unknown()
             if unknown:
-                if QMessageBox.question(self.window,'Unknown settings','SU2 8.6.0 does not know these settings and would stop. '
+                if QMessageBox.question(self.window,'Unknown settings','The solver does not know these settings and would stop. '
                         'Remove them and save?\n\n'+unknown,QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
                     return False
                 session.remove_unknown()
             marked=marked_files(session.case)
             if marked and QMessageBox.question(self.window,'Byte-order mark','These files start with a UTF-8 byte-order mark '
-                    'and SU2 would stop. Remove it and save?\n\n'+', '.join(marked.values()),
+                    'and the solver would stop. Remove it and save?\n\n'+', '.join(marked.values()),
                     QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
                 return False
             session.save(path,confirm=True,remove_mark=True)
             self.loaded=True
             self.refresh()
-            self.window.appendConsole(f'Saved SU2 configuration {path}\n')
+            self.window.appendConsole(f'Saved case settings {path}\n')
             return True
         except Exception as exc:
             warning=str(exc)
@@ -351,9 +444,9 @@ class Document:
             missing=[zones[d.scope] for d in getattr(exc,'diagnostics',())
                      if getattr(d,'code',None)=='zone_solver_missing' and d.scope in zones]
             if missing:
-                warning=('Choose a solver for each listed zone in General → SU2 settings → Solver → Solver Type.\n'
+                warning=('Choose a solver for each listed zone in General → More settings → Solver → Physics.\n'
                          +'\n'.join(missing)+'\n\n'+warning)
-            QMessageBox.warning(self.window,'Save SU2 configuration',shown(warning))
+            QMessageBox.warning(self.window,'Save case settings',shown(warning))
             return False
 
 def install(cls):
@@ -361,16 +454,18 @@ def install(cls):
     def setup(window):
         init(window)
         window.su2_document=Document(window)
-        menu=window._ui.menuFile
-        menu.addAction('New SU2 configuration…',lambda:window.su2_document.new_dialog())
-        menu.addAction('Open SU2 configuration…',lambda:window.su2_document.open_dialog())
-        menu.addAction('Manage SU2 zones…',lambda:window.su2_document.manage_zones())
-        menu.addAction('Save SU2 configuration as…',lambda:window.su2_document.save_dialog())
+        from . import file_menu
+        file_menu.add(window,'New case settings file (.cfg)…',lambda:window.su2_document.new_dialog())
+        file_menu.add(window,'Import case settings file (.cfg)…',lambda:window.su2_document.open_dialog())
+        file_menu.add(window,'Zones and meshes…',lambda:window.su2_document.manage_zones())
+        file_menu.add(window,'Export case settings file (.cfg)…',lambda:window.su2_document.save_dialog())
     cls.__init__=setup
     reset=cls._resetForReload
     def reload(window,*args,**kwargs):
         from .desktop_api import project_changed
         project_changed(window)
+        from .desktop_project import closed
+        closed()                        # before the window is emptied, so no save writes the empty one
         result=reset(window,*args,**kwargs)
         window.su2_document=Document(window)
         return result

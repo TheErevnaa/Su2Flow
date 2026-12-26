@@ -75,10 +75,8 @@ def bandedOn(options) -> bool:
 def applyBanded(mapper, options) -> None:
     if mapper is None:
         return
-    if bandedOn(options):
-        mapper.InterpolateScalarsBeforeMappingOff()
-    else:
-        mapper.InterpolateScalarsBeforeMappingOn()
+    from su2flow_ui.base.render.representation import interpolateColours
+    interpolateColours(mapper, bandedOn(options))
 
 
 def lockedRange(graphic):

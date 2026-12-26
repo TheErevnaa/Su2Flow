@@ -1,10 +1,9 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""Version, build number and commit of this FoamFlow. Imports no Qt.
+"""Version, build number and commit of this SU2Flow. Imports no Qt.
 
-A packaged build carries a generated file, su2flow_ui/_build_info_generated.py,
-written by tools/build/build_foamflow.py; when it exists it wins. In a source
-checkout the values come from APP_VERSION, BUILD_NUMBER and ``git rev-parse``.
+su2flow_ui/_build_info_generated.py holds the values; when it exists it wins.
+Without it they come from APP_VERSION, BUILD_NUMBER and ``git rev-parse``.
 """
 
 import subprocess

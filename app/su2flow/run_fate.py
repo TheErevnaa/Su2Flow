@@ -38,9 +38,9 @@ def describe(code, fate, started):
         return CODE, ('The run was interrupted. It wrote no final record and none of its processes is left. Output files '
                       'written before are kept and can be incomplete. Start the run again.')
     if fate == 'gone':
-        return 'no_report', (f'The run script ended with code {code} before SU2 started. No process of this run is left. '
+        return 'no_report', (f'The run script ended with code {code} before the solver started. No process of this run is left. '
                              'Read the lines above, then start again.')
-    return 'launcher_exit', (f'SU2 launcher exited with code {code} without a runner report. '
+    return 'launcher_exit', (f'Launcher exited with code {code} without a runner report. '
                              'Solver state is unknown. Check for an active solver before retrying.')
 
 
@@ -48,7 +48,7 @@ def record(job, folder, code, fate, cancelled):
     """Write the final record that the run itself could not write. Returns its code, or '' if there is none."""
     log = folder/'console.log'
     if fate == 'alive':
-        job.log(f'SU2 launcher exited with code {code}, but processes of this run are still active. '
+        job.log(f'Launcher exited with code {code}, but processes of this run are still active. '
                 'Open the project again to follow or stop the run.')
         return ''
     kind, message = describe(code, fate, log.is_file())

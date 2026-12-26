@@ -77,7 +77,9 @@ def describe(op, params):
         for key, end in (("minimum", "Lower"), ("maximum", "Upper")):
             add(key, "number", f"{end} temperature in K. Use an increasing interval within the source data.",
                 schema={"exclusiveMinimum": 0})
-        add("temperature", "number", "Interpolation temperature in K. Use null for a constant solid and for structural values.",
+        add("temperature", "number", "Temperature in K at which the value is taken. Use null for a constant solid and for structural values, or for the middle of the interval of a transport constant.",
+            nullable=True, schema={"exclusiveMinimum": 0})
+        add("density", "number", "Density in kg/m3 of a solid whose library entry has none. Null for all others.",
             nullable=True, schema={"exclusiveMinimum": 0})
         add("tolerance", "number", "Maximum relative fit error as a fraction.",
             schema={"minimum": 0, "exclusiveMaximum": 1})

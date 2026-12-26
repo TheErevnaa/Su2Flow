@@ -88,6 +88,8 @@ def saveScreenshot(renderWindow, path: Path, magnification: int = 1,
     # JPEG has no alpha channel, so never request RGBA for it.
     transparent = bool(transparentBackground) and not isJpeg
     restoreBackground = _clearBackgroundAlpha(renderWindow) if transparent else (lambda: None)
+    from su2flow_ui.base.render import export_ink
+    restoreInk = export_ink.dressed(renderWindow, (1.0, 1.0, 1.0) if transparent else None, max(1, int(magnification)))
 
     w2i = vtkWindowToImageFilter()
     w2i.SetInput(renderWindow)
@@ -133,6 +135,7 @@ def saveScreenshot(renderWindow, path: Path, magnification: int = 1,
         if failed:
             raise OSError(f'Could not write screenshot to {path}')
     finally:
+        restoreInk()
         restoreBackground()
         if oldSamples is not None:
             try:
@@ -167,6 +170,7 @@ def _clearBackgroundAlpha(renderWindow):
 
     A gradient or textured background is drawn as opaque geometry, so with the
     default themed gradient an RGBA capture came back alpha 255 everywhere.
+    The colour under the alpha is white, so texts take the ink for white paper.
     """
     saved = []
     try:
@@ -179,14 +183,17 @@ def _clearBackgroundAlpha(renderWindow):
     renderer = renderers.GetNextItem()
     while renderer is not None:
         saved.append((renderer, renderer.GetGradientBackground(),
-                      renderer.GetTexturedBackground(), renderer.GetBackgroundAlpha()))
+                      renderer.GetTexturedBackground(), renderer.GetBackgroundAlpha(), renderer.GetBackground()))
+        if renderer.GetLayer() == 0:
+            renderer.SetBackground(1.0, 1.0, 1.0)
         renderer.GradientBackgroundOff()
         renderer.TexturedBackgroundOff()
         renderer.SetBackgroundAlpha(0.0)
         renderer = renderers.GetNextItem()
 
     def restore():
-        for renderer, gradient, textured, alpha in saved:
+        for renderer, gradient, textured, alpha, colour in saved:
+            renderer.SetBackground(*colour)
             renderer.SetGradientBackground(gradient)
             renderer.SetTexturedBackground(textured)
             renderer.SetBackgroundAlpha(alpha)

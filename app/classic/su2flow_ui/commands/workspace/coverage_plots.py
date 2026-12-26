@@ -37,7 +37,8 @@ _SET = (  # value controls: text box, choice, box, number box (and its text part
         'legend', 'line.from', 'logX', 'logY', 'minorTicks', 'name', 'polar.clockwise', 'polar.r0',
         'polar.zero', 'region', 'reverseX', 'scatter.xField', 'series.0.field', 'series.0.style', 'showStats',
         'tickDirection', 'tickSize', 'ticks', 'time.average', 'time.from', 'time.to', 'timeList', 'timeStat',
-        'timeStat.from', 'timeStat.to', 'times', 'wall.direction', 'wall.normal', 'wall.origin', 'wall.patch',
+        'timeStat.from', 'timeStat.to', 'times', 'wall.alsoWalls', 'wall.direction', 'wall.negativeUp',
+        'wall.normal', 'wall.origin', 'wall.patch',
         'wall.start', 'wall.startPoint', 'wall.xAxis', 'xFormat', 'xLabel', 'yFormat', 'yLabel', 'yScale')),
     'fftBrowse',   # asks for the series file: the box ``file`` takes the path (plot_ops.PATH_BUTTONS)
 )

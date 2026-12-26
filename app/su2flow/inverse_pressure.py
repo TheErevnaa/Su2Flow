@@ -11,7 +11,7 @@ from .mesh_scale import zone_feet
 
 TITLE="Inverse design · computed and target Cp"
 TARGET="TargetCp.dat"
-CAUTION="SU2 reports zero Cp_Diff when a target file is missing. Check TargetCp.dat or the numbered time-step targets."
+CAUTION="The solver reports zero Cp_Diff when a target file is missing. Check TargetCp.dat or the numbered time-step targets."
 
 
 class Comparison(dict):
@@ -48,7 +48,7 @@ def _settings(root):
         raise ValueError("Expected a single Euler wall.")
     mesh=_file(root,settings.get("MESH_FILENAME",""))
     if mesh.suffix.lower()!=".su2":
-        raise ValueError("Expected the original 2D SU2 mesh.")
+        raise ValueError("Expected the original 2D mesh.")
     from .output_names import history_name, output_path
     surface=output_path(root,settings.get("SURFACE_FILENAME","surface")+".csv")
     history=output_path(root,history_name(settings))
@@ -58,7 +58,7 @@ def _settings(root):
 def _loop(mesh,wall,us=False):
     zones=parse_su2_boundaries(mesh).zones
     if len(zones)!=1 or zones[0].ndime!=2:
-        raise ValueError("Expected a single-zone 2D SU2 mesh.")
+        raise ValueError("Expected a single-zone 2D mesh.")
     zone=zone_feet(zones[0]) if us else zones[0]
     markers=[m for m in zone.markers if m.name==wall]
     if len(markers)!=1:

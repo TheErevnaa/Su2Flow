@@ -161,7 +161,7 @@ def _run(window, op, **args):
 
     provider = host.attached("results_scenes")
     if provider is None or not su2_results.active(window):
-        raise ValueError("Open Results → Scenes with a loaded SU2 mesh.")
+        raise ValueError("Open Results → Scenes with a loaded mesh.")
     try:
         page = provider.page()
         if page.window() is not window or not page.isVisibleTo(window):

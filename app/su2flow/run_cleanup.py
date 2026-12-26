@@ -22,6 +22,8 @@ from .staging import portable
 CONTROL = {'manifest.json', 'case.cfg', 'run_su2.py', 'console.log', 'cancel.request', 'run-status.json',
            'flow-checkpoint.json', 'boundary.dat'}
 POST = {'surface', 'history', 'report'}
+LOADED = 'The loaded result comes from this run.'
+POINTED = 'Continue, Load latest or the last run of this session uses this run.'
 TITLES = {'results': 'run results', 'time_dirs': 'intermediate results', 'post_processing': 'post-processing output'}
 
 
@@ -178,7 +180,7 @@ def _run(folder):
     """(report, status, items) of a run that has certainly ended."""
     report = read_record(folder/'manifest.json')
     if report is None or report.get('version') != '8.6.0' or not isinstance(report.get('sha256'), dict):
-        raise Skip('No readable SU2 8.6.0 manifest.')
+        raise Skip('No readable manifest.')
     status = read_record(folder/'run-status.json')
     if status is None or type(status.get('exit_code')) is not int:
         raise Skip('No record that this run has ended.')
@@ -270,7 +272,7 @@ def scan(base, action, solution=None, pointed=()):
                 rows.append((folder, *_run(folder)))
             except Skip as exc:
                 skipped.append(dict(run=folder.name, reason=str(exc)))
-    protected = {folder.name: 'Continue, Load latest or the last run of this session uses this run.'
+    protected = {folder.name: POINTED
                  for folder, *_ in rows if folder.name in pointed}
     if solution is not None:
         matched = _loaded_runs([(folder, items) for folder, _, _, items in rows], solution, digest)
@@ -279,7 +281,7 @@ def scan(base, action, solution=None, pointed=()):
                 protected[folder.name] = ('The loaded result could not be matched to a run, so every run is kept. '
                                           'Load its mesh again to clear the result.')
             elif folder.name in matched:
-                protected[folder.name] = 'The loaded result comes from this run.'
+                protected[folder.name] = LOADED
     files, kept = [], {}
     for folder, report, status, items in rows:
         if folder.name in protected:
@@ -410,6 +412,16 @@ def size_text(size):
         size /= 1000
 
 
+def nothing_to_remove(skipped):
+    """The main text when a plan is empty: the true reason, not only in the details."""
+    reasons = {row['reason'] for row in skipped}
+    if LOADED in reasons:
+        return 'The newest result is loaded and is kept. Close it to remove it.'
+    if POINTED in reasons:
+        return 'The newest run is kept, because Continue and Load latest use it.'
+    return 'No finished run of this project has files to remove here.'
+
+
 async def ask(window, action):
     from PySide6.QtWidgets import QMessageBox
     title = 'Clean '+TITLES[action]
@@ -419,13 +431,13 @@ async def ask(window, action):
         box = QMessageBox(window)
         box.setWindowTitle(title)
         if not files:
-            box.setText('No finished SU2 run of this project has files to remove here.')
+            box.setText(nothing_to_remove(skipped))
             box.setDetailedText(reasons)
             box.exec()
             return
         runs = len({i.run for i in files})
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setText(f'Delete {len(files)} output files of {runs} SU2 run{"s" if runs > 1 else ""}, '
+        box.setText(f'Delete {len(files)} output files of {runs} run{"s" if runs > 1 else ""}, '
                     f'{size_text(sum(i.size for i in files))}? This cannot be undone.')
         box.setInformativeText('Inputs and logs are kept, and so are the runs of the loaded result, '
                                'Continue and Load latest.')
@@ -442,7 +454,8 @@ async def ask(window, action):
                                 + '\n'.join(f"{r['run']}/{r['path']} · {r['reason']}" for r in result['failed'][:10]))
         window.statusBar().showMessage(text, 5000)
     except (ValueError, OSError) as exc:
-        QMessageBox.warning(window, title, str(exc))
+        from .boundary_names import shown
+        QMessageBox.warning(window, title, shown(exc))
 
 
 def commands(window):

@@ -63,6 +63,7 @@ from .input_feedback import ExactSpinBox
 from .graphic_editor_forms import (ColorButton, EditorForm, combo, container,
                                    relabel, setComboData, vecText)
 from su2flow_ui.core_utils import tasks
+from su2flow.unit_label import with_unit
 
 logger = logging.getLogger(__name__)
 
@@ -527,7 +528,8 @@ class GraphicEditor(QWidget):
         gu = self._ui('graphic')
         if gu is None:
             return None
-        return container(gu.scaffolds, _text(gu.select, 'Select...'), parent=self)
+        from .new_surface_button import buttonRow
+        return container(gu.scaffolds, buttonRow(_text(gu.select, 'Select...'), getattr(gu, 'newSurface', None)), parent=self)
 
     def _timeBox(self):
         gu = self._ui('graphic')
@@ -553,6 +555,9 @@ class GraphicEditor(QWidget):
             f.row('Field', gu.field)
             f.row('Component', gu.fieldComponent, when=self._fieldIsVector)
         f.row('On surfaces', self._surfaces())
+        if self._item is not None:      # the deformed shape of a structure result
+            from su2flow import deformed
+            deformed.add_row(self, f, self._panels.get('filters'), self._item.dataSet)
         if cu is not None:
             values = combo('values', (('node', 'Node values (smooth)'),
                                       ('cell', 'Cell values (as computed)')),
@@ -618,19 +623,20 @@ class GraphicEditor(QWidget):
         props = item.properties
         hasLines = (lambda: (fp._contourMode.currentData() or '') in ('lines', 'both')) \
             if fp is not None else (lambda: True)
-        width = ExactSpinBox(self, minimum=0.5, maximum=20.0, singleStep=0.5, decimals=1,
-                             suffix=' px')
+        width = ExactSpinBox(self, minimum=0.5, maximum=20.0, singleStep=0.5, decimals=1)
         width.setObjectName('results.graphicEditor.contourLineWidth')
         width.setValue(P.getFloat(props, 'contour.lineWidth', 1.5))
+        unset = 'field' if P.getStr(props, 'contour.mode', '') == 'lines' else 'black'   # as it is drawn
         colour = combo('contourLineColour', (('field', 'By value'), ('black', 'Black'),
                                              ('white', 'White')),
-                       P.getStr(props, 'contour.lineColor', 'black'), self)
-        f.row('Line width', width, when=hasLines)
+                       P.getStr(props, 'contour.lineColor', unset), self)
+        f.row(with_unit('Line width', 'px'), width, when=hasLines)
         f.row('Line colour', colour, when=hasLines)
 
         def write():
             _keep(props, 'contour.lineWidth', P.numberText(width.value()), '1.5')
-            _keep(props, 'contour.lineColor', colour.currentData(), 'black')
+            if 'contour.lineColor' in props or colour.currentData() != unset:
+                props['contour.lineColor'] = colour.currentData()
         self._apply.append(write)
 
     # ------------------------------------------------------------------ #
@@ -672,7 +678,7 @@ class GraphicEditor(QWidget):
         f.row('Custom', custom, when=when())
         f.row('Min · max colour', [cu.customMinColor, cu.customColorBar, cu.customMaxColor],
               when=when(custom.isChecked))
-        f.row('Log scale', _text(c._logScale, 'Logarithmic'), when=when())
+        _text(c._logScale, 'Logarithmic'); f.row('Log scale', getattr(c, '_logRow', c._logScale), when=when())  # noqa: E702
 
         options = self._graphic.renderOptions
         current = 'custom' if cu.useCustomRange.isChecked() else \
@@ -779,10 +785,10 @@ class GraphicEditor(QWidget):
             self._note(f, self.tr('No display item to edit.'))
             return
         f.section('Appearance')
-        opacity = QSpinBox(self, minimum=0, maximum=100, suffix=' %')
+        opacity = QSpinBox(self, minimum=0, maximum=100)
         opacity.setObjectName('results.graphicEditor.opacity')
         opacity.setValue(int(round(float(item.opacity) * 100)))
-        f.row('Opacity', opacity)
+        f.row(with_unit('Opacity', '%'), opacity)
         mode = combo('colourMode', (('field', 'By field'), ('solid', 'Solid')),
                      'solid' if item.solidColor else 'field', self)
         f.row('Colour mode', mode)
@@ -1125,7 +1131,7 @@ class GraphicEditor(QWidget):
         f.row('Grid', [pp._nx, pp._ny], when=isSeed('planeGrid'))
         f.row('From a rake', _text(pp._fromRake, 'From Rake…'), when=isSeed('line'))
         f.row('Show seeds', _text(pp._preview, 'Mark the seed points on the model'))
-        f.info('Total', lambda: self.tr('{} pathlines').format(
+        f.info('Total', lambda: self.tr('{} streamlines').format(
             pp._nx.value() * pp._ny.value() if seed() == 'planeGrid'
             else 1 if seed() == 'point' else pp._count.value()))
         self._seedHandleRow(f, pp, seed)
@@ -1270,10 +1276,10 @@ class GraphicEditor(QWidget):
         arrows.setObjectName('results.graphicEditor.arrows')
         arrows.setChecked(P.getBool(props, 'stream.arrows', False))
         f.row('Direction arrows', arrows)
-        spacing = QSpinBox(self, minimum=1, maximum=100000, singleStep=5, suffix=' points')
+        spacing = QSpinBox(self, minimum=1, maximum=100000, singleStep=5)
         spacing.setObjectName('results.graphicEditor.arrowSpacing')
         spacing.setValue(P.getInt(props, 'stream.arrowSpacing', 20))
-        f.row('Arrow spacing', spacing, when=arrows.isChecked)
+        f.row(with_unit('Arrow spacing', 'points'), spacing, when=arrows.isChecked)
 
         def write():
             props['stream.linePattern'] = pattern.currentData()
@@ -1323,7 +1329,7 @@ class GraphicEditor(QWidget):
         output = control._traceOutput() if tracer is not None else None
         if output is None or not output.GetNumberOfPoints():
             QMessageBox.information(self, self.tr('Export streamlines'),
-                                    self.tr('No pathline data to export. Show the graphic '
+                                    self.tr('No streamline data to export. Show the graphic '
                                             'in the view first.'))
             return None
         if path is None:
@@ -1341,7 +1347,7 @@ class GraphicEditor(QWidget):
                 rexporters.savePolyDataVtp(output, path)
         except OSError as exc:
             QMessageBox.critical(self, self.tr('Export streamlines'),
-                                 self.tr('Could not write the pathlines to {}:').format(path) + f'\n{exc}')
+                                 self.tr('Could not write the streamlines to {}:').format(path) + f'\n{exc}')
             return None
         return path
 
@@ -1764,7 +1770,7 @@ class GraphicEditor(QWidget):
             # writes the stale name back.
             if colour is not None and data is not None:
                 colour._ui.fieldDisplayName.setText(graphic.fieldDisplayName)
-                if 'colormap.title' not in (graphic.renderOptions or {}):   # A5A-P3: auto title
+                if not _typedTitle(graphic):   # A5A-P3: auto title
                     colour._title.setText(graphic.fieldDisplayName)
                     colour._titleShown = graphic.fieldDisplayName
             if self._creating:
@@ -1789,7 +1795,7 @@ class GraphicEditor(QWidget):
             if not ok and before is not None:
                 await self._takeBack(graphic, *before)
             self._saving = False
-            self._saveButton.setEnabled(True)
+            self._saveButton.setEnabled(not self.__dict__.pop('_noField', False))
         if ok:
             self._message.setText('')
             self._typedItems, self._typedGraphic = {}, None
@@ -2125,7 +2131,7 @@ def _scalarColourRows(self, f) -> None:
         return
     cu = c._ui
     f.section('Colour map', when=gate)
-    f.row('Log scale', _text(c._logScale, 'Logarithmic'), when=gate)
+    _text(c._logScale, 'Logarithmic'); f.row('Log scale', getattr(c, '_logRow', c._logScale), when=gate)  # noqa: E702
     f.row('Reverse', x.reverse, when=gate)
     f.row('Control points', x.usePoints, when=gate)
     f.row('', x.points, when=lambda: gate() and x.usePoints.isChecked())
@@ -2160,13 +2166,18 @@ def _legendTextRows(self, f) -> None:  # noqa: F811  (FF-0805: looked up by _wit
 # keep the tab's name and auto title in step, or a second save while the
 # editor is open writes the stale name back (same class as W4-GFX-D6).
 # Appended so no cited line moves (FF-H712).
+def _typedTitle(graphic) -> str:
+    from su2flow_ui.base.graphic import legend_title
+    return legend_title.typed(graphic)
+
+
 def _syncColourName(colour, graphic) -> None:
     if colour is None:
         return
     name = graphic.fieldDisplayName
     if colour._ui.fieldDisplayName.text() != name:
         colour._ui.fieldDisplayName.setText(name)
-    if 'colormap.title' not in (graphic.renderOptions or {}):   # A5A-P3: auto title
+    if not _typedTitle(graphic):   # A5A-P3: auto title
         colour._title.setText(name)
         colour._titleShown = name
 

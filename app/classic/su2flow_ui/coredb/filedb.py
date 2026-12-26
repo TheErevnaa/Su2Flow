@@ -73,6 +73,7 @@ class FileDB:
         # unreadable configuration.h5 is restored from a lone .bak; the working
         # copy is then refreshed from it. recoveredFrom tells the UI.
         self._recoveredFrom = self.recoverMainFile(projectPath) if recover else None
+        self._savedCase = self.holdsCase(self._filePath)    # A01: a save never takes the SU2 data away
         if self._recoveredFrom is not None:
             shutil.copyfile(self._filePath, self._tmpPath)   # refresh the working copy
         if coredb.loaded():
@@ -83,6 +84,8 @@ class FileDB:
     CORRUPT_SUFFIX = '.corrupt'
     # STB-04: timed copy of unsaved changes, written next to configuration.h5.
     RECOVERY_SUFFIX = '.recovery'
+    # A01: the group with the SU2 mesh, settings and result (su2flow.project_store.ROOT).
+    CASE_GROUP = 'su2flow_v1'
     # STB-19: a save writes the temp file and keeps one backup, so it needs
     # about twice the current size, plus a margin for HDF5 growth.
     SAVE_SPACE_MARGIN = 64 * 1024 * 1024
@@ -102,6 +105,15 @@ class FileDB:
     @property
     def recoveryPath(self) -> Path:
         return self.recoveryPathFor(self._filePath.parent)
+
+    @classmethod
+    def holdsCase(cls, path) -> bool:
+        """True if *path* is a project file with SU2 data. Reads no dataset."""
+        try:
+            with h5py.File(path, 'r') as f:
+                return cls.CASE_GROUP in f
+        except OSError:     # missing or no HDF5 file
+            return False
 
     @classmethod
     def recoveryPathFor(cls, projectPath) -> Path:
@@ -129,6 +141,8 @@ class FileDB:
         during the copy or a save/discard happened since *epoch*; the caller
         tries again later. Raises InsufficientDiskSpaceError or OSError.
         """
+        if self._savedCase and not self.holdsCase(self._tmpPath):
+            return False    # A01: this copy would have lost the mesh and the settings of the saved file
         recoveryPath = self.recoveryPath
         stagePath = recoveryPath.with_name(recoveryPath.name + self.TMP_SUFFIX)
         before = self.workingCopyStamp()
@@ -522,6 +536,11 @@ class FileDB:
                 f.write(job.image)
             if job.finish is not None:
                 job.finish(tempPath)
+            holds = self.holdsCase(tempPath)
+            if not holds and (self._savedCase or self.holdsCase(filePath)):
+                raise ProjectSaveError(
+                    'The project was not saved. The window no longer holds the mesh and the settings of this '
+                    'project, but the saved file does. The file is unchanged. Open the project again.')
         except BaseException:
             # A partial .tmp is not a usable copy; configuration.h5 is untouched.
             try:
@@ -551,6 +570,8 @@ class FileDB:
                 f'Could not replace {filePath.name} in {filePath.parent} (another program may be '
                 f'holding it). The previous file is unchanged; the new data is kept in '
                 f'{tempPath.name}.') from e
+        if filePath == self._filePath:
+            self._savedCase = holds
 
     def _markSaved(self, job):
         """GUI thread, once *job* is on disk: what it holds is no longer
@@ -565,6 +586,8 @@ class FileDB:
 
     @staticmethod
     def _rotateBackup(filePath: Path, bakPath: Path):
+        if FileDB.holdsCase(bakPath) and not FileDB.holdsCase(filePath):
+            return      # A01: the good backup of a file that lost its SU2 data stays
         stagePath = bakPath.with_name(bakPath.name + FileDB.TMP_SUFFIX)
         try:
             if stagePath.exists():
@@ -615,6 +638,8 @@ class FileDB:
             return None
         candidate = RecoveryCandidate(recoveryPath, 'recovery')
         mainPath = projectPath / cls.FILE_NAME
+        if cls.holdsCase(mainPath) and not cls.holdsCase(recoveryPath):
+            return None     # A01: it would take the mesh and the settings away
         try:
             if cls.isReadable(mainPath) and candidate.mtime <= mainPath.stat().st_mtime:
                 return None
@@ -627,12 +652,17 @@ class FileDB:
         """STB-03. When configuration.h5 in *projectPath* is missing or
         unreadable, return the readable .tmp / .bak files next to it, newest
         first. STB-04: a recovery copy of unsaved changes that is newer than
-        configuration.h5 is returned too, also when that file is fine.
+        configuration.h5 is returned too, also when that file is fine. A01: so
+        is a .bak with SU2 data next to a file that has none.
         Returns [] when there is nothing to offer."""
         projectPath = Path(projectPath)
         mainPath = projectPath / cls.FILE_NAME
         recovery = cls.newerRecoveryCopy(projectPath)
         if cls.isReadable(mainPath):
+            bakPath = mainPath.with_name(mainPath.name + cls.BAK_SUFFIX)
+            if not cls.holdsCase(mainPath) and cls.holdsCase(bakPath) and cls.isReadable(bakPath):
+                found = [c for c in (recovery, RecoveryCandidate(bakPath, 'bak')) if c and cls.holdsCase(c.path)]
+                return sorted(found, key=lambda c: c.mtime, reverse=True)
             return [recovery] if recovery is not None else []
 
         candidates = [recovery] if recovery is not None else []
@@ -650,14 +680,15 @@ class FileDB:
         copied, not moved, so it stays available. Returns the main path."""
         projectPath = Path(projectPath)
         mainPath = projectPath / cls.FILE_NAME
-        if cls.isReadable(mainPath):
+        bakPath = mainPath.with_name(mainPath.name + cls.BAK_SUFFIX)
+        if cls.isReadable(mainPath) and (cls.holdsCase(mainPath) or not cls.holdsCase(bakPath)):
             # STB-04: restoring unsaved changes over a good saved file; that
             # file stays available as configuration.h5.bak.
-            cls._rotateBackup(mainPath, mainPath.with_name(mainPath.name + cls.BAK_SUFFIX))
+            cls._rotateBackup(mainPath, bakPath)
         elif mainPath.exists():
             corruptPath = mainPath.with_name(mainPath.name + cls.CORRUPT_SUFFIX)
             replace_with_retry(mainPath, corruptPath)
-            logger.warning(f"Unreadable {mainPath} kept as {corruptPath.name}")
+            logger.warning(f"Damaged {mainPath} kept as {corruptPath.name}")
 
         stagePath = mainPath.with_name(mainPath.name + '.restore' + cls.TMP_SUFFIX)
         shutil.copy2(candidatePath, stagePath)

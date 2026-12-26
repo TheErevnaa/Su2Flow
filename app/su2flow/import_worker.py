@@ -12,7 +12,7 @@ from core import source_store
 import su2_results as results
 from .frame_series import DecodeContext
 
-CHANGED = 'The SU2 case changed while the files were loading. Nothing was applied.'
+CHANGED = 'The case changed while the files were loading. Nothing was applied.'
 _worker = threading.local()
 
 
@@ -207,8 +207,8 @@ def _restore(window, before, fields):
     for step in (lambda: desktop_series.MeshDatasetProvider().replace(blocks),
                  lambda: bind_patches(window, blocks, getattr(solution, 'moving', False)),
                  lambda: desktop_series.time_menu(window), zones,
-                 lambda: desktop_series.ResultsService.instance().invalidate('SU2 result restored')):
+                 lambda: desktop_series.ResultsService.instance().invalidate('Result restored')):
         try:
             step()
         except Exception as exc:    # noqa: BLE001 - the first error is the one to report
-            window.appendConsole(f'Restoring the previous SU2 result · {exc}\n')
+            window.appendConsole(f'Restoring the previous result · {exc}\n')

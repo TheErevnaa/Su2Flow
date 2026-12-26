@@ -335,6 +335,32 @@ def case_report_template_save(name: str, choices: dict, store_path: Optional[str
     return {'path': str(path), 'name': str(name).strip()}
 
 
+def case_report_template_rename(name: str, new_name: str, store_path: Optional[str] = None) -> dict:
+    """Give a saved template another name."""
+    store = _store(store_path)
+    if store.choices(name) is None:
+        raise NotFound(f'no case-report template {name!r}', reason='unknown_template', name=name)
+    try:
+        store.rename(name, new_name)
+    except ValueError as exc:
+        raise ValidationFailed(errors=[FieldError('new_name', 'invalid', str(exc))]) from exc
+    except OSError as exc:
+        raise ExecutionFailed(str(exc), cause=exc, reason='os_error', path=str(store.path())) from exc
+    return {'name': str(new_name).strip()}
+
+
+def case_report_template_delete(name: str, store_path: Optional[str] = None) -> dict:
+    """Delete a saved template."""
+    store = _store(store_path)
+    if store.choices(name) is None:
+        raise NotFound(f'no case-report template {name!r}', reason='unknown_template', name=name)
+    try:
+        store.remove(name)
+    except OSError as exc:
+        raise ExecutionFailed(str(exc), cause=exc, reason='os_error', path=str(store.path())) from exc
+    return {'name': name}
+
+
 # --------------------------------------------------------------------- registration
 _ROW_ERRORS = ('validation_failed',)
 DEFINITION_SCHEMA = 'object {uuid: string, name: string, kind: string, options: object}'
@@ -444,13 +470,29 @@ def operations() -> list:
                   result='object', errors=('validation_failed', 'execution_failed'), reads=False, needs_case=False,
                   description='output: save the page choices as a user-level template. Result {path, name}',
                   source='view.results.reports.case_report_widget.saveTemplate'),
+        Operation('results.reports.case_report_template_rename', FAMILY, case_report_template_rename,
+                  (Param('name', 'string', description='a saved template name'),
+                   Param('new_name', 'string', description='the new name (stripped; blank or used is refused)'),
+                   Param('store_path', 'string', required=False, nullable=True, kind='path_out',
+                         description='the template file; default the user-level store')),
+                  result='object', errors=('validation_failed', 'not_found', 'execution_failed'), reads=False,
+                  needs_case=False, description='output: rename a saved template. Result {name}',
+                  source='view.results.reports.case_report_widget.renameTemplate'),
+        Operation('results.reports.case_report_template_delete', FAMILY, case_report_template_delete,
+                  (Param('name', 'string', description='a saved template name'),
+                   Param('store_path', 'string', required=False, nullable=True, kind='path_out',
+                         description='the template file; default the user-level store')),
+                  result='object', errors=('validation_failed', 'not_found', 'execution_failed'), reads=False,
+                  needs_case=False, description='output: delete a saved template. Result {name}',
+                  source='view.results.reports.case_report_widget.deleteTemplate'),
     ]
 
 
 __all__ = ['operations', 'merged_definition_options', 'fo_report_refusals', 'definition_options_save',
            'fo_report_save', 'fo_report_delete', 'rows_text', 'rows_render', 'rows_export',
            'case_report_document', 'case_report_export', 'case_report_output_path', 'case_report_templates',
-           'case_report_template_get', 'case_report_template_save']
+           'case_report_template_get', 'case_report_template_save', 'case_report_template_rename',
+           'case_report_template_delete']
 
 # Control names: the dialogs' controls are ``options`` keys -- wallShearStress
 # (collateral fields), liftDirectionX/Y/Z (liftDirectionY is ``liftY``) and

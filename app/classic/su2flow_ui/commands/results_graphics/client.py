@@ -79,9 +79,12 @@ async def quality_fields_write(time, fields):
         raise _unwrap(err) from None
 
 
-def copy_settings(graphic, targets):
-    """``copy_settings.copyTo(graphic, targets)`` (an awaitable)."""
-    return call_async('results.graphic_edit.copy_settings', {'graphic': graphic, 'targets': list(targets)})
+def copy_settings(graphic, targets, parts=None):
+    """``copy_settings.copyTo(graphic, targets, parts)`` (an awaitable)."""
+    params = {'graphic': graphic, 'targets': list(targets)}
+    if parts is not None:
+        params.update({name: name in parts for name in ('colours', 'look', 'field')})
+    return call_async('results.graphic_edit.copy_settings', params)
 
 
 def wall_shear_stress_announce(dirName):
@@ -131,6 +134,15 @@ def scene_rename(scene, name):
     from su2flow_ui.commands import ValidationFailed
     try:
         return call('results.scenes.rename', {'scene': scene, 'name': name})
+    except ValidationFailed as err:
+        raise ValueError(err.message) from None
+
+
+def display_state_rename(state, name):
+    """Rename a display state; a refusal is the ``ValueError`` with the window's text."""
+    from su2flow_ui.commands.errors import ValidationFailed
+    try:
+        return call('workspace.display_state.rename', {'display_state': str(state.uuid), 'name': name})
     except ValidationFailed as err:
         raise ValueError(err.message) from None
 

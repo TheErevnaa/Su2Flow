@@ -99,6 +99,32 @@ def propsOfClass(renderers, classes) -> list:
     return found
 
 
+def hideToolMarks(renderers):
+    """No picture holds what a tool draws: handles, the frame of the section, the mark of a selection or a probe,
+    hints. Returns the undo."""
+    from widgets.rendering.tool_marks import isMark
+    marks = []
+    for renderer in renderers:
+        try:
+            props = renderer.GetViewProps()
+            props.InitTraversal()
+            marks += [p for p in (props.GetNextProp() for _ in range(int(props.GetNumberOfItems())))
+                      if p is not None and isMark(p)]
+        except Exception:
+            logger.debug('view props unavailable', exc_info=True)
+    undo = [hideProps(marks)]
+    try:
+        from su2flow_ui.app import app
+        undo.append(app.meshModel().hideSelection())
+    except Exception:
+        logger.debug('no selected mesh part', exc_info=True)
+
+    def restore():
+        for fn in undo:
+            fn()
+    return restore
+
+
 def hideProps(props):
     """Switch the visible ``props`` off; returns the function that puts them back."""
     saved = []
@@ -138,7 +164,13 @@ def hideWindowOverlays(window, legend: bool = True, axes: bool = True,
                 props.append(stampActor)
         if not annotations:
             props += list((getattr(sceneManager, '_textAnnotations', None) or {}).values())
-    return hideProps(props)
+    showMarks = hideToolMarks(renderers)
+    showProps = hideProps(props)
+
+    def restore():
+        showProps()
+        showMarks()
+    return restore
 
 
 def setWindowBackground(window, rgb):
@@ -173,12 +205,15 @@ def temporarilyApplyExportOverlays(sceneManager, includeLegend: bool = True,
     restoreLegendBars = _hideViewLegend(sceneManager, includeLegend)
     restoreOverlays = _temporarilyApplyExportOverlays(sceneManager, includeLegend,
                                                       includeAnnotations)
+    window = getattr(getattr(sceneManager, '_renderer', None), 'GetRenderWindow', lambda: None)()
+    showMarks = hideToolMarks(windowRenderers(window) if window is not None else backgroundRenderers(sceneManager))
 
     def restore():
         try:
             restoreOverlays()
         finally:
             restoreLegendBars()
+            showMarks()
     return restore
 
 
@@ -251,10 +286,12 @@ def exportScreenshot(renderWindow, sceneManager, refresh, options, *,
     restore = restore or restoreBackground
     overlays = overlays or temporarilyApplyExportOverlays
     background = snapshot(sceneManager)
-    restoreOverlays = lambda: None  # noqa: E731
+    restoreOverlays = restoreInk = lambda: None  # noqa: E731
     try:
         if options['whitePaper']:
             sceneManager.applyBackgroundPreset('white-paper')
+            from su2flow_ui.base.render.export_ink import dressed
+            restoreInk = dressed(renderWindow, (1.0, 1.0, 1.0))
         restoreOverlays = overlays(
             sceneManager,
             includeLegend=options['includeLegend'],
@@ -270,5 +307,6 @@ def exportScreenshot(renderWindow, sceneManager, refresh, options, *,
         try:
             restoreOverlays()
         finally:
+            restoreInk()
             restore(background)
             refresh()

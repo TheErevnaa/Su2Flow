@@ -144,7 +144,7 @@ def read_volume(path, raw, zone, base, solver, moving, zone_count):
     from core import result_data
     suffix = Path(path).suffix.lower()
     if suffix not in SUFFIXES:
-        raise ValueError('Expected an SU2 point CSV, restart, Tecplot ASCII, CGNS or serial VTK volume.')
+        raise ValueError('Expected a point CSV, restart, Tecplot ASCII, CGNS or serial VTK volume.')
     if suffix in ('.vtk', '.vtu'):
         from .volume_solution import attached
         return attached(path, base, moving=moving)
@@ -218,7 +218,7 @@ class Dataset:
         if 'blob' in source:
             data = self.blobs.get(source['blob'])
             if data is None:
-                raise DatasetError(READ_ERROR, 'The SU2 source data is not in the data server.')
+                raise DatasetError(READ_ERROR, 'The source data is not in the data server.')
             return data             # its digest was checked when it arrived
         data = Path(source['path']).read_bytes()
         if sha256(data).hexdigest() != source['sha256']:
@@ -301,7 +301,7 @@ class Dataset:
         known = [name for name, _ in zones]
         wanted = list(wanted or known)
         if missing := [name for name in wanted if name not in known]:
-            raise DatasetError('Unsupported', f'Unknown SU2 region {missing[0]!r}.')
+            raise DatasetError('Unsupported', f'Unknown region {missing[0]!r}.')
         return named([(name, named(self.patches(name, zone).items()))
                       for name, zone in zones if name in wanted])
 
@@ -309,7 +309,7 @@ class Dataset:
         frame = frame_of(self.descriptor, value)
         if frame is None:
             if self.descriptor.get('frames') or not self.has_time(value):
-                raise DatasetError(TIME_UNAVAILABLE, f'No SU2 data for {value}.')
+                raise DatasetError(TIME_UNAVAILABLE, f'No data for {value}.')
             return self.mesh_tree()
         zones = self.zones()
         if set(frame['zones']) != {name for name, _ in zones}:

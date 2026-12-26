@@ -48,7 +48,7 @@ def projection(root, relative, *, snapshot=False):
         raise ValueError('Expected a local projection table.')
     configs = [path.parent/name for name in METHODS if (path.parent/name).exists()]
     if len(configs)!=1 or not configs[0].is_file() or configs[0].is_symlink():
-        raise ValueError('Expected one local SU2_DOT configuration.')
+        raise ValueError('Expected one local gradient projection configuration.')
     config = configs[0]
     text = None
     if snapshot:
@@ -77,7 +77,7 @@ def _profiles(root, relative):
     marker, = settings['DV_MARKER']
     data = columns(path)
     if set(data)!={'VARIABLE','GRADIENT','FINDIFF_STEP'} or not all(np.isfinite(v).all() for v in data.values()):
-        raise ValueError('Expected finite SU2_DOT projection rows.')
+        raise ValueError('Expected finite gradient projection rows.')
     ids = data['VARIABLE']
     defs = settings['DEFINITION_DV']
     if not defs or not np.array_equal(np.sort(ids), np.arange(len(defs))):
@@ -108,7 +108,7 @@ def _profiles(root, relative):
             metadata = dict(source=relative, config=config.relative_to(root).as_posix(),
                             marker=marker, objective=objective, method=method, side=side,
                             x='BUMP_XK', x_parameter='DV_PARAM[1]', variable_base=0,
-                            gradient='Raw SU2_DOT projection, before optimizer scaling')
+                            gradient='Raw gradient projection, before optimizer scaling')
             result[title] = Profile(metadata,rows)
     return result
 

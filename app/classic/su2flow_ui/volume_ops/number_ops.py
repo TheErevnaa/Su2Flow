@@ -82,6 +82,8 @@ def probeArrays(grid, pts):
     poly = vtkPolyData()
     poly.SetPoints(vp)
     probe = vtkProbeFilter()
+    probe.ComputeToleranceOff()                     # a point on a wall counts, one beyond it does not
+    probe.SetTolerance(1e-6 * grid.GetLength())
     probe.SetInputData(poly)
     probe.SetSourceData(grid)
     probe.Update()
@@ -375,11 +377,14 @@ def plotFrame(view, params):
     if kind == 'wall':
         from su2flow_ui.services.results_api import _plot_frames
         patch = params['patch']
-        poly = _wallPatch(blockOf(view), patch, str(params.get('region') or ''))
+        names = [n.strip() for n in patch.split(',') if n.strip()]
+        polys = [_wallPatch(blockOf(view), n, str(params.get('region') or '')) for n in names]
+        poly = polys[0] if len(polys) == 1 else _joinedPatches(polys)
         start = params['start']
         start = tuple(start) if isinstance(start, (list, tuple, np.ndarray)) else start
         frame = _plot_frames.wall_frame(poly, patch, int(params['normal']), tuple(params['origin']), start,
-                                        params['direction'], params['xAxis'], tuple(params.get('wanted') or ()))
+                                        params['direction'], params['xAxis'], tuple(params.get('wanted') or ()),
+                                        whole=len(names) > 1)
         return R.numbers(frameNumbers(frame))
     raise ValueError(f'plot.frame: unknown frame {kind!r}')
 
@@ -394,6 +399,19 @@ def plotPatches(view, params):
     if block is None:
         return R.numbers({'names': []}, reason='the volume is held as one grid (no boundary blocks)')
     return R.numbers({'names': patch_names(block, str(params.get('region') or ''))})
+
+
+def _joinedPatches(polys):
+    """The boundary surfaces as one, points on shared edges merged."""
+    from vtkmodules.vtkFiltersCore import vtkAppendPolyData, vtkCleanPolyData
+    append = vtkAppendPolyData()
+    for poly in polys:
+        append.AddInputData(poly)
+    clean = vtkCleanPolyData()
+    clean.SetInputConnection(append.GetOutputPort())
+    clean.SetTolerance(1e-7)    # of the model size
+    clean.Update()
+    return clean.GetOutput()
 
 
 def _wallPatch(mBlock, patch: str, region: str):

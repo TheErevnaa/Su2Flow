@@ -26,6 +26,8 @@ from su2flow_ui.base.graphic.display_item import DisplayItem
 from su2flow_ui.base.graphic.graphic import StreamlineType
 from su2flow_ui.base.graphic.props_xml import numberText
 from su2flow_ui.base.graphic import stream_scale
+from su2flow_ui.base.graphic import level_counts
+from su2flow_ui.base.graphic.graphic_kind import customKindOf
 from su2flow_ui.base.graphic.scene_model import (DisplayState, Scene,
                                                ResultsWorkspaceStateManager)
 from su2flow_ui.base.plot.plot_definition import (PlotDefinition,
@@ -44,6 +46,7 @@ from .page_registry import (ResultsPageRegistryImpl, isClassicShell,
 from .results_action_bar import ResultsActionBar
 from .results_object import ResultsCategory, ResultsObjectRef
 from .results_tree import ResultsTree
+from . import tree_filter
 from .scaffold_actions import SCAFFOLD_MENU, dialogFor, newScaffold
 from su2flow_ui.core_utils import tasks
 
@@ -166,7 +169,8 @@ class _MediaSavedToast(QFrame):
 
     def notify(self, path) -> None:
         self._path = Path(path)
-        self._label.setText(self.tr('Saved {0}').format(self._path.name))
+        from su2flow_ui.view.results.graphics.scene_tools import filmText
+        self._label.setText(self.tr('Saved {0}').format(filmText(self._path) or self._path.name))
         self.adjustSize()
         self.reposition()
         self.show()
@@ -241,7 +245,8 @@ class _InfoPanel(QWidget):
         self._ref = ref
         if ref is None:
             self._title.setText(self.tr('Select an object'))
-            self._detail.clear()
+            from su2flow.no_results_yet import SELECT
+            self._detail.setText(self.tr(SELECT))
             self._open.hide()
             self._hint.hide()
             return
@@ -330,7 +335,7 @@ class GraphicsObjectPanel(QWidget):
         self._contourMode.addItem(self.tr('Lines'), 'lines')
         self._contourMode.addItem(self.tr('Banded'), 'banded')
         self._contourMode.addItem(self.tr('Filled + lines'), 'both')
-        self._contourMode.currentIndexChanged.connect(self._onContourChanged)
+        self._contourMode.currentIndexChanged.connect(self._onContourModeChanged)
         contourForm.addRow(self.tr('Contour mode'), self._contourMode)
         self._explicitLevels = QLineEdit()
         self._explicitLevels.setObjectName('explicitLevels')
@@ -506,7 +511,12 @@ class GraphicsObjectPanel(QWidget):
         layout.addWidget(self._pathlineBox)
 
         layout.addSpacing(8)
+        from su2flow import move_plane
+        self._movePlane = QPushButton(move_plane.label())
+        self._movePlane.setObjectName('graphicMovePlane')
+        self._movePlane.clicked.connect(lambda: move_plane.move_from(self, self._ref))
         layout.addWidget(self._settings)
+        layout.addWidget(self._movePlane)
         layout.addWidget(self._display)
         layout.addWidget(self._add)
         layout.addWidget(self._edit)
@@ -525,7 +535,7 @@ class GraphicsObjectPanel(QWidget):
             rows = [
                 (self.tr('Type'), ref.kind or '-'),
                 (self.tr('Field'), field),
-                (self.tr('Time'), getattr(graphic, 'time', '-')),
+                (self.tr('Time'), surface_details.shownTime(graphic)),
                 (self.tr('Surfaces'), f'{visible}/{len(items)} visible'),
             ]
             if ref.subtitle:
@@ -535,6 +545,8 @@ class GraphicsObjectPanel(QWidget):
                 '<br>'.join(f'<b>{label}:</b> {value}' for label, value in rows))
             self._settings.setVisible(ref.kind in (
                 'vectors', 'pathlines'))
+            from su2flow import move_plane
+            self._movePlane.setVisible(move_plane.plane_of(graphic) is not None)
             self._bindContourControls(ref, graphic, items)
             self._bindVectorControls(ref, graphic, items)
             self._bindPathlineControls(ref, graphic, items)
@@ -542,12 +554,12 @@ class GraphicsObjectPanel(QWidget):
             self._loading = False
 
     def _bindContourControls(self, ref: ResultsObjectRef, graphic, items):
-        isContour = ref.kind == 'contour'
+        isContour = ref.kind == 'contour' and customKindOf(graphic) != 'zone'
         self._contourBox.setVisible(isContour)
         if not isContour:
             return
-        self._levels.setValue(int(getattr(graphic, 'numberOfLevels', 256)))
         props = self._firstItemProperties(items)
+        self._levels.setValue(level_counts.shown(graphic, props.get('contour.mode', '')))
         self._contourMode.setCurrentIndex(max(0, self._contourMode.findData(
             props.get('contour.mode', ''))))
         self._explicitLevels.setText(str(props.get('contour.levels', '')))
@@ -555,10 +567,10 @@ class GraphicsObjectPanel(QWidget):
         index = self._colormap.findData(scheme)
         self._colormap.setCurrentIndex(max(0, index))
         options = getattr(graphic, 'renderOptions', {})
-        self._legendTitle.setText(str(options.get(
-            'colormap.title', getattr(graphic, 'fieldDisplayName', '') or '')))
+        from su2flow_ui.base.graphic import legend_title
+        legend_title.fill(self._legendTitle, graphic)
         self._legendLabels.setValue(self._propInt(options, 'colormap.labels', 5))
-        self._legendFormat.setText(str(options.get('colormap.format', '%-#6.5g'))); self._legendNumberRow.setLegend(lambda: _legendNumbers(graphic))
+        self._legendFormat.setText(str(options.get('colormap.format', '%-#6.4g'))); self._legendNumberRow.setLegend(lambda: _legendNumbers(graphic))
         self._legendOrientation.setCurrentIndex(max(
             0, self._legendOrientation.findData(
                 options.get('colormap.orientation', 'horizontal'))))
@@ -694,22 +706,32 @@ class GraphicsObjectPanel(QWidget):
         props = getattr(items[0], 'properties', None)
         return props if isinstance(props, dict) else {}
 
+    def _onContourModeChanged(self, *unused):
+        """Each mode has its own number of levels: the box takes it before the change is stored."""
+        graphic = None if self._loading or self._ref is None else self._ref.payload
+        if graphic is not None:
+            self._levels.blockSignals(True)
+            self._levels.setValue(level_counts.shown(graphic, self._contourMode.currentData()))
+            self._levels.blockSignals(False)
+        self._onContourChanged()
+
     def _onContourChanged(self, *unused):
         if self._loading or self._ref is None:
             return
         graphic = self._ref.payload
         if graphic is None:
             return
-        graphic.numberOfLevels = int(self._levels.value())
+        level_counts.store(graphic, self._contourMode.currentData(), int(self._levels.value()))
         graphic.colorScheme = self._colormap.currentData()
         options = getattr(graphic, 'renderOptions', None)
         if not isinstance(options, dict):
             options = {}
             graphic.renderOptions = options
-        options.pop('colormap.title', None)   # A5A-P3: an empty or auto title (the field's display name) is not stored,
-        if self._legendTitle.text().strip() not in ('', getattr(graphic, 'fieldDisplayName', '')): options['colormap.title'] = self._legendTitle.text().strip()  # so the legend follows the field
+        from su2flow_ui.base.graphic import legend_title
+        legend_title.store(graphic, legend_title.boxText(self._legendTitle, graphic))   # A5A-P3: an empty or automatic
+        # title is not stored, so the legend follows the field
         options['colormap.labels'] = str(self._legendLabels.value())
-        options['colormap.format'] = self._legendFormat.text().strip() or '%-#6.5g'
+        options['colormap.format'] = self._legendFormat.text().strip() or '%-#6.4g'
         options['colormap.orientation'] = self._legendOrientation.currentData()
         graphic.useCustomRange = bool(self._useRange.isChecked())
         # GH WC (S16): empty fields on an automatic range keep the stored custom range
@@ -727,7 +749,6 @@ class GraphicsObjectPanel(QWidget):
                 item.properties = {}
                 props = item.properties
             props['contour.mode'] = self._contourMode.currentData()
-            props['contour.bands'] = str(self._levels.value())
             props['contour.levels'] = self._explicitLevels.text().strip()
         _persistGraphic(graphic)
 
@@ -1267,11 +1288,13 @@ class ResultsWorkspacePage(ContentPage):
         self._treeFilter.setObjectName('treeFilter')
         self._treeFilter.setPlaceholderText(self.tr('Filter objects...'))
         treeLayout.addWidget(self._treeFilter)
+        tree_filter.addLine(self, treeLayout)
         self._tree = ResultsTree()
         self._tree.setMinimumWidth(190)
         # WP-21: the "+" and duplicate buttons run the page's EXISTING actions.
         self._tree.bindActions(addSurface=self._addSurface,
                                newGraphic=self._queueNewGraphic,
+                               moreGraphics=self._moreGraphicsMenu,
                                duplicateGraphic=self._queueDuplicateGraphic)
         treeLayout.addWidget(self._tree, stretch=1)
         self._treePane.setMinimumWidth(190)
@@ -1326,13 +1349,18 @@ class ResultsWorkspacePage(ContentPage):
         """
         if not isinstance(category, ResultsCategory):
             raise TypeError('category must be a ResultsCategory')
-        self._activeCategory = category
+        old, self._activeCategory = self._activeCategory, category
+        tree_filter.changePage(self, old, category)
         for candidate, item in self._tree._categoryItems.items():
             item.setHidden(candidate is not category)
+        tree_filter.update(self)
         self._clearSelectionForCategory()   # R6-SCN-03: keeps an open section tool
         self._propertyHost.showRef(None)
         self._updateCategoryToolbar(category)
         self.refreshShellMode()
+        bar = getattr(getattr(self._propertyHost, '_graphicObject', None), '_optionsBar', None)
+        if bar is not None:     # the floating settings belong to the graphics list
+            bar._sync()
 
     def pageRegistry(self):
         return self._pageRegistry
@@ -1705,6 +1733,9 @@ class ResultsWorkspacePage(ContentPage):
         # bindActions(duplicateGraphic=...) above; a second connection made two copies
         self._tree.visibilityToggled.connect(self._onVisibility)
         self._treeFilter.textChanged.connect(self._tree.setFilterText)
+        for signal in (self._treeFilter.textChanged, self._tree.model().rowsInserted,
+                       self._tree.model().rowsRemoved):
+            signal.connect(lambda *_: tree_filter.update(self))
         self._propertyHost.itemChanged.connect(self._tree.updateObject)
         self._propertyHost.openRequested.connect(self._open)
         self._propertyHost.addRequested.connect(self._addToActiveWindow)
@@ -1789,7 +1820,7 @@ class ResultsWorkspacePage(ContentPage):
     async def _solverStatusChanged(self, status, name, liveStatusChanged):
         from su2flow_ui.solver_status import SolverStatus
         if status in (SolverStatus.ENDED, SolverStatus.ERROR):
-            await self.refreshReader()
+            # A new result is read when it is loaded, which draws the graphics again (_onResultsInvalidated).
             self._populate()
 
     async def refreshReader(self, hard: bool = True):
@@ -1851,7 +1882,7 @@ class ResultsWorkspacePage(ContentPage):
                 if report.kind not in reportLabels:
                     if report.uuid not in _TOLD_REPORTS:
                         _TOLD_REPORTS.add(report.uuid)
-                        logger.warning('Saved report %s is not used: SU2 results have no %s data.',
+                        logger.warning('Saved report %s is not used: results have no %s data.',
                                     report.name, report.kind)
                     continue
                 self._tree.addObject(ResultsObjectRef(
@@ -1946,7 +1977,7 @@ class ResultsWorkspacePage(ContentPage):
         try:
             from su2flow_ui.services.results.media_service import MediaService
             for entry in MediaService().entries():
-                subtitle = entry.kind if entry.valid else self.tr('Invalid media file')
+                subtitle = '' if entry.valid else self.tr('Invalid media file')
                 self._tree.addObject(ResultsObjectRef(
                     category=ResultsCategory.IMAGES,
                     title=entry.name,
@@ -2095,7 +2126,7 @@ class ResultsWorkspacePage(ContentPage):
         from su2flow_ui.base.graphic.graphic_kind import notSupported
         if notSupported(graphic) and graphic.uuid not in _TOLD_REPORTS:
             _TOLD_REPORTS.add(graphic.uuid)
-            logger.warning('Saved graphic %s is not used: SU2 results have no data for it. It stays in the project.',
+            logger.warning('Saved graphic %s is not used: results have no data for it. It stays in the project.',
                            graphic.name)
         visible = graphic_eye.isShown(graphic)
         self._tree.addObject(ResultsObjectRef(
@@ -2113,7 +2144,11 @@ class ResultsWorkspacePage(ContentPage):
     def _classifyGraphic(graphic):
         from su2flow_ui.base.graphic.graphic_kind import UNDRAWN_ITEM_TYPES, notSupported
         if notSupported(graphic):
-            return 'notSupported', 'more', 'not supported for SU2 results'
+            return 'notSupported', 'more', 'not supported for results'
+        from su2flow_ui.base.graphic.graphic_kind import CUSTOM_KINDS, customKindOf
+        special = customKindOf(graphic)
+        if special in ('vortex', 'oil', 'zone'):     # their own name under More graphics, whatever they draw
+            return 'contour', 'more', CUSTOM_KINDS[special]
         items = list(getattr(graphic, 'displayItems', {}).values())
         itemTypes = [getattr(item, 'itemType', 'scaffold') for item in items]
         if (getattr(graphic, 'renderOptions', {}).get('mesh.display') == 'true'
@@ -2121,7 +2156,7 @@ class ResultsWorkspacePage(ContentPage):
             return 'mesh', 'mesh', 'mesh display'
         if any(t == 'pathlines' for t in itemTypes) \
                 or any(getattr(item, 'streamlinesOn', False) for item in items):
-            return 'pathlines', 'pathlines', 'pathlines'
+            return 'pathlines', 'pathlines', 'streamlines'
         if getattr(graphic, 'includeVectors', False) \
                 or any(t == 'vectors' for t in itemTypes) \
                 or any(getattr(item, 'vectorsOn', False) for item in items):
@@ -2180,6 +2215,13 @@ class ResultsWorkspacePage(ContentPage):
     def _revertRef(self, ref: ResultsObjectRef) -> None:
         uid = ref.uid
         self._populate(selectUid=uid)
+
+    def _moreGraphicsMenu(self) -> QMenu:
+        """The entries of New > More graphics."""
+        from .graphic_custom import populateMoreGraphicsMenu
+        menu = QMenu(self)
+        populateMoreGraphicsMenu(menu, self)
+        return menu
 
     def _createForCategory(self, category: ResultsCategory) -> None:
         actions = {
@@ -2295,6 +2337,9 @@ class ResultsWorkspacePage(ContentPage):
     def _takeScreenshot(self):
         view = self._currentViewOrWarn()
         if view is None:
+            return
+        from .screenshot_form import openShotForm
+        if openShotForm(self):
             return
         if hasattr(view, '_takeScreenshot'):
             view._takeScreenshot()
@@ -2436,6 +2481,8 @@ class ResultsWorkspacePage(ContentPage):
             if graphic is not None:
                 from su2flow_ui.view.results.graphics.legends_on_view import addShareActions
                 addShareActions(menu, graphic)
+            from su2flow import move_plane
+            move_plane.add_action(menu, self, ref.owner_uid)
             menu.addAction(self.tr('Delete graphic'),
                            lambda: self._deleteGraphic(ref.owner_uid))
             menu.exec(globalPos)
@@ -2522,9 +2569,10 @@ class ResultsWorkspacePage(ContentPage):
                 if category is ResultsCategory.GRAPHICS and groupItem is item:
                     # E-18: the 'more' group had no menu; it creates a custom graphic
                     preset = {'mesh': 'mesh', 'contours': 'contour',
-                              'vectors': 'vectors', 'pathlines': 'pathlines',
-                              'more': 'custom'}.get(key)
-                    if preset is not None:
+                              'vectors': 'vectors', 'pathlines': 'pathlines'}.get(key)
+                    if key == 'more':
+                        self._moreGraphicsMenu().exec(globalPos)
+                    elif preset is not None:
                         menu = QMenu(self)
                         menu.addAction(self.tr('New...'),
                                        lambda _checked=False, k=preset:
@@ -2895,7 +2943,7 @@ class ResultsWorkspacePage(ContentPage):
         from su2flow_ui.base.graphic.graphic_kind import notSupported
         if notSupported(graphic):
             from su2flow_ui.view.results.graphics import results_notice
-            results_notice.tell(self.tr('{} is not supported for SU2 results. It stays in the project.').format(graphic.name))
+            results_notice.tell(self.tr('{} is not supported for results. It stays in the project.').format(graphic.name))
             return
         if not _confirmGraphicTimeOnEdit(self, graphic):  # A-18
             return
@@ -2948,7 +2996,7 @@ class ResultsWorkspacePage(ContentPage):
 
     # ---- graphic creation (closes the last gap before nav switch) ---- #
     def _queueNewGraphic(self, preset='custom'):
-        self._startTask(self._newGraphic(preset))
+        guided_surface.start(self, preset) or self._startTask(self._newGraphic(preset))
 
     # E-05: a plain coroutine; _queueNewGraphic tracks it (asyncSlot made a Task)
     async def _newGraphic(self, preset='custom'):
@@ -2970,13 +3018,13 @@ class ResultsWorkspacePage(ContentPage):
             return
         times = WorkflowAPIFacade.instance().get_times()
         if not times:
-            QMessageBox.warning(self, self.tr('New graphic'),
-                                self.tr('No results to display yet.'))
+            from su2flow import no_results_yet
+            no_results_yet.tell(self, self.tr('New graphic'), self.tr('No results to display yet.'))
             return
         prefix = {
             'contour': 'contour',
             'vectors': 'vectors',
-            'pathlines': 'pathlines',
+            'pathlines': 'streamlines',
             'custom': 'graphic',
         }.get(preset, 'graphic')
         report = Graphic(
@@ -3006,9 +3054,10 @@ class ResultsWorkspacePage(ContentPage):
         dialog's cancellable Update, then adds it to the project; Cancel, or
         closing the window, adds nothing."""
         from .graphic_editor import GraphicEditor; from .page_layout import assembling  # noqa: E702
+        from su2flow import stream_start
         editor = GraphicEditor(self)
         with assembling(self, editor): editor.loadNew(report, times, kind=self._PRESET_EDITOR_KIND.get(preset, 'contour'),  # noqa: E501, E701
-                       prepareItem=lambda item, p=preset: self._applyItemPreset(item, p)); preselect(self, editor)  # noqa: E702
+                       prepareItem=lambda item, p=preset: (self._applyItemPreset(item, p), stream_start.prepare(item, self._viewport))); preselect(self, editor)  # noqa: E702
         editor.saved.connect(
             lambda g, p=preset: self._startTask(self._commitGraphicCreated(g, p, itemsReady=True)))
         self._graphicEditor = editor
@@ -3145,6 +3194,8 @@ class ResultsWorkspacePage(ContentPage):
         from su2flow_ui.services.results.results_objects_service import ResultsObjectsService
         if not itemsReady:
             self._applyGraphicPreset(report, preset)
+            from su2flow import stream_start
+            stream_start.prepare_graphic(report, self._viewport)
         self._stampPresetKind(report, preset)   # GH RT T1: before add_graphic infers one
         await ResultsObjectsService.add_graphic(report)
         createdUid = report.uuid
@@ -3965,6 +4016,8 @@ def _fieldAbsentNote(page, graphic) -> str:
         if not result_files.has_case():
             return ''
         time = str(getattr(graphic, 'time', '') or '')
+        if time in ('0', 'snapshot'):       # a steady result has no time to speak of (A45)
+            return ''
         if not fieldNotWritten(getattr(graphic, 'field', None), result_files.case_root(), time,
                                getattr(graphic, 'region', '') or ''):
             return ''
@@ -4106,9 +4159,10 @@ def _onContourChangedCommand(self, *args):
         return GraphicsObjectPanel._onContourChangedLocal(self, *args)
     _checkCustomRangeFields(self, graphic)   # P3 VT-07: refused text is put back first
     scheme = self._colormap.currentData()
+    from su2flow_ui.base.graphic import legend_title
     params = {'graphic': str(graphic.uuid), 'levels': int(self._levels.value()),
               'mode': self._contourMode.currentData(), 'explicit_levels': self._explicitLevels.text(),
-              'colormap': getattr(scheme, 'name', None), 'legend_title': self._legendTitle.text(),
+              'colormap': getattr(scheme, 'name', None), 'legend_title': legend_title.boxText(self._legendTitle, graphic),
               'legend_labels': int(self._legendLabels.value()), 'legend_format': self._legendFormat.text(),
               'legend_orientation': self._legendOrientation.currentData(),
               'manual_range': bool(self._useRange.isChecked()), 'range_min': self._rangeMin.text(),
@@ -4305,22 +4359,8 @@ def _cameraForCommand(self) -> str:
 
 
 def _saveActiveWindowAsSceneCommand(self):
-    if not _pageCommands(self):
-        return ResultsWorkspacePage._saveActiveWindowAsSceneLocal(self)
-    uids = self._activeGraphicUidsOrWarn()
-    if not uids:
-        return
-    name, ok = QInputDialog.getText(self, self.tr('Save Scene'), self.tr('Scene name:'), text=self.tr('scene-1'))
-    if not ok or not name.strip():
-        return
-    try:
-        camera = _cameraForCommand(self)
-    except Exception as exc:
-        logger.exception('workspace: failed to save scene')
-        QMessageBox.warning(self, self.tr('Save Scene'), str(exc))
-        return
-    _runWorkspace(self, 'workspace.scene.save', {'name': name.strip(), 'graphics': [str(u) for u in uids],
-                                                 'camera_json': camera}, self.tr('Save Scene'))
+    from su2flow_ui.view.results.workspace import scene_manage
+    scene_manage.saveView(self)
 
 
 def _saveCurrentDisplayStateCommand(self):
@@ -4329,8 +4369,10 @@ def _saveCurrentDisplayStateCommand(self):
     uids = self._activeGraphicUidsOrWarn()
     if not uids:
         return
+    from su2flow_ui.view.results.workspace.scene_manage import nextName
+    free = nextName('display-state', {s.name for s in ResultsWorkspaceStateManager.displayStates()})
     name, ok = QInputDialog.getText(self, self.tr('Save Display State'), self.tr('Display state name:'),
-                                    text=self.tr('display-state-1'))
+                                    text=free)
     if not ok or not name.strip():
         return
     try:
@@ -4352,6 +4394,18 @@ def _updateRefCommand(self, ref):
         scene = ref.payload
         stored = next((s for s in ResultsWorkspaceStateManager.scenes() if s.uuid == scene.uuid), None)
         calls = []
+        if stored is None or stored.cameraJson != scene.cameraJson \
+                or [m.graphicUuid for m in stored.members] != [m.graphicUuid for m in scene.members]:
+            # Update from view: the camera, the look and the graphics, in one step of Undo
+            from su2flow_ui.commands.results_graphics import client
+            try:
+                client.scene_update(scene)
+            except Exception as exc:
+                logger.exception('workspace: failed to update scene')
+                QMessageBox.warning(self, self.tr('Update Scene'), str(exc))
+                return
+            self._tree.updateObject(ref)
+            return
         for index, member in enumerate(scene.members):
             old = stored.members[index] if stored is not None and index < len(stored.members) else None
             change = {}
@@ -4637,7 +4691,7 @@ def _uuidOrNotFound(id, what):
 def _hostOpenGraphicSettings(self, graphic) -> dict:
     ref = self._hostRef('graphics', graphic)
     if ref.kind not in SETTINGS_KINDS:   # a message box would hold the call until a person closes it
-        raise ValueError('Advanced settings are offered for vector and pathline graphics; '
+        raise ValueError('Advanced settings are offered for vector and streamline graphics; '
                          f'this graphic shows {ref.kind}, which has none.')
     page = self._page
     with _WindowOp(page):
@@ -4930,6 +4984,7 @@ _ResultsWorkspacePageInitNo2b1 = ResultsWorkspacePage.__init__
 
 
 def _refreshClicked(page) -> None:
+    from su2flow_ui.view.results.workspace import thumb_follow; thumb_follow.force()
     if not _pageCommands(page):
         page._populate()
         return
@@ -5377,6 +5432,8 @@ async def _commitGraphicCreatedVF4(self, report, preset='custom', itemsReady=Fal
         return await _LOCAL_D1['_commitGraphicCreated'](self, report, preset, itemsReady)
     if not itemsReady:
         self._applyGraphicPreset(report, preset)
+        from su2flow import stream_start
+        stream_start.prepare_graphic(report, self._viewport)
     self._stampPresetKind(report, preset)   # GH RT T1: before add_graphic infers one
     await _vf4RunAsync('workspace.graphic.add', {'graphic': report})
     createdUid = report.uuid
@@ -5550,6 +5607,13 @@ def _syncRecordToolbar(view):
         toolbar.syncRecordingState()
 
 
+def _recordingEnded(page):
+    """The film is closed, by either button or after its last time."""
+    import shiboken6
+    if shiboken6.isValid(page._recordButton):
+        page._recordButton.setText(page.tr('Record'))
+
+
 def _toggleRecordingVideo(self, *args):
     view = self._viewport.currentView()
     graphic = _recordGraphic(self, view)
@@ -5568,6 +5632,14 @@ def _toggleRecordingVideo(self, *args):
                 logger.debug('results.graphic_view.video_record refused: %s', res['error'])
             self._recordButton.setText(self.tr('Record'))
             _syncRecordToolbar(view)
+            return
+        view.openTimeToolbar()
+        bar = getattr(view, '_timeToolbar', None)
+        if bar is not None and bar._video is controller and not bar._controller.isDisposed():     # one path for both Record buttons
+            controller.ended = lambda: _recordingEnded(self)
+            bar._recordButton.click()
+            if controller.recording:
+                self._recordButton.setText(self.tr('Stop Recording'))
             return
         options = scene_tools.askVideoSettings(controller, self, 15.0)
         if options is None:
@@ -5698,7 +5770,7 @@ def _openAdvancedGraphicSettingsByKind(self, ref: ResultsObjectRef):
     if ref is not None and ref.owner_uid is not None and ref.kind not in SETTINGS_KINDS:
         QMessageBox.information(
             self, self.tr('Advanced Settings'),
-            self.tr('Advanced settings are offered for vector and pathline graphics; '
+            self.tr('Advanced settings are offered for vector and streamline graphics; '
                     'this graphic shows {0}, which has none.').format(ref.kind or self.tr('another kind')))
         return None
     return _openAdvancedGraphicSettingsAnyKind(self, ref)
@@ -5776,6 +5848,8 @@ def _writeEye(page, graphic, shown: bool, kind: str = '', persist: bool = True) 
     view = viewport.currentView() if hasattr(viewport, 'currentView') else None
     if hasattr(view, 'syncGraphicShown'):
         view.syncGraphicShown(graphic.uuid)
+    from su2flow import side_bar
+    side_bar.eye_changed(page, graphic)
 
 
 # ---- FF-0761: the data range the manual-range boxes start from ------------ #
@@ -6052,3 +6126,9 @@ def _installPageLayout() -> None:
 
 
 _installPageLayout()
+
+
+# A new graphic without a surface opens the surface form first (used in _queueNewGraphic).
+from . import guided_surface  # noqa: E402
+
+guided_surface.install(ResultsWorkspacePage)

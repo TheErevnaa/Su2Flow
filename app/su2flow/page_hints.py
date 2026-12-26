@@ -12,8 +12,8 @@ ARROW = 'The arrow in each box lists the names for this case.'
 HEAT = '0 is an insulated wall. A positive value heats this zone, a negative value cools it.'
 #: CFEASolver.cpp 1988-1999 and 2038: load * multiplier along the direction, whose length does not matter.
 #: CFEASolver.cpp 1993 and 2037 read nDim components.
-VECTOR = 'SU2 uses the direction only. Its length does not matter, but it cannot be 0.'
-FLAT = 'Not used in 2D. SU2 reads X and Y only.'
+VECTOR = 'The solver uses the direction only. Its length does not matter, but it cannot be 0.'
+FLAT = 'Not used in 2D. The solver reads X and Y only.'
 
 
 def box_hint(key, label, dimension=None):
@@ -22,7 +22,7 @@ def box_hint(key, label, dimension=None):
         return HEAT
     if key in ('MARKER_LOAD', 'MARKER_DISPLACEMENT'):
         if label == 'Multiplier':
-            return 'SU2 multiplies the value beside it by this number. 1 keeps the value.'
+            return 'The solver multiplies the value beside it by this number. 1 keeps the value.'
         if label == 'Direction Z' and dimension == 2:
             return FLAT
         if label.startswith('Direction '):
@@ -84,23 +84,66 @@ def short_values(values):
     return ', '.join(shown[:2])
 
 
+def line_values(values):
+    """All numbers of a condition: '300 K', '10 m/s', 'direction 1 0 0'. A name stands before a number that needs it."""
+    from .boundary_layout import rows
+    held = []
+    for name, places in rows([label for label, _ in values]):
+        texts = [_tidy(values[at][1]) for at in places]
+        try:
+            zero = not any(float(text) for text in texts)
+        except ValueError:
+            continue                            # a type, see kind_name
+        base, found, unit = name.rpartition(' (')
+        base, unit = (base, unit[:-1]) if found and unit.endswith(')') else (name, '')
+        base = base[:1].lower() + base[1:]
+        if name == 'Multiplier':
+            if held and texts[0] != '1':
+                held[-1][1] += f' × {texts[0]}'      # SU2 uses the product, so the value alone would mislead
+        elif len(places) == 1:
+            held.append([base, ' '.join(filter(None, (texts[0], unit))), unit])
+        elif not zero:
+            held.append(['', ' '.join(filter(None, ('direction' if 'direction' in base.lower() else base, *texts, unit))), ''])
+    units = [unit for _, _, unit in held if unit]
+    return [f'{base} {text}' if base and (not unit or units.count(unit) > 1) else text for base, text, unit in held]
+
+
+def kind_name(session, scope, marker, name):
+    """'Velocity inlet' for an inlet of that type."""
+    from . import boundary_form as form
+    from .plain_names import of
+    owner, held = form.condition(session, scope, marker)
+    found = form.ALIGNED_KINDS.get((held or {}).get('kind'))
+    text = of(found[1]).get(held.get(found[0]), '') if found else ''
+    if not text:
+        return name
+    return text if name.lower() in text.lower() else f'{name}, {text[0].lower()}{text[1:]}'
+
+
 def marker_line(session, scope, marker, caption):
-    """The second line of a marker in the boundary list, for example 'Isothermal wall · 350 K'."""
+    """The line below a marker in the boundary list: 'Velocity inlet, 300 K, 10 m/s, direction 1 0 0 · surface output'."""
+    from . import boundary_form as form, boundary_uses, inlet_profile
+    name, master, _ = caption.partition(' · Whole case')
     try:
-        values = short_values(values_of(session, scope, marker))
+        held = form.condition(session, scope, marker)[1] or {}
+        kind, partner = held.get('kind'), held.get('partner')
+        file = inlet_profile.from_file(session.case, scope, kind)
+        parts = [kind_name(session, scope, marker, name) + (f' with {partner}' if partner else ''),
+                 *([f'from file {file}'] if file else line_values(values_of(session, scope, marker)))]
     except (ValueError, IndexError, KeyError, TypeError):
-        return caption                          # an unfinished record keeps its name only
-    if not values:
-        return caption
-    name, master, _ = caption.partition(' · Master')
-    return f'{name} · {values}{master}'
+        parts = [name]                          # an unfinished record keeps its name only
+    uses = boundary_uses.words(session.case, scope, marker)
+    return ', '.join(parts) + master + (f' · {uses}' if uses else '')
 
 
 def marker_tip(session, scope, marker, caption):
+    from .boundary_uses import words
+    used = words(session.case, scope, marker)
+    used = [f'Used for: {used}'] if used else []
     try:
-        return '\n'.join([caption, *(f'{label}: {text}' for label, text in values_of(session, scope, marker))])
+        return '\n'.join([caption, *(f'{label}: {text}' for label, text in values_of(session, scope, marker)), *used])
     except (ValueError, IndexError, KeyError, TypeError):
-        return caption
+        return '\n'.join([caption, *used])
 
 
 def region_title(case, zones, region):
@@ -224,18 +267,24 @@ def defaults(case, scope, key):
 
 def default_text(case, scope, key):
     if scope != 'master' and key in ('OUTPUT_FILES', 'VOLUME_OUTPUT') and case.is_set(key, 'master'):
-        return 'While this list is empty, the list in Master applies.'       # CConfig.cpp 3475-3488
+        return 'While this list is empty, the list for the whole case applies.'       # CConfig.cpp 3475-3488
     names = defaults(case, scope, key)
     if not names:
         return ''
     verb = 'shows' if key == 'SCREEN_OUTPUT' else 'writes'
-    return f'While this list is empty, SU2 {verb} ' + ', '.join(names) + '.'
+    if key == 'OUTPUT_FILES':
+        from .plain_names import name
+        return f'While this list is empty, the solver {verb} ' + ', '.join(name(key, n) for n in names) + '.'
+    return f'While this list is empty, the solver {verb} its default fields.\nSU2 names: ' + ', '.join(names)
 
 
 def helped(case, scope, key, text):
     """The help of one row with the way that this window offers, instead of a command line."""
     text = text.replace('; SU2_CFD -d lists the available fields.', '. ' + ARROW)
     more = default_text(case, scope, key)
+    if key == 'HISTORY_OUTPUT':
+        from .force_output import NOTE
+        more = f'{NOTE}\n{more}' if more else NOTE
     return text + ('\n' + more if more else '')
 
 
@@ -265,8 +314,10 @@ def iterations(case):
 
 
 def run_summary(session, window=None):
-    """'4 zones · Validate: 2 notes'. ``Validate`` shows the same notes in words."""
-    from .setup_check import problems
+    """'4 zones · Validate: 1 error, 2 notes'. ``Validate`` shows them in words."""
+    from .setup_check import blockers
     zones = len(session.case.zone_scopes()) or 1
-    found = len(problems(session, window))
-    return f'{_count(zones, "zone")} · Validate: ' + (_count(found, 'note') if found else 'no notes')
+    rows = blockers(session, window)
+    errors = sum(row['severity'] == 'error' for row in rows)
+    found = [_count(errors, 'error')] * (errors > 0) + [_count(len(rows)-errors, 'note')] * (len(rows) > errors)
+    return f'{_count(zones, "zone")} · Validate: ' + (', '.join(found) or 'no notes')

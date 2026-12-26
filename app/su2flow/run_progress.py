@@ -10,7 +10,9 @@ _ITERATIONS = {'Inner_Iter', 'Outer_Iter', 'Time_Iter'}
 
 
 class Progress:
-    def __init__(self):
+    def __init__(self, kind=None):
+        self.kind = kind            # flow, heat or structure: what the one SU2 solver works on
+        self.restart = None         # (name, iteration) of the last restart file that SU2 reported
         self.design = None
         self.variables = None
         self.stage = None
@@ -20,6 +22,7 @@ class Progress:
         self.variable = None
         self.iterations = {}
         self.columns = ()
+        self.residual = None
 
     def feed(self, lines):
         for raw in lines:
@@ -55,8 +58,13 @@ class Progress:
                     values = {key: cell for key, cell in zip(self.columns, cells) if key in _ITERATIONS}
                     if all(re.fullmatch(r'\d{1,12}', v) for v in values.values()):
                         self.iterations = {key: int(v) for key, v in values.items()}
+                        self.residual = next(((key, cell) for key, cell in zip(self.columns, cells)
+                                              if key.lower().startswith(('rms[', 'bgs['))), None)
                     else:
                         self.columns = ()
+                elif len(cells) == 2 and 'restart' in cells[0].lower() and cells[1].endswith(('.dat', '.csv')):
+                    number = self.iterations.get('Time_Iter', self.iterations.get('Inner_Iter'))
+                    self.restart = (cells[1], number)
 
     def snapshot(self):
         return dict(design=self.design, stage=self.stage, iterations=dict(self.iterations),
@@ -68,6 +76,7 @@ class Progress:
             position.append(f'Variable ID {self.variable}')
             if self.variables:
                 position.append(f'{self.variables} total')
-        return ('Last report', ' · '.join(filter(None, (self.design,self.stage))) or '—',
+        stage = (self.kind or self.stage) if self.stage == 'CFD' else self.stage
+        return ('Last report', ' · '.join(filter(None, (self.design,stage))) or '—',
                 ' · '.join(position) or '—')
 

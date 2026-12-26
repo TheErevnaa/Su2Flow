@@ -329,6 +329,12 @@ ROUTES = {
     'results.reports.case_report_templates': Route('window', omit=('store_path',)),
     'results.reports.case_report_template_get': Route('window', omit=('store_path',), notes=dict(
         name='Template name from results.reports.case_report_templates.')),
+    'results.reports.case_report_template_rename': Route('window', omit=('store_path',), confirm=True, notes=dict(
+        name='Template name from results.reports.case_report_templates.', new_name='A name not in use.',
+        confirm='Set true to rename the template in your settings.')),
+    'results.reports.case_report_template_delete': Route('window', omit=('store_path',), confirm=True, notes=dict(
+        name='Template name from results.reports.case_report_templates.',
+        confirm='Set true to delete the template from your settings.')),
     'results.reports.case_report_template_save': Route(
         'window', omit=('store_path',), check=new_template, confirm=True, notes=dict(
             name='New template name. An existing template is kept.',

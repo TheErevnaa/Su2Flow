@@ -9,11 +9,13 @@ from threading import Event
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import json
 import os
 import sys
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QFileDialog,QMessageBox,QTableWidgetItem
+from PySide6.QtCore import Qt,QTimer
+from PySide6.QtWidgets import QDialog,QFileDialog,QMessageBox,QTableWidgetItem,QVBoxLayout
+from shiboken6 import isValid
 from su2flow_ui.app import app
 from su2flow_ui.coredb.project import Project
 from su2flow_ui.view.main_window.main_window import CloseState
@@ -21,9 +23,10 @@ from su2flow_ui.view.solution.run.process_information_page import ProcessInforma
 from su2flow_ui.coredb.project import SolverStatus
 from .boundary_names import shown as plain_text
 from .motion_frames import steady_volume,volume_only
-from .job_files import freeze,result_file,zone_results,fixed_frames
-from . import transient_restart, run_discovery, run_fate, run_volumes
+from .job_files import freeze,result_file,zone_results,fixed_frames,input_hashes,is_mesh_of
+from . import input_files, input_folder, transient_restart, run_discovery, run_fate, run_volumes, run_results
 from .local_runtime import launch
+from .mesh_choice import MeshDiffers,ask as ask_mesh
 from .run_progress import Progress
 from .run_status import time_reports,time_summary
 from .model import Session
@@ -31,6 +34,8 @@ import su2_results
 
 PLATFORM='WSL' if sys.platform=='win32' else 'Linux'
 REVIEW_BYTES=8*1024*1024
+OTHER_FILES=('The time series on the screen came from other files. Loading the result of a run takes its place. '
+             'Save the project first if you want to keep it.')
 
 class Job:
     def __init__(self,window):
@@ -69,11 +74,15 @@ class Job:
         self.zone_last=None
         self.series_last=None
         self.volume_last=None
+        self.other_last=None    # (folder, manifest, file, name) of a newer adjoint or optimization result
         self.recovered_console=None
         self.discovery=[]
         self.checkpoint_problem=''
         self._review=None
+        self.ask=False          # a start from the window may ask about the restart file
         self.choice=None        # (restart files, what Load latest shows for them)
+        self.auto=None          # the task that loads the result of a finished run by itself
+        self.previous=None      # the run that Load latest showed before the active one
 
     def discover(self):
         if self.active:
@@ -84,6 +93,7 @@ class Job:
         self.zone_last=None
         self.series_last=None
         self.volume_last=None
+        self.other_last=None
         self.recovered_console=None
         self.discovery=[]
         self.checkpoint_problem=''
@@ -91,7 +101,14 @@ class Job:
         root=Path(Project.instance().path).resolve()
         base=root/'SU2Runs'
         raw=getattr(self.window,'su2_raw_mesh',None)
-        if raw is None or not base.is_dir() or base.resolve()!=base:
+        if not base.is_dir() or base.resolve()!=base:
+            return
+        if raw is None:         # nothing to load yet, but the runs of the project are listed
+            for _,info,data in run_discovery.attempts(base):
+                if not (data and data.get('batch')):
+                    self.discovery.append(info)
+                if len(self.discovery)==20:
+                    break
             return
         expected=digest_of(raw)
         for folder,info,data in run_discovery.attempts(base):
@@ -105,7 +122,7 @@ class Job:
                     self.discovery.append(info)
                 continue
             try:
-                if data.get('zone_restarts') or data.get('zone_multiblock'):
+                if data.get('zone_restarts') or data.get('zone_multiblock') or data.get('boundary_check',{}).get('zones'):
                     paths=zone_results(folder,data,raw)
                     if paths:
                         self.zone_last=(folder,data,paths)
@@ -118,7 +135,7 @@ class Job:
                             self.discovery.append(info)
                             break
                     continue
-                if data['sha256'][data['mesh']]!=expected:
+                if not is_mesh_of(data,expected):
                     continue
                 if data.get('checkpoint_spec'):
                     self.discovery.append(info)
@@ -179,6 +196,19 @@ class Job:
                     break
             except (OSError,ValueError,TypeError,KeyError,AttributeError):
                 continue
+        self.find_other()
+
+    def result_folder(self):
+        """The folder of the newest result of a direct run."""
+        found=self.zone_last or self.series_last or self.volume_last
+        return found[0] if found else self.restart_folder or (self.last and self.last.parent)
+
+    def find_other(self):
+        """Adjoint and optimization runs count too, when they are newer than the newest direct result."""
+        raw=getattr(self.window,'su2_raw_mesh',None)
+        self.other_last=None
+        if raw is not None and Project.instance().path:
+            self.other_last=run_results.other(Path(Project.instance().path).resolve()/'SU2Runs',raw,self.result_folder())
 
     async def _review_checkpoint(self,series,checks,info):
         error=''
@@ -232,7 +262,7 @@ class Job:
         frames={}
         inlet=self.series_last and 'inlet_step' in self.series_last[1]
         moving=self.series_last and 'motion_series' in self.series_last[1]
-        flow=self.series_last and ('flow_step' in self.series_last[1] or moving)
+        flow=self.series_last and not inlet and not any(k in self.series_last[1] for k in ('heat_step','wrapper_step'))
         if self.series_last:
             frames={t:p.relative_to(self.series_last[0]).as_posix() for t,p in self.series_last[2]}
         restart=self.last.name if self.last else None
@@ -280,6 +310,9 @@ class Job:
         for page in self.window.findChildren(ProcessInformationPage):
             if page._runningMode==RunningMode.BATCH_RUNNING_MODE:
                 continue
+            if hasattr(page,'su2_details'):
+                from .run_page import show
+                show(page)
             table=page.statusTable
             index=table.rowCount()-1
             if index<0 or not table.item(index,0) or table.item(index,0).text()!='Last report':
@@ -289,26 +322,55 @@ class Job:
                 if item and item.text()!=value:
                     item.setText(value)
                     item.setToolTip(value)
+        from .optimization_run import RunView
+        for page in self.window.findChildren(RunView):
+            page.show_run()
 
     def refresh(self):
         label=getattr(self.window,'su2_run_label',None)
         if label is not None:
             label.setText(f'● SU2 8.6.0 · {PLATFORM} · {self.phase}')
-        state=SolverStatus.RUNNING if self.active else SolverStatus.ERROR if self.phase in ('Failed','Interrupted') else SolverStatus.ENDED if self.phase=='Finished' else SolverStatus.NONE
-        self.window._statusWidgets.setSolverStatus(state)
+        state=self.solver_status
+        self._state_in_bar()
         self.window._shell.onSolverStatus(state)
         for page in self.window.findChildren(ProcessInformationPage):
             page._updateStatus(SolverStatus.RUNNING if self.active else SolverStatus.NONE)
         self.update_progress()
 
-    def start(self,session=None,source=None,resume=False,document=None,prepared=None,**params):
+    @property
+    def solver_status(self):
+        if self.active:
+            return SolverStatus.RUNNING
+        if self.phase in ('Failed','Interrupted'):
+            return SolverStatus.ERROR
+        return SolverStatus.ENDED if self.phase in ('Finished','Cancelled') else SolverStatus.NONE
+
+    def tell(self):
+        """One signal at the start and one at the end of every run. The pages listen to it."""
+        if Project.loaded() and self.window.su2_job is self:
+            Project.instance().updateSolverStatus(None,self.solver_status)
+            self._state_in_bar()        # the signal knows no stopped run
+
+    def _state_in_bar(self):
+        self.window._statusWidgets.setSolverStatus('STOPPED' if self.phase=='Cancelled' else self.solver_status)
+
+    def _ended(self,_):
+        from . import run_result_card
+        if self.folder is None or self.result_folder()!=self.folder:
+            self.find_other()       # a check or a failed run leaves the results as they were
+        self.refresh()
+        run_result_card.ended(self)
+        self.tell()
+
+    def start(self,session=None,source=None,resume=False,document=None,prepared=None,ask=False,**params):
         if params.get('ranks') is None:
             from .run_control import project_ranks
             params['ranks']=project_ranks(params.get('mode','check'))
         if getattr(self.window,'su2_transform_busy',False):
-            raise ValueError('Finish the current mesh edit first.')
+            raise ValueError('Wait for the result of the last run to load.' if self.auto and not self.auto.done()
+                             else 'Finish the current mesh edit first.')
         if self.active:
-            raise ValueError('An SU2 job is already active.')
+            raise ValueError('A run is already active.')
         w=self.window
         document=session is None if document is None else document
         session=session or w.su2_document.current()
@@ -318,21 +380,13 @@ class Job:
         if source is None and case.path:
             source=Path(case.path).resolve().parent
         raw=None
+
         if document and su2_results.active(w):
             path=w.su2_geometry[2]
             if source is None and path.is_file():
                 source=path.parent
-            expected=case.get('MESH_FILENAME').value
-            from core.su2model.package import mesh_file_name
-            from .zone_meshes import combined
-            if (combined(w.su2_raw_mesh) or getattr(w,'su2_transform',None) or getattr(w,'su2_replacement',None)
-                    or getattr(w.su2_geometry[1].zones[0],'su2_fem',None)):
-                from .desktop_transform import solver_mesh
-                raw=solver_mesh(w,case,source,resume=resume)
-            elif path.name in (expected,Path(mesh_file_name(expected,case.get('MESH_FORMAT').value)).name) or not case.is_set('MESH_FILENAME','master'):
-                raw=w.su2_raw_mesh
-            elif source is None or not (source/expected).is_file():
-                raise ValueError(f'The configured mesh {expected} differs from {path.name}. Review MESH_FILENAME.')
+            from .mesh_choice import for_run
+            raw=for_run(w,case,source,resume)
         restart=None
         files=prepared
         if resume and case.get('TIME_DOMAIN').value:
@@ -346,7 +400,7 @@ class Job:
                 raise ValueError('For time-dependent or multizone restarts, specify exact filenames in Solver package.')
             import hashlib
             if raw is None or self.last_mesh_hash!=digest_of(raw):
-                raise ValueError('Continue requires the same loaded SU2 mesh.')
+                raise ValueError('Continue requires the same loaded mesh.')
             session=Session()
             session.replace(deepcopy(case,{id(case.table):case.table}))
             session.apply_fields([dict(key=k,value=v,raw=True) for k,v in (
@@ -354,14 +408,25 @@ class Job:
                 ('READ_BINARY_RESTART','YES' if self.last.suffix=='.dat' else 'NO'))])
             restart=('su2_previous'+self.last.suffix,self.last)
         if files is None:
+            if document and params.get('mode','check')!='check':
+                from .setup_check import window_rows
+                stops=[row['message'] for row in window_rows(session,w,raw is not None) if row['severity']=='error']
+                if stops:
+                    raise ValueError('\n'.join(stops))
+            if document:
+                input_folder.note(w,case)
             files=freeze(session,Project.instance().path,source,raw,restart,**params)
         before=dict(zone_last=self.zone_last,series_last=self.series_last,volume_last=self.volume_last,
                     checkpoint_problem=self.checkpoint_problem),self._review and self._unreviewed
+        from . import run_result_card
+        self.previous=run_result_card.latest(self)
+        self.other_last=None
         self._review=None
         self.recovered_console=None
         self.discovery=[]
         self.checkpoint_problem=''
         self.files=files
+        self.ask=ask
         self.surface_plan=None
         self.surface_status=dict(outputs=[],errors=[])
         if document and files.report['mode']=='direct' and su2_results.active(w):
@@ -382,10 +447,13 @@ class Job:
         self.cancel=False
         self.code=None
         self.tail.clear()
-        self.progress=Progress()
+        from .run_page import kind
+        self.progress=Progress(kind(case))
         self.optimizer={}
         from . import desktop_residuals
         desktop_residuals.clear(self.window)
+        from . import monitor_display
+        monitor_display.prepare(self.window)
         self.phase='Preparing'
         self.window.showConsole()
         console=self.window.consoleView()
@@ -393,14 +461,16 @@ class Job:
         console._fullLog=False
         console._setTruncated(False)
         self.task=asyncio.create_task(self.execute(before))
-        self.task.add_done_callback(lambda _:self.refresh())
+        self.task.add_done_callback(self._ended)
         self.refresh()
+        self.tell()
         return self.task
 
     def stop(self):
         if not self.can_stop:
             return False
-        said='Stop requested. Completed output files will be kept.'
+        from .run_page import stop_said
+        said=stop_said(self)
         if self.folder:
             try:
                 said=self._ask_runner() or said
@@ -440,21 +510,62 @@ class Job:
         except OSError as exc:
             self.log(f'Could not save prelaunch evidence · {exc}')
 
+    async def _accept_restart(self):
+        """False when the user does not want to start with a restart file that does not suit the case."""
+        from .config_rules_files import unsuitable_restart
+        from widgets.async_message_box import frontParent
+        texts=unsuitable_restart(self.files.report['warnings'])
+        if not texts:
+            return True
+        box=QMessageBox(QMessageBox.Icon.Warning,'Restart file',plain_text('\n\n'.join(name+': '+text for _,name,text in (t.split(' / ',2) for t in texts))),
+                        parent=frontParent(self.window))
+        box.setObjectName('su2UnsuitableRestart')
+        go=box.addButton('Start Anyway',QMessageBox.ButtonRole.AcceptRole)
+        no=box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(no)
+        box.setEscapeButton(no)
+        box.show()
+        while box.isVisible():
+            if self.cancel:             # stopped through the local interface meanwhile
+                box.close()
+            await asyncio.sleep(.1)
+        accepted=box.clickedButton() is go
+        box.deleteLater()
+        return accepted
+
+    async def _save_project(self):
+        """The mesh and the settings of a run stay with the project that has its folder."""
+        project=Project.instance()
+        if project.isTempProject or not project.isModified:
+            return
+        self.log('Saving the project first.')
+        if not await project.saveInBackground(report=False):
+            await project.waitForBackgroundSaves()      # a newer save took its place
+
     async def execute(self,before=None):
         reader=None
         discard=Event()
         try:
             files=self.files
-            self.log(f"SU2 {files.report['mode']} · {PLATFORM} · preparing inputs")
+            await self._save_project()
+            if files.report.get('mlpcpp') and files.report['mode']!='check':
+                from . import solver_build
+                await solver_build.require()
+            self.log(f"Run {files.report['mode']} · {PLATFORM} · preparing inputs")
             self.folder=await asyncio.to_thread(files.stage)
-            Project.fileDB()._modifiedAfterSaved=True
+            if Project.instance().isTempProject:        # closing it asks, because the run would be lost
+                Project.fileDB()._modifiedAfterSaved=True
             self.log(f'Run folder  {self.folder}')
             if 'continuation' in files.report:
                 info=files.report['continuation']
                 self.log(f"Continue at RESTART_ITER={info['restart_iter']} from {info['source']}.")
+            if files.report.get('added_outputs'):
+                self.log('Force coefficients of the monitored boundaries are written to the history of this run.')
             for warning in files.report['warnings']:
                 if self.cancel or warning not in files.report['boundary_check']['warnings']:
                     self.log('Warning · '+warning)
+            if self.ask and not self.cancel and files.report['mode']!='check' and not await self._accept_restart():
+                self.cancel=True
             if self.cancel:
                 self.phase='Cancelled'
                 self._before_launch()
@@ -523,10 +634,11 @@ class Job:
                 fate=await asyncio.to_thread(run_fate.look,self.folder)
                 run_fate.record(self,self.folder,self.code,fate,self.cancel or self.code==130)
             record=json.loads(status.read_text(encoding='utf8')) if status.is_file() else {}
-            self.limits=record.get('limits',[])
+            stopped=bool(record.get('cancelled') or (self.cancel and self.code==130))
+            self.limits=[] if stopped else record.get('limits',[])      # a wanted stop is no limit
             self._time_reports=time_reports(record)
             if self._time_reports:
-                self.log('SU2 time report · '+time_summary(self._time_reports))
+                self.log('Time report · '+time_summary(self._time_reports))
             self.wall_reports=record.get('wall_reports',{})
             where='the log_*.out files of the design steps' if record.get('solver_logs') else 'console.log'
             if self.wall_reports.get('nonconvergence'):
@@ -538,8 +650,10 @@ class Job:
                 self.log('Optimizer · '+self.optimizer['termination'])
             if self.limits:
                 self.log('Iteration limit reached · '+', '.join(self.limits)+'. Convergence was not established.')
-            if record.get('cancelled') or (self.cancel and self.code==130):
+            if stopped:
                 self.phase='Cancelled'
+                from .run_page import stopped_by_you
+                self.log(stopped_by_you(self))
             elif self.code or record.get('exit_code')!=0:
                 self.phase='Interrupted' if run_discovery.interrupted(record) else 'Failed'
             else:
@@ -547,7 +661,7 @@ class Job:
                 if '8.6.0' not in record.get('versions',[]):
                     self.log('The solver did not report a verified version.')
                 if files.report.get('mesh_output'):
-                    self.log('Review deformed mesh in Case Tools · '+files.report['mesh_output'])
+                    self.log('Review the deformed mesh in Optimization > Run Optimization · '+files.report['mesh_output'])
                 tables=[name for name in files.report.get('sensitivity_outputs',())
                         if (self.folder/name).is_file()]
                 if tables:
@@ -564,7 +678,7 @@ class Job:
                         self.log(f'Available volume result  {path.name}')
                     else:
                         self.log('Missing or changed volume result. Review VOLUME_FILENAME and OUTPUT_FILES.')
-                elif any(k in files.report for k in ('heat_step','inlet_step','flow_step','wrapper_step','motion_series')):
+                elif files.report.get('time_domain') or any(k in files.report for k in ('motion_series','flow_step')):
                     result=None
                     frames=fixed_frames(self.folder,files.report)
                     if frames:
@@ -581,12 +695,12 @@ class Job:
                         self.log('Missing or changed volume series. Review VOLUME_FILENAME and OUTPUT_FILES.')
                     elif 'motion_series' in files.report:
                         self.log('No matching moving VTK, VTU or multiblock output. Review VOLUME_FILENAME and OUTPUT_FILES.')
-                if files.report.get('zone_restarts') or files.report.get('zone_multiblock'):
+                if files.report.get('zone_restarts') or files.report.get('zone_multiblock') or 'zones' in files.report.get('time_frames',()):
                     result=None
                     paths=zone_results(self.folder,files.report,getattr(self.window,'su2_raw_mesh',None))
                     self.zone_last=(self.folder,files.report,paths) if paths else None
                     if getattr(paths,'frames',None):
-                        self.log(f'Available multiblock results · {len(paths)} zones · {len(paths.frames)} times')
+                        self.log(f'Available results · {len(paths)} zones · {len(paths.frames)} times')
                     elif paths:
                         self.log(f'Available zone results · {len(paths)} files')
                         self._announce(files.report,paths)
@@ -597,7 +711,9 @@ class Job:
                 if result:
                     self.last=result
                     self.restart_folder=self.folder
-                    self.last_mesh_hash=files.report['sha256'].get(files.mesh)
+                    known=input_hashes(files.report,files.mesh)
+                    raw=getattr(self.window,'su2_raw_mesh',None)
+                    self.last_mesh_hash=digest_of(raw) if raw is not None and digest_of(raw) in known else next(iter(known),None)
                     self.log(f'Available restart  {self.last.relative_to(self.folder).as_posix()}')
                     self._announce(files.report,result)
                 elif ('restart_output' in files.report and not self.series_last and not self.volume_last
@@ -611,10 +727,10 @@ class Job:
                     except Exception as exc:
                         self.surface_status['errors'].append(str(exc))
                         self.log('Surface output unavailable · '+str(exc))
-            self.log(f'SU2 · {self.phase} · exit {self.code}')
+            self.log(f'Run · {self.phase} · exit {self.code}')
         except Exception as exc:
             self.phase='Failed'
-            self.log(f'SU2 job failed · {exc}')
+            self.log(f'Run failed · {exc}')
             if self.process is not None:
                 # Keep the only stdout owner draining even if GUI delivery failed
                 # with a full queue. communicate() would compete for the same pipe.
@@ -645,10 +761,18 @@ class Job:
 
     def _latest(self):
         """(kind, arguments, options) of the newest result set, after every check that needs no volume data."""
+        if self.other_last and not self.active:
+            folder,report,path,name=self.other_last
+            if not su2_results.active(self.window) or not is_mesh_of(report,digest_of(self.window.su2_raw_mesh)):
+                raise ValueError('Load the matching mesh first.')
+            if not path.is_file():
+                raise ValueError('The result files changed. Review the run folder.')
+            if name=='adjoint':
+                return 'single',(path,),{}
+            return 'design',([('0',path)],),dict(moving=True)      # a design has moved points, not times
         if (not self.active and su2_results.active(self.window)
                 and len(self.window.su2_geometry[1].zones)>1):
-            if getattr(self.window,'su2_frames',None):
-                raise ValueError('Preserve the active time series before importing another result set.')
+
             if not self.zone_last:
                 self.discover()
             if not self.zone_last:
@@ -666,10 +790,9 @@ class Job:
             return 'zones',(paths,info(self.window)['selected']),dict(moving=moving)
         if not self.active and self.series_last:
             folder,report,frames=self.series_last
-            if not su2_results.active(self.window) or digest_of(self.window.su2_raw_mesh)!=report['sha256'][report['mesh']]:
+            if not su2_results.active(self.window) or not is_mesh_of(report,digest_of(self.window.su2_raw_mesh)):
                 raise ValueError('Load the matching time-series mesh first.')
-            if getattr(self.window,'su2_frames',None):
-                raise ValueError('Preserve the active time series before importing another.')
+
             if fixed_frames(folder,report)!=frames:
                 raise ValueError('The time-series file list changed. Review the run folder.')
             from .multiblock import checks
@@ -680,7 +803,7 @@ class Job:
         if not su2_results.active(self.window):
             raise ValueError('Load the matching mesh first.')
         path=self.last
-        expected=self.last_mesh_hash
+        expected=self.last_mesh_hash and [self.last_mesh_hash]
         receipt={}
         if self.volume_last:
             folder,report,path=self.volume_last
@@ -688,16 +811,18 @@ class Job:
                 raise ValueError('The volume result changed. Review the run folder.')
             from .multiblock import checks
             receipt=checks(folder,report,[path])
-            expected=report['sha256'][report['mesh']]
+            expected=input_hashes(report,report['mesh'])
         if expected:
-            if expected!=digest_of(self.window.su2_raw_mesh):
-                raise ValueError('The loaded mesh differs from the solver input.')
-        if getattr(self.window,'su2_frames',None):
-            raise ValueError('Save the active time series before loading a separate result through File.')
+            if digest_of(self.window.su2_raw_mesh) not in expected:
+                folder=self.volume_last[0] if self.volume_last else self.restart_folder or path.parent
+                raise ValueError(f'The result belongs to {_mesh_of(folder)}. The window shows '
+                                 f'{self.window.su2_geometry[2].name}. Load the mesh of the run first.')
         return 'single',(path,),receipt
 
     def _restarts(self,kind,values):
         """(folder, manifest, restart files) when the newest result set comes from restarts, else None."""
+        if self.other_last:
+            return None
         if kind=='zones' and self.zone_last:
             folder,report,files=*self.zone_last[:2],values[0]
         elif kind=='series' and self.series_last:
@@ -734,7 +859,15 @@ class Job:
             options=dict(options,volume_checks=receipts)
         elif not isinstance(choice.files,dict):
             options=receipts
-        return (choice.files,*values[1:]),options
+        files,joined=choice.files,choice.joined
+        if joined:      # the volume with the fields that only the restart holds
+            if isinstance(files,dict):
+                files={zone:joined.get(p,p) for zone,p in files.items()}
+            elif isinstance(files,list):
+                files=[(time,joined.get(p,p)) for time,p in files]
+            else:
+                files=joined.get(files,files)
+        return (files,*values[1:]),options
 
     def _tell(self,choice,source):
         """Say which file is on screen, and what a compact restart leaves out."""
@@ -742,6 +875,10 @@ class Job:
         lines.append(run_volumes.left_out(self.window)[1])
         for line in filter(None,lines):
             self.log(line+'\n')
+        note=lines[-1] or (choice.reason if choice else '')
+        if note:        # the list of notifications keeps it, a long line in the status bar does not
+            from su2flow_ui.view.results.graphics import results_notice
+            results_notice.tell(note)
 
     def _announce(self,report,restart):
         if any(p.suffix not in ('.dat','.csv') for p in run_volumes.flat(restart)):
@@ -757,8 +894,12 @@ class Job:
 
     def shown(self):
         """What Load latest shows. ``compared`` is false until the volume files were compared with the restart."""
+        if self.other_last:
+            folder,_,path,name=self.other_last
+            return dict(folder=folder.name,files=[path.relative_to(folder).as_posix()],count=1,
+                        volume=path.suffix=='.vtu',compared=True,reason='',design=None if name=='adjoint' else name)
         found=self.zone_last or self.series_last or self.volume_last
-        folder,files=(found[0],found[2]) if found else (self.restart_folder or (self.last and self.last.parent),self.last)
+        folder,files=(found[0],found[2]) if found else (self.result_folder(),self.last)
         if not files:
             return None
         restart=not self.volume_last and all(p.suffix in ('.dat','.csv') for p in run_volumes.flat(files))
@@ -772,9 +913,17 @@ class Job:
                     volume=choice.volume if choice else not restart,compared=bool(choice) or not restart,
                     reason=choice.reason if choice else '')
 
-    def load_result(self):
+    def allow(self,replace):
+        """A time series from other files is replaced only after a clear yes. Results of the runs can be loaded again."""
+        from .run_result_card import on_screen
+        if not replace and getattr(self.window,'su2_frames',None) and not on_screen(self.window):
+            raise ValueError(OTHER_FILES)
+
+    def load_result(self,replace=False):
         """Load the newest result set on the calling thread."""
         kind,values,options=self._latest()
+        self.allow(replace)
+        folder=self.shown()['folder']
         source=self._restarts(kind,values)
         choice=None
         if source:
@@ -782,11 +931,20 @@ class Job:
             self.choice=source[2],choice
             values,options=self._apply(choice,source,values,options)
         out=self._load(kind,values,options)
+        self._mark(folder)
         self._tell(choice,source)
         return out
 
+    def _mark(self,folder):
+        from .run_result_card import mark
+        mark(self.window,folder)
+
     def _load(self,kind,values,options):
         from . import desktop_series,desktop_zone_results,multiblock
+        if kind=='design':
+            with TemporaryDirectory(prefix='su2flow-convert-',ignore_cleanup_errors=True) as place:
+                rows=[(t,self._on_points(p,place)) for t,p in values[0]]
+                return desktop_series.load_series(self.window,rows,**options)
         if kind=='single':
             multiblock.verify(*values,options)
             return su2_results.load_snapshot(self.window,*values)
@@ -794,18 +952,60 @@ class Job:
                   series=desktop_series.load_series)[kind]
         return load(self.window,*values,**options)
 
-    async def import_result(self):
+    def _on_points(self,path,place):
+        return run_results.on_moved_points(path,self.window.su2_base,self.window.su2_geometry[1].zones[0].ndime,place)
+
+    async def import_result(self,replace=False):
         """load_result with the files read in a worker. Cancel returns None and changes nothing."""
+        await self.auto_loaded()
+        kind,values,options=self._latest()
+        self.allow(replace)
+        return await self._show(kind,values,options,self._restarts(kind,values),folder=self.shown()['folder'])
+
+    async def auto_loaded(self):
+        """Wait for the result that loads by itself after a run."""
+        task=self.auto
+        if task is not None and task is not asyncio.current_task() and not task.done():
+            await asyncio.wait([task])
+
+    async def import_stopped(self,folder,report,path,replace=False):
+        """Show what a stopped run has saved: a file, times, or the files of each zone. Continue keeps its own run."""
+        await self.auto_loaded()
+        if self.active or not su2_results.active(self.window):
+            raise ValueError('Load the matching mesh first, and wait for the active run.')
+        if run_results.files_of(folder,report,self.window.su2_raw_mesh)!=path:
+            raise ValueError('The mesh or the result files changed. Review the run folder.')
+        self.allow(replace)
+        kind,values,options=self._of(folder,report,path)
+        source=(folder,report,path) if all(p.suffix in ('.dat','.csv') for p in run_volumes.flat(path)) and not volume_only(report) else None
+        if await self._show(kind,values,options,source,False,folder.name) is not None:
+            name=run_volumes.label(self.choice[1].files if source else path)
+            self.log(f'Showing {name} from {folder.name}. The run was stopped, so it may not be converged. '
+                     'Continue From Latest Time does not use it.')
+
+    def _of(self,folder,report,files):
+        """(kind, arguments, options) for the loader, from the files that a run has saved."""
+        from .multiblock import checks
+        if isinstance(files,dict):
+            from .desktop_zone_results import info
+            zone,moving=info(self.window)['selected'],getattr(files,'moving','zone_volumes' in report)
+            if getattr(files,'frames',None):
+                return 'timeline',(files.frames,zone),dict(moving=moving,digests=files.digests,
+                                                           structural_zones=files.structural_zones)
+            return 'zones',(files,zone),dict(moving=moving)
+        if isinstance(files,list):
+            return 'series',(files,),dict(moving='motion_series' in report,volume_checks=checks(folder,report,(p for _,p in files)))
+        return 'single',(files,),checks(folder,report,[files])
+
+    async def _show(self,kind,values,options,source,current=True,folder=None):
         from . import import_worker
         from core.source_store import Cancelled
-        kind,values,options=self._latest()
-        source=self._restarts(kind,values)
         choice=None
         if source:
             choice=self._chosen(source[2])
             if choice is None:
                 try:
-                    choice=await import_worker.run(self.window,'SU2 solution','Comparing the volume with the restart…',
+                    choice=await import_worker.run(self.window,'Result','Comparing the volume with the restart…',
                                                    lambda host,cancelled,say:run_volumes.choose(host,*source,cancelled,say))
                 except Cancelled:
                     return import_worker.cancelled(self.window,run_volumes.label(source[2]))
@@ -813,16 +1013,22 @@ class Job:
             values,options=self._apply(choice,source,values,options)
         out=await self._import(kind,values,options)
         if out is not None:
-            self._tell(choice,source)
+            if folder:
+                self._mark(folder)
+            self._tell(choice,source if current else None)
         return out
 
     async def _import(self,kind,values,options):
         from . import desktop_series,desktop_zone_results,import_worker,multiblock
         from core.source_store import Cancelled
+        if kind=='design':
+            with TemporaryDirectory(prefix='su2flow-convert-',ignore_cleanup_errors=True) as place:
+                rows=[(t,await asyncio.to_thread(self._on_points,p,place)) for t,p in values[0]]
+                return await desktop_series.import_series(self.window,rows,**options)
         if kind=='single':
             if options:
                 try:
-                    await import_worker.run(self.window,'SU2 solution',f'Checking {values[0].name}…',
+                    await import_worker.run(self.window,'Result',f'Checking {values[0].name}…',
                                             lambda *_:multiblock.verify(*values,options))
                 except Cancelled:
                     return import_worker.cancelled(self.window,values[0].name)
@@ -831,49 +1037,128 @@ class Job:
                   series=desktop_series.import_series)[kind]
         return await load(self.window,*values,**options)
 
-def invoke(owner,**params):
+def _mesh_of(folder):
+    """The mesh file of a run, for a message."""
     try:
-        return app.window.su2_job.start(**params)
+        return json.loads((folder/'manifest.json').read_text(encoding='utf8'))['mesh'] or 'another mesh'
+    except (OSError,ValueError,KeyError,TypeError):
+        return 'another mesh'
+
+async def in_folder(owner):
+    """False when the project still has no folder. The question before the first run of a new project."""
+    from widgets.async_message_box import AsyncMessageBox
+    if not Project.instance().isTempProject:
+        return True
+    window=app.window
+    yes=QMessageBox.StandardButton.Yes
+    if await AsyncMessageBox().question(owner,'Save Required','The project must be saved before running the solver.\n'
+                                        'Would you like to save now?',yes|QMessageBox.StandardButton.Cancel)!=yes:
+        return False
+    if not await window._saveCurrentPage() or not await window._saveProjectAs():
+        return False
+    while window._windowCommandHost.loading() or getattr(window,'su2_transform_busy',False):
+        await asyncio.sleep(.05)        # the window reads the project again from its new folder
+    if not Project.loaded() or Project.instance().isTempProject or hasattr(Project.fileDB(),'su2_error'):
+        return False                    # the window has said why
+    return True
+
+def after_save(owner,start):
+    """start() at once, or after the project has got its folder. False when it was refused at once."""
+    if not Project.instance().isTempProject or app.window.su2_job.active:
+        return start(owner)
+    async def later():
+        if await in_folder(owner):
+            start(owner if isValid(owner) else app.window)
+    return asyncio.ensure_future(later())
+
+def invoke(owner,**params):
+    if params.get('mode')!='check':
+        return after_save(owner,lambda owner:_invoke(owner,**params))
+    return _invoke(owner,**params)
+
+def _invoke(owner,**params):
+
+    try:
+        if params.get('mode')=='direct' and 'session' not in params and not app.window.su2_job.active:
+            from . import check_list
+            if check_list.refused(app.window):
+                return None
+        return app.window.su2_job.start(ask=True,**params)
+    except input_folder.MissingInputs as exc:
+        session=params.get('session') or app.window.su2_document.session
+        if input_files.choose_missing(owner,session.case,exc):
+            return _invoke(owner,**params)
+    except MeshDiffers:
+        ask_mesh(app.window,lambda:invoke(owner,**params))
     except Exception as exc:
-        QMessageBox.warning(owner,'SU2 run',plain_text(exc))
+        from .run_page import warn
+        warn(owner,exc)
 
 def start(page,*_):
     invoke(page,mode='direct')
 
 def solver_only(page,*_):
-    path,_=QFileDialog.getOpenFileName(page,'Run saved SU2 configuration','','SU2 (*.cfg)')
+    path,_=QFileDialog.getOpenFileName(page,'Run saved case settings','','Case settings (*.cfg)')
     if path:
         try:
             session=Session()
             session.open(path)
             invoke(page,session=session,mode='direct')
         except Exception as exc:
-            QMessageBox.warning(page,'SU2 run',plain_text(exc))
+            QMessageBox.warning(page,'Run',plain_text(exc))
+
+async def review_deformed(window):
+    """The finished deformation of this project, beside the mesh of the case. Nothing changes before Replace mesh."""
+    try:
+        from .desktop_replace import browse
+        await browse(window)
+    except Exception as exc:
+        QMessageBox.warning(window,'Mesh deformation',plain_text(exc))
+
+def close_package(window):
+    dialog=getattr(window,'su2_package',None)
+    window.su2_package=None
+    if dialog is not None and isValid(dialog):
+        dialog.close()
+
+def solver_package(window):
+    """Case Tools > Solver package: check and direct runs. The other workflows are in Optimization > Run Optimization."""
+    from .design_package import Package
+    close_package(window)
+    dialog=QDialog(window)
+    dialog.setAttribute(Qt.WA_DeleteOnClose)
+    dialog.setWindowTitle('Solver package')
+    dialog.resize(460,440)
+    layout=QVBoxLayout(dialog)
+    dialog.package=Package(window.su2_document,('check','direct'))
+    layout.addWidget(dialog.package)
+    dialog.package.check.setDefault(True)         # Enter reviews, it does not add a file row
+    window.su2_package=dialog
+    dialog.show()
+    return dialog
 
 def install(cls):
     from . import desktop_console, desktop_residuals
     desktop_console.install()
     desktop_residuals.install()
+    from . import run_result_card
+    run_result_card.install()
+    from . import finish_notice
+    finish_notice.install(Job)
     init=cls.__init__
     def setup(window):
         window.su2_job=Job(window)
         init(window)
         async def load():
             try:
-                await window.su2_job.import_result()
+                await run_result_card.load(window,window.su2_job.import_result)
             except Exception as exc:
                 text=str(exc)
                 # After this task has ended, so the message box can run its own event loop.
-                QTimer.singleShot(0,lambda:QMessageBox.warning(window,'SU2 result',plain_text(text)))
-        window._ui.menuFile.addAction('Load latest SU2 run result',lambda:asyncio.create_task(load()))
-        window._ui.menuCaseTools.addAction('Check SU2 case',lambda:invoke(window,mode='check'))
-        async def review():
-            try:
-                from .desktop_replace import browse
-                await browse(window)
-            except Exception as exc:
-                QMessageBox.warning(window,'SU2 deformation',plain_text(exc))
-        window._ui.menuCaseTools.addAction('Review deformed mesh…',lambda:asyncio.create_task(review()))
+                QTimer.singleShot(0,lambda:QMessageBox.warning(window,'Result',plain_text(text)))
+        from . import file_menu
+        file_menu.add(window,'Load latest run result',lambda:asyncio.create_task(load()))
+        window._ui.menuCaseTools.addAction('Solver package…',lambda:solver_package(window))
     cls.__init__=setup
     opened=cls._projectOpened
     def restored(window):
@@ -892,7 +1177,11 @@ def install(cls):
         if window.su2_job.left_run:
             window.su2_job.task.cancel()        # it only follows the run, which goes on
         window.su2_job=Job(window)
-        return reset(window,*args,**kwargs)
+        close_package(window)                   # it shows the case of the project that closes
+        result=reset(window,*args,**kwargs)
+        from . import project_closed
+        project_closed.clear(window)
+        return result
     cls._resetForReload=reload
     close=cls._asyncCloseSteps
     def reading(window):
@@ -900,7 +1189,7 @@ def install(cls):
         host=getattr(window,'_windowCommandHost',None)
         if host is None or not host.loading():
             return False
-        QMessageBox.information(window,'SU2','SU2Flow is still reading the project. Try again when it is shown.')
+        QMessageBox.information(window,'SU2Flow','SU2Flow is still reading the project. Try again when it is shown.')
         return True
     async def closing(window,*args,**kwargs):
         if reading(window):
@@ -908,11 +1197,11 @@ def install(cls):
             return False
         if (window.su2_job.active and not window.su2_job.left_run) or getattr(window,'su2_transform_busy',False):
             window._closeState=CloseState.NONE
-            message=('Stop the active SU2 job before closing the project.' if window.su2_job.can_stop
-                     else 'SU2 is still ending and writing its files. Wait until it has ended, or choose Force Stop.'
+            message=('Stop the active run before closing the project.' if window.su2_job.can_stop
+                     else 'The solver is still ending and writing its files. Wait until it has ended, or choose Force Stop.'
                      if window.su2_job.phase=='Stopping'
                      else 'Wait for the active operation to finish before closing the project.')
-            QMessageBox.information(window,'SU2',plain_text(message))
+            QMessageBox.information(window,'SU2Flow',plain_text(message))
             return False
         return await close(window,*args,**kwargs)
     cls._asyncCloseSteps=closing
@@ -922,7 +1211,7 @@ def install(cls):
             return False
         job=window.su2_job
         if job.active or getattr(window,'su2_transform_busy',False):
-            QMessageBox.information(window,'SU2','Wait for the job to finish before moving its run folder.')
+            QMessageBox.information(window,'SU2Flow','Wait for the job to finish before moving its run folder.')
             return False
         done=await save(window,*args,**kwargs)
         if done and job.folder and Project.loaded():
@@ -936,7 +1225,7 @@ def install(cls):
         job=window.su2_job
         if job.active:
             progress.close()
-            QMessageBox.information(window,'SU2','Wait for the job to finish before saving a copy.')
+            QMessageBox.information(window,'SU2Flow','Wait for the job to finish before saving a copy.')
             return False
         done=await write(window,path,progress)
         if done and window.su2_job is job and not job.active:
@@ -946,6 +1235,8 @@ def install(cls):
         return done
     cls._writeProjectAs=write_as
     page=ProcessInformationPage
+    from . import run_page
+    run_page.install(page)
     original_table=page._updateStatusTable
     def table(self):
         job=getattr(app.window,'su2_job',None)
@@ -974,16 +1265,20 @@ def install(cls):
             rows[-2]=('Volume result',path.name,str(path))
         if job.series_last:
             frames=job.series_last[2]
-            title=next(title for key,title in [('inlet_step','Inlet results'),('heat_step','Thermal results'),
-                                               ('flow_step','Flow results'),('wrapper_step','Formula results'),('motion_series','Moving volumes')] if key in job.series_last[1])
+            title=next((title for key,title in [('inlet_step','Inlet results'),('heat_step','Thermal results'),
+                                               ('flow_step','Flow results'),('wrapper_step','Formula results'),('motion_series','Moving volumes')] if key in job.series_last[1]),'Time results')
             rows[-2]=(title,f'{len(frames)} frames',f'{frames[0][0]} to {frames[-1][0]} s')
         if job.zone_last:
             paths=job.zone_last[2]
             rows[-2]=('Moving volumes' if 'zone_volumes' in job.zone_last[1] else 'Restart',f'{len(paths)} zone files',' · '.join(f'{k} {p.name}' for k,p in paths.items()))
-            if hasattr(paths,'digests'):
+            if getattr(paths,'digests',None):
                 frames=paths.frames
                 summary=f'{len(frames)} times · {frames[0][0]} to {frames[-1][0]} s' if frames else 'Steady'
                 rows[-2]=('Moving multiblock' if paths.moving else 'Multiblock',f'{len(paths)} zones',summary)
+            elif getattr(paths,'frames',None):
+                frames=paths.frames
+                rows[-2]=('Moving volumes' if paths.moving else 'Time results',f'{len(paths)} zones',
+                          f'{len(frames)} times · {frames[0][0]} to {frames[-1][0]} s')
         if job.optimizer:
             details=' · '.join(f"{value} {key.replace('_',' ')}" for key,value in job.optimizer.items()
                               if key in ('iterations','function_evaluations','gradient_evaluations'))
@@ -1008,13 +1303,16 @@ def install(cls):
             enabled=job.can_stop
             self._ui.cancelCalculation.setEnabled(enabled)
             self._ui.saveAndStopCalculation.setEnabled(enabled)
-        self._ui.saveAndStopCalculation.setText('Save and Stop\n(keep completed checkpoints)')
+        run_page.buttons(self,job)
         self._ui.id.setText(str(job.process.pid) if job.process else '-')
         self._ui.createTime.setText(job.started or '-')
         if not job.active and self._runningMode!=RunningMode.BATCH_RUNNING_MODE:
             for button in (self._ui.generateAndRun,self._ui.runSolverOnly):
                 button.setEnabled(True)
-                button.setToolTip('Use SU2 8.6.0 in an isolated project run folder.')
+                button.setToolTip('Use the solver in an isolated project run folder.')
+            if self.isVisible():
+                from . import check_list
+                self._ui.generateAndRun.setToolTip(check_list.first_error(job.window) or self._ui.generateAndRun.toolTip())
             checkpoint,problem=transient_restart.checkpoint_hint(job.series_last)
             document=getattr(job.window,'su2_document',None)
             transient=bool(document and document.session.case.get('TIME_DOMAIN').value)
@@ -1030,10 +1328,12 @@ def install(cls):
                     f"Increase TIME_ITER above {checkpoint['steps']} to continue the verified flow run."
                     if checkpoint else 'No verified checkpoint of a time-dependent run is available.')
             else:
-                text=problem or ('Continue from the last steady SU2 restart in this session.' if job.last
+                text=problem or ('Continue from the last steady restart in this session.' if job.last
                                  else 'No completed steady restart in this session.')
             self._ui.continueFromLatest.setToolTip(text)
+        run_page.show(self)
     page._updateStatus=status
+    input_files.install(page)
     page._startCalculationClicked=start
     page._runSolverOnlyClicked=solver_only
     page._continueSimulationClicked=lambda self,*_:invoke(self,mode='direct',resume=True)
@@ -1048,11 +1348,11 @@ def install(cls):
             if not project.isTempProject and not await project.saveInBackground(report=False):
                 await project.waitForBackgroundSaves()      # a newer save took its place
             if app.window.su2_job is job and job.stop():
-                job.log('Only existing SU2 checkpoints are kept. Save the project before closing.')
+                job.log('Only existing checkpoints are kept. Save the project before closing.')
                 from .desktop_force_stop import watch
                 watch(self,app.window)
         except Exception as exc:
-            QMessageBox.warning(self,'SU2 stop',plain_text(exc))
+            QMessageBox.warning(self,'The solver stop',plain_text(exc))
     def save_stop(self,*_):
         job=app.window.su2_job
         running=getattr(self,'su2_save_stop',None)

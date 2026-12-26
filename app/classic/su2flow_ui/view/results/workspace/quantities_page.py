@@ -28,6 +28,7 @@ from typing import Callable, Optional
 
 import qasync
 from PySide6.QtCore import Qt
+from su2flow_ui.view.widgets.narrow_widgets import chevronInText
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QFileDialog,
                                QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QMenu,
                                QPushButton, QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem,
@@ -40,6 +41,7 @@ from su2flow_ui.view.results.workspace import quantity_forms as forms
 from su2flow_ui.view.widgets.layout_items import layoutAt
 from su2flow_ui.view.results.not_saved import showNotSaved
 from su2flow_ui.view.results.path_label import PathLabel
+from su2flow import report_feedback
 
 logger = logging.getLogger(__name__)
 
@@ -236,6 +238,7 @@ class QuantitiesPage(QWidget):
         self._result: Optional[qc.QuantityResult] = None
         self._results_by_name = {}
         self._lastValues = {}
+        self._messages_by_name = {}         # why the last Compute of a report gave no table
         self._sections = []
 
         outer = QVBoxLayout(self)
@@ -323,6 +326,7 @@ class QuantitiesPage(QWidget):
             act.triggered.connect(lambda _c=False, k=kind: self.newDefinition(k))
             self._newActions[kind] = act
         self._newButton.setMenu(menu)
+        chevronInText(self._newButton)      # its text ends in the arrow: one arrow only
         head.addWidget(self._newButton)
         lay.addLayout(head)
         self._definitions = QTableWidget(0, 4)
@@ -332,7 +336,8 @@ class QuantitiesPage(QWidget):
         self._definitions.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._definitions.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._definitions.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._definitions.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self._definitions.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self._definitions.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self._definitions.verticalHeader().setVisible(False)
         self._definitions.currentCellChanged.connect(lambda r, *_: self._rowSelected(r))
         self._definitions.cellDoubleClicked.connect(lambda r, c: self.openSelected())
@@ -399,6 +404,11 @@ class QuantitiesPage(QWidget):
         row.addWidget(self._include)
         row.addStretch(1)
         lay.addLayout(row)
+        self._exportNote = QLabel()     # what the last export or copy did, beside its buttons
+        self._exportNote.setObjectName('results.quantities.export.message')
+        self._exportNote.setWordWrap(True)
+        self._exportNote.hide()
+        lay.addWidget(self._exportNote)
         self._exportBox = box
         self._body.addWidget(box)
 
@@ -435,6 +445,8 @@ class QuantitiesPage(QWidget):
             logger.exception('quantities: new definition failed')
             self._status.setText(errorText(exc))
             return None
+        for cache in (self._results_by_name, self._lastValues, self._messages_by_name):
+            cache.pop(entry.name, None)         # a removed report may have had this name
         self.refresh(select=entry.name)
         self.showTab('qty')
         populate = getattr(self._workspace, '_populate', None)
@@ -498,10 +510,11 @@ class QuantitiesPage(QWidget):
             t.setItem(i, 1, QTableWidgetItem(_TITLES.get(e.kind, str(e.kind))))
             t.setItem(i, 2, QTableWidgetItem(qc.onText(e.kind, e.options)))
             last = self._lastValues.get(e.name) or e.options.get('lastValue') or self.tr('not computed yet')
-            t.setItem(i, 3, QTableWidgetItem(str(last)))
+            self._setLastValue(i, str(last))
             if keep and e.name == keep:
                 target = i
         t.blockSignals(False)
+        self._fitDefinitions()
         if target >= 0:
             t.setCurrentCell(target, 0)
             if self._current is None or self._current.name != self._entries[target].name:
@@ -510,6 +523,19 @@ class QuantitiesPage(QWidget):
                 self._current = self._entries[target]
         else:
             self._select(None)
+
+    def _setLastValue(self, row: int, text: str):
+        item = QTableWidgetItem(text)
+        item.setToolTip(text)
+        self._definitions.setItem(row, 3, item)
+
+    def _fitDefinitions(self):
+        """The list is as high as its reports, up to six rows."""
+        t = self._definitions
+        rows = sum(t.rowHeight(i) for i in range(min(t.rowCount(), 6))) or t.verticalHeader().defaultSectionSize()
+        bar = t.horizontalScrollBar()
+        t.setFixedHeight(t.horizontalHeader().sizeHint().height() + rows + 2 * t.frameWidth()
+                         + (bar.sizeHint().height() if bar.isVisible() else 0))
 
     def _rowSelected(self, row: int):
         if 0 <= row < len(self._entries):
@@ -555,6 +581,12 @@ class QuantitiesPage(QWidget):
             self.showResult(self._result)
         else:
             self._clearResult()
+            reason = self._messages_by_name.get(entry.name)
+            if reason:
+                self._showReason(reason)
+            else:
+                self._showStatus(self.tr('Press Compute to show the table.') if entry.options.get('lastValue')
+                                 else self.tr('Not computed yet.'), top=True)
 
     def _formChanged(self, key):
         e = self._current
@@ -606,26 +638,25 @@ class QuantitiesPage(QWidget):
             return None
         self._saveCurrent()
         self._compute.setEnabled(False)
-        self._status.setText(self.tr('Computing…'))
+        self._messages_by_name.pop(e.name, None)
+        report_feedback.mark(self._form, '')
+        self._showStatus(self.tr('Computing…'))
         asked = dict(e.options)         # the form stays usable while the calculation runs
         overTime = qc.flag(asked.get('overTime'), False)
         try:
             result = await qc.compute(e.kind, asked, overTime=overTime)
         except (qc.QuantityRefusal, ReportError) as exc:
-            self._clearResult()
-            self._status.setText(errorText(exc) if isinstance(exc, ReportError) else str(exc))
+            self._failed(e, errorText(exc) if isinstance(exc, ReportError) else str(exc))
             return None
         except Exception as exc:          # shown, never swallowed silently
             logger.exception('quantities: compute failed')
-            self._clearResult()
-            self._status.setText(errorText(exc))
+            self._failed(e, errorText(exc))
             return None
         finally:
             self._compute.setEnabled(True)
         if qc.inputs(asked) != qc.inputs(e.options):
-            if self._current is e:
-                self._status.setText(self.tr('The definition changed during the calculation. The result was not '
-                                             'kept. Compute again.'))
+            self._failed(e, self.tr('The definition changed during the calculation. The result was not '
+                                    'kept. Compute again.'))
             return None
         self._results_by_name[e.name] = result
         if result.lastValue:
@@ -642,8 +673,28 @@ class QuantitiesPage(QWidget):
             self.showResult(result)
             row = self._definitions.currentRow()
             if 0 <= row < self._definitions.rowCount():
-                self._definitions.setItem(row, 3, QTableWidgetItem(result.lastValue or ''))
+                self._setLastValue(row, result.lastValue or '')
         return result
+
+    def _failed(self, entry, reason: str):
+        """This report has no table now, and this is why. Another report on screen is left alone."""
+        self._results_by_name.pop(entry.name, None)
+        self._messages_by_name[entry.name] = reason
+        if self._current is not None and self._current.name == entry.name:
+            self._clearResult()
+            self._showReason(reason)
+
+    def _showReason(self, reason: str):
+        self._showStatus(reason, top=True)
+        report_feedback.mark(self._form, reason)
+
+    def _showStatus(self, text: str, top: bool = False):
+        """The message line: directly under Compute for a reason, below the summary for the notes of a table."""
+        lay = self._definitionBox.layout()
+        box = getattr(self, '_messageBox', self._status)
+        lay.removeWidget(box)
+        lay.insertWidget(1 if top else lay.indexOf(self._summary) + 1, box)
+        self._status.setText(text)
 
     def _clearResult(self):
         self._result = None
@@ -672,13 +723,14 @@ class QuantitiesPage(QWidget):
         notes = list(result.notes)
         if qc.flag(self._current.options.get('overTime') if self._current else False) and result.series:
             notes.insert(0, self.tr('{0} written times; Export writes one row per time.').format(len(result.series)))
-        self._status.setText('\n'.join(notes))
+        report_feedback.mark(self._form, '')
+        self._showStatus('\n'.join(notes))
 
     def result(self) -> Optional[qc.QuantityResult]:
         return self._result
 
     # ---- export ---------------------------------------------------------- #
-    def tableText(self, fmt: Optional[str] = None) -> str:
+    def tableText(self, fmt: Optional[str] = None, head: bool = False) -> str:
         e, r = self._current, self._result
         if e is None or r is None:
             return ''
@@ -688,9 +740,15 @@ class QuantitiesPage(QWidget):
             precision = int(float(o.get('exportPrecision') or 6))
         except ValueError:
             precision = 6
-        return qc.exportText(headers, units, rows, fmt_=fmt or o.get('exportFormat') or 'csv',
-                             precision=precision, header=qc.flag(o.get('exportHeader'), True),
+        fmt = fmt or o.get('exportFormat') or 'csv'
+        header = qc.flag(o.get('exportHeader'), True)
+        text = qc.exportText(headers, units, rows, fmt_=fmt, precision=precision, header=header,
                              unitsRow=qc.flag(o.get('exportUnits'), True))
+        if head and header:     # a file says what it holds; the clipboard takes the table alone
+            from su2flow.report_export import headed, heading
+            from su2flow_ui.app import app
+            text = headed(text, fmt, heading(app.window, e.kind, o, r, name=e.name))
+        return text
 
     def _exportWarning(self) -> str:
         e, r = self._current, self._result
@@ -701,13 +759,18 @@ class QuantitiesPage(QWidget):
                            'every written time.')
         return ''
 
+    def _sayExport(self, text):
+        self._status.setText(text)
+        self._exportNote.setText(text)
+        self._exportNote.setVisible(bool(text))
+
     def copyTable(self) -> bool:
         warning = self._exportWarning()
         if warning:
             self._status.setText(warning)
             return False
         QApplication.clipboard().setText(self.tableText())
-        self._status.setText(self.tr('Table copied to the clipboard.'))
+        self._sayExport(self.tr('Table copied to the clipboard.'))
         return True
 
     def exportTable(self, path: Optional[str] = None) -> Optional[Path]:
@@ -727,12 +790,12 @@ class QuantitiesPage(QWidget):
                 return None
         out = Path(path)
         try:
-            report_runner.writeTextFile(out, self.tableText(fmt))   # W4 A2: the bytes reports.export writes (LF)
+            report_runner.writeTextFile(out, self.tableText(fmt, head=True))   # W4 A2: the bytes reports.export writes (LF)
         except OSError as exc:
-            self._status.setText(self.tr('Export failed: {0}').format(exc))
+            self._sayExport(self.tr('Export failed: {0}').format(exc))
             return None
         self._saveCurrent()
-        self._status.setText(self.tr('Written {0}').format(out))
+        self._sayExport(self.tr('Written {0}').format(out))
         return out
 
     # ---- legacy raw-output display (report_runner.runReport) ------------- #
@@ -879,7 +942,7 @@ def _renameCurrent(self, name: str) -> Optional[str]:
         self._status.setText(self.tr('Rename refused: {0}').format(_refusalText(exc)))
         return None
     if new != old:
-        for cache in (self._results_by_name, self._lastValues):
+        for cache in (self._results_by_name, self._lastValues, self._messages_by_name):
             if old in cache:
                 cache[new] = cache.pop(old)
         self._current = None          # re-selected (and re-titled) under its new name
@@ -1003,12 +1066,20 @@ def _buildDefinitionBoxWithDetails(self):
     self._details.setMaximumHeight(180)
     self._details.hide()
     self._detailsButton.toggled.connect(self._detailsToggled)
-    at = lay.indexOf(self._status) + 1
+    # The message and its details move together, see _showStatus.
+    at = lay.indexOf(self._status)
+    lay.removeWidget(self._status)
+    self._messageBox = QWidget()
+    self._messageBox.setObjectName('results.quantities.message')
+    stack = QVBoxLayout(self._messageBox)
+    stack.setContentsMargins(0, 0, 0, 0)
+    stack.addWidget(self._status)
     row = QHBoxLayout()
     row.addWidget(self._detailsButton)
     row.addStretch(1)
-    lay.insertLayout(at, row)
-    lay.insertWidget(at + 1, self._details)
+    stack.addLayout(row)
+    stack.addWidget(self._details)
+    lay.insertWidget(at, self._messageBox)
 
 
 def _detailsToggled(self, on):
@@ -1037,8 +1108,8 @@ async def _computeCurrentWithFeedback(self):
     form = self._form
     if self._current is not None and form is not None and form.hasInputErrors():
         self.showErrorDetails('')
-        self._status.setText(self.tr('Fix the highlighted input first: {0}').format(
-            ' '.join(form.inputErrors().values())))
+        self._showStatus(self.tr('Fix the highlighted input first: {0}').format(
+            ' '.join(form.inputErrors().values())), top=True)
         return None
     self.showErrorDetails('')
     seen = []

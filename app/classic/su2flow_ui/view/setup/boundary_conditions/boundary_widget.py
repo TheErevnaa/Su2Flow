@@ -18,6 +18,7 @@ class BoundaryWidget(QWidget):
 
         self._rname = rname
         self._bcid = bcid
+        self._line = ''         # a resize can come before the line is known
 
         self._ui.name.setText(bcname)
         self._showType()
@@ -39,9 +40,23 @@ class BoundaryWidget(QWidget):
 
     def _showType(self):
         from su2flow.desktop_boundary import line
-        text, tip = line(self._rname, self.bcname())
-        self._ui.type.setText(text)
+        self._line, tip = line(self._rname, self.bcname())
+        self._fit()
         self._ui.type.setToolTip(tip)
+        self._ui.name.setToolTip(tip)
+
+    def text(self):
+        """The whole line below the name, also when the list is narrow."""
+        return self._line
+
+    def _fit(self):
+        from su2flow.type_menu import fit
+        margins = self.layout().contentsMargins()
+        fit(self._ui.type, self._line, self.width() - margins.left() - margins.right())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit()
 
     def _connectSignalsSlots(self):
         self.customContextMenuRequested.connect(self._popupRequested)

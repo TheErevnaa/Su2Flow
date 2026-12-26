@@ -317,6 +317,7 @@ class LegendPopup(QFrame):
             texts = map(numberText, legend_units.shownRange(graphic, graphic.rangeMin, graphic.rangeMax))
         for edit, text in zip((self._min, self._max), texts):
             edit.setText(text)
+        self._markRange()
 
     def _syncMode(self):
         """The mode box, the hidden auto flag and the badge follow the graphic."""
@@ -350,6 +351,7 @@ class LegendPopup(QFrame):
 
     def _typed(self, _text=''):
         """Typing Min or Max is a custom range: show it at once, no un-ticking first."""
+        self._markRange()
         index = self._mode.findData(RM.CUSTOM)
         if self._mode.currentIndex() != index:
             self._mode.blockSignals(True)
@@ -397,6 +399,15 @@ class LegendPopup(QFrame):
         if not self.setRange(self._min.text(), self._max.text()):
             logger.debug('Legend range rejected: %r..%r', self._min.text(), self._max.text())
             self._syncMode()      # half-typed or reversed: the box falls back to the real mode
+            self._markRange(*RM.rangeProblem(self._min.text(), self._max.text()))
+
+    def _markRange(self, low='', high=''):
+        """The reason at the box; the picture keeps its range until both numbers fit."""
+        from su2flow.field_errors import state
+        for edit, message in ((self._min, low), (self._max, high)):
+            if message or edit.property('su2_error'):
+                edit.setProperty('su2_help', self.tr('Type a value to use a custom range.'))
+                state(edit, message)
 
     def _editClicked(self):
         self.close()

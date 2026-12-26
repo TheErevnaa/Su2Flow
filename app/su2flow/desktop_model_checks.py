@@ -1,6 +1,9 @@
 """The checks and the configuration preview on the last tab of a model dialog."""
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QGroupBox, QListWidget, QListWidgetItem, QSplitter, QTextEdit, QVBoxLayout, QWidget
+from su2flow_ui.view.theming import status_colors
+from su2flow_ui.view.theming.live import onThemeChanged
 from .boundary_names import shown
 
 
@@ -24,20 +27,27 @@ class ModelChecks(QWidget):
             box.addWidget(widget)
             splitter.addWidget(group)
         splitter.setSizes([150, 350])
+        onThemeChanged(self, self._colour)
 
-    def _add(self, text, colour):
+    def _add(self, text, tone):
         item = QListWidgetItem(shown(text))
-        item.setForeground(colour)
+        item.setData(Qt.UserRole, tone)
+        item.setForeground(QColor(getattr(status_colors, tone)()))
         self.validation_list.addItem(item)
 
+    def _colour(self):
+        for row in range(self.validation_list.count()):
+            item = self.validation_list.item(row)
+            item.setForeground(QColor(getattr(status_colors, item.data(Qt.UserRole))()))
+
     def addValidationError(self, text):
-        self._add(text, Qt.red)
+        self._add(text, 'danger')
 
     def addValidationWarning(self, text):
-        self._add(text, Qt.darkYellow)
+        self._add(text, 'warning')
 
     def addValidationSuccess(self, text):
-        self._add(text, Qt.darkGreen)
+        self._add(text, 'success')
 
     def clearValidation(self):
         self.validation_list.clear()

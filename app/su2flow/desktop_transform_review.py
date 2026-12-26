@@ -9,7 +9,7 @@ HEAD = ('Change', 'Zone', 'Setting', 'Current', 'After the edit', 'Reason')
 class Review(QDialog):
     def __init__(self, parent, message, rows):
         super().__init__(parent)
-        self.setWindowTitle('SU2 mesh')
+        self.setWindowTitle('Mesh')
         self.rows = rows
         layout = QVBoxLayout(self)
         text = QLabel(message)

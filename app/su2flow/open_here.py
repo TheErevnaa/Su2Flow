@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 TITLE = 'FoamMesh'
 PROJECT = '.su2flow'
-RUNNING = ('SU2 is working in this window, so the mesh stays as it is. Wait until the run ends or stop it. '
+RUNNING = ('The solver is working in this window, so the mesh stays as it is. Wait until the run ends or stop it. '
            'Then open the file again.')
 
 
@@ -60,6 +60,7 @@ def waiting(window):
                 or not window._loadingOverlay.isHidden() or QApplication.activeModalWidget() is not None
                 or current(window) is not None or getattr(window, 'su2_transform_busy', False)
                 or getattr(window, '_fileActionsDisabled', None) or window._closeState != CloseState.NONE
+                or getattr(window, '_closeRunning', False)
                 or host is not None and host.loading())
 
 
@@ -218,6 +219,8 @@ class Arrivals:
         if reply != button.Yes:
             return False
         before = project()
+        if getattr(window, '_closeRunning', False):
+            return False
         if not await window._asyncClose(CloseType.CLOSE_PROJECT):
             app.clearPendingProjectAction()
             return False

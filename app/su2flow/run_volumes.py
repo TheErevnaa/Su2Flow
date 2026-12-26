@@ -10,6 +10,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -28,6 +29,8 @@ class Choice:
     reason: str = ''            # why the restart is shown although volume files are there
     points: int = 0
     marks: dict = field(default_factory=dict)
+    joined: dict = field(default_factory=dict)      # volume -> private copy that also holds what only the restart has
+    keep: object = None         # the folder of these copies
 
     def current(self):
         """False after one of the compared files changed."""
@@ -75,10 +78,7 @@ def _formats(case, scope):
             or str(case.get('SOLVER', scope).value).startswith('FEM_')):
         return []           # element solutions have their own reader for the restart
     names = case.get('OUTPUT_FILES', scope).value or ()
-    found = list(dict.fromkeys(WRITERS[k] for k in names if k in WRITERS))
-    if found and case.get('SOLVER', scope).value == 'ELASTICITY':
-        raise ValueError('A structural volume holds displaced points, so it cannot be compared with the restart.')
-    return found
+    return list(dict.fromkeys(WRITERS[k] for k in names if k in WRITERS))
 
 
 def candidates(folder, report, restart):
@@ -122,6 +122,9 @@ def _single(folder, report, restart, case):
                     recorded = {t: p for t, p in discover(folder, report)} if 'fixed_volumes' in report else {}
                 volume = recorded.get(time)
                 volume = volume if volume is not None and volume.name == 'Internal.vtu' else None
+                if volume is None and (folder/(prefix+index+ext)).is_file():
+                    raise ValueError(f'{prefix+index+ext} has no list of its files from the end of the run. '
+                                     'Add PARAVIEW to the output files')
             else:
                 volume = folder/(prefix+index+ext)
                 volume = volume if volume != path and is_output(folder, report, volume) else None
@@ -209,14 +212,17 @@ def _columns(data):
 
 
 def compare(restart, volume, tolerance):
-    """'' when the volume repeats every restart value at every point. Else the reason."""
+    """'' when the volume repeats the restart values that it holds at every point. Else the reason."""
     a, b = _columns(restart), _columns(volume)
-    lacking = [k for k in a if k not in b]
-    if lacking:
-        return ('it does not hold ' + ', '.join(lacking) + ', so the two files cannot be compared. '
-                'Add SOLUTION to VOLUME_OUTPUT')
-    for name, x in a.items():
-        y = b[name]
+    common = [k for k in a if k in b]
+    if not common:
+        return ('it does not hold ' + ', '.join(a) + ', so the two files cannot be compared. '
+                'Add SOLUTION to VOLUME_OUTPUT, or turn off Compact Restart Files')
+    if len(common) < len(a) and not any(np.ptp(a[k]) for k in common):
+        return ('it holds only ' + ', '.join(common) + ' of the restart, which is the same everywhere and shows no difference. '
+                'Add SOLUTION to VOLUME_OUTPUT, or turn off Compact Restart Files')
+    for name in common:
+        x, y = a[name], b[name]
         if not np.isfinite(x).all() or not np.isfinite(y).all():
             return f'{name} holds values that are not finite'
         if x.shape != y.shape or not np.allclose(x, y, rtol=tolerance, atol=1e-37):
@@ -228,6 +234,33 @@ def adds(restart, volume):
     """True when the volume holds fields the restart lacks. The zero Z of a 2D vector is no field."""
     a, b = _columns(restart), _columns(volume)
     return any(k not in a and not (k.endswith('_z') and k[:-2]+'_x' in a) for k in b)
+
+
+def join(restart, volume, path, folder):
+    """A private copy of the volume with the fields that only the restart holds. None when it lacks nothing."""
+    from vtk.util.numpy_support import numpy_to_vtk
+    from vtkmodules.vtkIOXML import vtkXMLUnstructuredGridWriter
+    from .external_volume import _content, _sign
+    a, b = _columns(restart), _columns(volume)
+    lacking = [k for k in a if k not in b]
+    if not lacking:
+        return None
+    whole = volume.NewInstance()
+    whole.ShallowCopy(volume)
+    for name in lacking:
+        array = numpy_to_vtk(np.ascontiguousarray(a[name]), deep=True)
+        array.SetName(name)
+        whole.GetPointData().AddArray(array)
+    target = Path(folder)/str(len(list(Path(folder).iterdir())))/(path.stem+'.vtu')
+    target.parent.mkdir()
+    writer = vtkXMLUnstructuredGridWriter()
+    writer.SetFileName(str(target))
+    writer.SetInputData(whole)
+    writer.SetHeaderTypeToUInt64()
+    if not writer.Write() or writer.GetErrorCode():
+        raise ValueError('The fields of the restart cannot be added. Check the free disk space.')
+    _sign(target, path, _content(path))     # the copy names the file of the run, for its units
+    return target
 
 
 def _parts(window, restart, volume):
@@ -257,7 +290,8 @@ def choose(window, folder, report, restart, cancelled=None, say=None):
         receipts = getattr(volume, 'digests', None)
         if receipts is None:
             receipts = multiblock.checks(folder, report, flat(volume))
-        points, more = 0, False
+        points, more, joined = 0, False, {}
+        keep = TemporaryDirectory(prefix='su2flow-convert-', ignore_cleanup_errors=True)
         for place, base, zone, a, b in _parts(window, restart, volume):
             source_store.check_cancel(cancelled)
             if say:
@@ -272,6 +306,11 @@ def choose(window, folder, report, restart, cancelled=None, say=None):
                 first = read(a, base, zone, None)
                 problem = compare(first, data, TOLERANCE.get(b.suffix.lower(), TEXT))
                 more = more or adds(first, data)
+                lacking = [k for k in _columns(first) if k not in _columns(data)]
+                if not problem and lacking and getattr(volume, 'digests', None) is not None:
+                    problem = 'it does not hold ' + ', '.join(lacking) + '. Add SOLUTION to VOLUME_OUTPUT'
+                elif not problem and (copy := join(first, data, b, keep.name)):
+                    joined[b] = copy
             if problem:
                 out.reason = f'{label(b)} is not shown{" for "+place if place else ""}: {problem}.'
                 return out
@@ -281,7 +320,7 @@ def choose(window, folder, report, restart, cancelled=None, say=None):
         if not out.current():
             out.reason = f'{label(volume)} is not shown: a file changed while the two were compared.'
             return out
-        return Choice(volume, True, points=points, marks=out.marks)
+        return Choice(volume, True, points=points, marks=out.marks, joined=joined, keep=keep)
     except source_store.Cancelled:
         raise
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as exc:
@@ -332,6 +371,8 @@ def left_out(window, region=None):
             return (), ''
         run = run_of(window, region)
         case, path = run.case, run.path
+        if str(case.value('MATH_PROBLEM')) not in ('DIRECT', 'None'):
+            return (), ''       # an adjoint restart holds adjoint values
         if str(case.value('WRT_RESTART_COMPACT')).upper() not in ('TRUE', 'YES', '1'):
             return (), ''
         blocks = window.su2_blocks
@@ -344,7 +385,7 @@ def left_out(window, region=None):
             return (), ''       # the heat flux is written only on request
     except (Unknown, AttributeError, KeyError, OSError, StopIteration, TypeError, ValueError):
         return (), ''
-    advice = ('Turn off Compact Restart Files (WRT_RESTART_COMPACT= NO)' if 'PARAVIEW' in outputs or group == 'STRESS' else
+    advice = ('Turn off Compact Restart Files (WRT_RESTART_COMPACT= NO)' if 'PARAVIEW' in outputs else
               'Add PARAVIEW to OUTPUT_FILES or turn off Compact Restart Files (WRT_RESTART_COMPACT= NO)')
     if groups and group not in groups:
         advice += f', with {group} in VOLUME_OUTPUT'

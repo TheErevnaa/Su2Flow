@@ -5,7 +5,8 @@
 su2flow.desktop_boundary holds the forms that the buttons open and writes the configuration.
 """
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt
-from PySide6.QtWidgets import QMessageBox, QStyle, QStyleOptionViewItem, QTreeWidgetItem
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QMessageBox, QStyle, QStyleOptionViewItem, QTreeWidgetItem, QWidget
 
 from su2flow_ui.app import app
 from su2flow_ui.coredb import coredb
@@ -46,6 +47,7 @@ class BoundaryItem(QTreeWidgetItem):
         parent.addChild(self)
 
         self.setCheckState(0, Qt.CheckState.Checked)
+        self.setToolTip(0, 'Show or hide this boundary in the picture')
 
     def __lt__(self, other):
         return self.bcname().lower() < other.bcname().lower()
@@ -94,6 +96,13 @@ class BoundaryConditionsPage(ContentPage):
         super().__init__(parent)
         self._ui = Ui_BoundaryConditionsPage()
         self._ui.setupUi(self)
+        from su2flow_ui.view.widgets.flow_layout import FlowLayout
+        row, flow = self._ui.horizontalLayout, FlowLayout()     # a button that does not fit starts a new line
+        row.removeItem(self._ui.horizontalSpacer)
+        row.addLayout(flow, 1)
+        for button in (self._ui.copy, self._ui.changeType, self._ui.edit):
+            row.removeWidget(button)
+            flow.addWidget(button)
 
         self._boundaries: dict[str, BoundaryItem] = {}
         self._ui.boundaries.setSortingEnabled(True)
@@ -113,6 +122,10 @@ class BoundaryConditionsPage(ContentPage):
         tree = self._ui.boundaries
         self._ui.filter.textChanged.connect(self._filterChanged)
         tree.itemDoubleClicked.connect(self._doubleClicked)
+        if isinstance(tree, QWidget):       # Enter on a row is Edit
+            for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                QShortcut(QKeySequence(key), tree, context=Qt.ShortcutContext.WidgetShortcut).activated.connect(
+                    lambda: self._ui.edit.isEnabled() and self._open())
         tree.itemChanged.connect(self._itemChanged)
         tree.currentItemChanged.connect(self._onSelectedBoundaryChanged)
         tree.verticalScrollBar().valueChanged.connect(self._buildVisibleRows)
@@ -121,7 +134,6 @@ class BoundaryConditionsPage(ContentPage):
         self._ui.copy.clicked.connect(lambda: self._open(copying=True))
         self._ui.edit.clicked.connect(lambda: self._open())
         self._ui.changeType.clicked.connect(lambda: self._open(choose=True))
-        self._ui.customBC.clicked.connect(lambda: self._open(python=True))
         Project.instance().solverStatusChanged.connect(self._updateEditEnabled)
 
     def _open(self, item=None, **how):
@@ -129,7 +141,7 @@ class BoundaryConditionsPage(ContentPage):
         open_form(self, item, **how)
 
     def _rowMenu(self, bcid, point):
-        self._open(self._boundaries.get(str(bcid)), choose=True)
+        self._open(self._boundaries.get(str(bcid)), choose=True, at=point)
 
     def _load(self):
         tree = self._ui.boundaries
@@ -172,9 +184,8 @@ class BoundaryConditionsPage(ContentPage):
         running = WorkflowAPIFacade.instance().is_solver_active()
         on = selected(self) is not None and not running
         why = self.tr('Stop the solver first.') if running else self.tr('Select a boundary first.')
-        for button, text in ((self._ui.edit, self.tr('Edit the SU2 condition of the selected boundary, one at a time')),
-                             (self._ui.changeType, self.tr('Choose another SU2 condition for the selected boundary. Copy sets several boundaries')),
-                             (self._ui.customBC, self.tr('Values set by a Python script')),
+        for button, text in ((self._ui.edit, self.tr('Edit the boundary condition of the selected boundary, one at a time')),
+                             (self._ui.changeType, self.tr('Choose another boundary condition for the selected boundary. Copy sets several boundaries')),
                              (self._ui.copy, self.tr('Copy this condition to other boundaries of the same zone'))):
             button.setEnabled(on)
             button.setToolTip(text if on else why)
@@ -208,6 +219,7 @@ class BoundaryConditionsPage(ContentPage):
         option.rect = QRect(0, 0, 200, 100)
         inside = tree.style().subElementRect(QStyle.SubElement.SE_ItemViewItemText, option, tree)
         probe = BoundaryWidget('', 0, '')
+        probe._ui.type.setText('1\n2')      # the values may need a second line
         try:
             return probe.sizeHint().height() + 100 - inside.height()
         finally:
@@ -257,7 +269,15 @@ class BoundaryConditionsPage(ContentPage):
 
     def hideEvent(self, ev):
         self._noMeshTold = False
+        if app.meshModelLoaded():       # the mark in the view belongs to this page
+            app.meshModel().setCurrentId(None)
         return super().hideEvent(ev)
+
+    def showEvent(self, ev):
+        current = self._ui.boundaries.currentItem()
+        if current is not None and current.type() and app.meshModelLoaded():
+            app.meshModel().setCurrentId(current.type())
+        return super().showEvent(ev)
 
     def _meshModelForEye(self, item, column):
         """True when the boundary eye can act on the display mesh.

@@ -142,7 +142,7 @@ async def _follow(job, solver):
             interrupted = run_fate.record(job, folder, 1, fate, job.cancel) == run_fate.CODE
         job.phase = ('Cancelled' if record.get('cancelled') or not record and job.cancel else
                      'Finished' if job.code == 0 else 'Interrupted' if interrupted else 'Failed')
-        job.log(f'SU2 · {job.phase} · exit {job.code}')
+        job.log(f'Run · {job.phase} · exit {job.code}')
     except Exception as exc:  # noqa: BLE001 - shown to the user
         job.phase = 'Failed'
         job.log(f'The running calculation can no longer be followed · {exc}')
@@ -185,8 +185,12 @@ def take(job, row):
         job.discover()                          # a finished run is offered as after opening the project
         job.phase, job.code = phase, code
         job.refresh()
+        from .run_result_card import ended
+        ended(job)
+        job.tell()
     job.task.add_done_callback(done)
     job.refresh()
+    job.tell()
     if job.cancel:
         from .desktop_force_stop import watch
         watch(window, window)

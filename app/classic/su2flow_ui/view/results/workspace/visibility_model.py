@@ -328,6 +328,15 @@ def _facetsOn(self, ref) -> bool:
     return _isVisibleStored(self, ref)
 
 
+def _present(ref):
+    """The graphic as it is stored now: a row can still hold the one of before an undo or a reload."""
+    from su2flow_ui.base.graphic.graphics_db import GraphicsDB
+    try:
+        return GraphicsDB().getVisualReport(ref.owner_uid) or ref.payload
+    except Exception:       # noqa: BLE001 - no project (tests, a tree on its own)
+        return ref.payload
+
+
 def _setVisibleOnCanvas(self, ref, on: bool) -> None:
     canvas = getattr(self, '_canvas', None)
     if canvas is None or ref is None or not (ref.category is ResultsCategory.SURFACES or _isGraphicRow(ref)):
@@ -346,7 +355,7 @@ def _setVisibleOnCanvas(self, ref, on: bool) -> None:
             else:
                 self.applyRequested.emit(ref, on)
         if on and not canvas.graphicShown(ref.owner_uid):
-            canvas.showGraphic(ref.payload)
+            canvas.showGraphic(_present(ref))
     ref.visible = self.isVisible(ref)
     self._publish(ref)
 

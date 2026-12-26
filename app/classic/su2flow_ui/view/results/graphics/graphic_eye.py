@@ -172,6 +172,10 @@ def sync(control, shown: bool = True) -> None:
             actor = getattr(control, name, None)
             if actor is not None:
                 actor.SetVisibility(on)
+    if getattr(control._displayItem, 'properties', {}).get('contour.mode') == 'lines':
+        surface = getattr(control, '_scaffoldActor', None)
+        if surface is not None:
+            surface.SetVisibility(False)           # mode Lines draws the lines without the filled surface
     from su2flow_ui.view.results.graphics import display_control, display_extras
     display_extras._syncOverlayVisibility(control, faces)
     display_control._syncFrame(control)         # RG-59: the selection frame goes and comes with the parts

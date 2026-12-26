@@ -293,5 +293,6 @@ def commands(window):
             view._su2_flow_busy = False
 
     from .desktop_contour_api import commands as contour
+    from .desktop_scaled import commands as scaled
     return {"results.graphics.flow.get": get, "results.graphics.flow.set": set_flow,
-            **contour(window, _graphic)}
+            **contour(window, _graphic), **scaled(window)}

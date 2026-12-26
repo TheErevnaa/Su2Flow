@@ -76,6 +76,26 @@ def move_points(result,coords,points):
     add('Mesh displacement magnitude',np.linalg.norm(moved-coords,axis=1))
 
 
+def _displaced(source,coords,points):
+    """True when a structural volume holds the mesh points plus their displacement. Its values belong to the mesh points."""
+    from .zone_multiblock import check_displacement
+    if source.GetPointData().GetArray('Displacement') is None or len(coords)!=len(points) or np.array_equal(
+            coords.astype(points.dtype),points):
+        return False
+    reference=source.NewInstance()
+    reference.ShallowCopy(source)
+    from vtkmodules.vtkCommonCore import vtkPoints
+    from vtk.util.numpy_support import numpy_to_vtk
+    base=vtkPoints()
+    base.SetData(numpy_to_vtk(np.ascontiguousarray(coords),deep=True))
+    reference.SetPoints(base)
+    try:
+        check_displacement(reference,source)
+    except ValueError:
+        return False
+    return True
+
+
 def attached(path, grid, moving=False):
     if Path(path).suffix.lower() not in ('.vtk', '.vtu'):
         raise ValueError('Expected a serial VTK volume.')
@@ -88,6 +108,13 @@ def attached(path, grid, moving=False):
     points = vtk_to_numpy(source.GetPoints().GetData())
     if not np.isfinite(points).all():
         raise ValueError('Nonfinite volume coordinates.')
+    if not moving and _displaced(source,coords,points):
+        from vtkmodules.vtkCommonCore import vtkPoints
+        from vtk.util.numpy_support import numpy_to_vtk
+        points=coords.astype(points.dtype)
+        still=vtkPoints()
+        still.SetData(numpy_to_vtk(points,deep=True))
+        source.SetPoints(still)
     if not moving and not np.allclose(points, coords, rtol=2e-6, atol=1e-9*np.ptp(coords, axis=0).max()):
         raise ValueError('Volume point coordinates or order differ from the project mesh.')
     if not same_cells(source,grid,moving):
@@ -107,7 +134,7 @@ def attached(path, grid, moving=False):
     result = grid.NewInstance()
     result.CopyStructure(grid)
     if not source.GetPointData().GetNumberOfArrays():
-        raise ValueError('Expected point fields in the SU2 volume.')
+        raise ValueError('Expected point fields in the volume.')
     for fields, target, count in (
             (source.GetPointData(), result.GetPointData(), grid.GetNumberOfPoints()),
             (source.GetCellData(), result.GetCellData(), grid.GetNumberOfCells())):

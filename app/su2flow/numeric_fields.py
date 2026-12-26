@@ -64,6 +64,17 @@ FIXED=('CFL_ADAPT_PARAM','MESH_BOX_SIZE')
 class NumericDraft:
     entries: tuple
 
+    @property
+    def blank(self):
+        return not any(text.strip() for text in self.entries)
+
+    def filled(self,session,key,scope):
+        """The entries with the grey number of each empty box. An example is no value, so its box stays empty."""
+        if self.blank:
+            return self.entries
+        from .generator_overlay import grey
+        return tuple(text if text.strip() else grey(session.case,scope,key,i,'') for i,text in enumerate(self.entries))
+
     def serialize(self,session,key,scope):
         spec=session.case.table.get(key)
         item=session.nav.item(key)
@@ -72,8 +83,12 @@ class NumericDraft:
         if spec.allow_fewer or (not spec.arity and parts and not item.repeat):
             while values and not values[-1].strip():
                 values.pop()
+        if values:
+            values=list(NumericDraft(tuple(values)).filled(session,key,scope))
         if self.entries and not values:
             clears=not spec.arity and spec.value_type in ('int_list','double_list') and key not in FIXED
+            from .heat_guidance import single
+            clears=clears and not (parts and not item.repeat) and not single(session.case,scope,key)     # no button there
             raise ValueError(f'{key} needs a number. '+('Use Remove last for an empty list.' if clears else
                              'Enter the values, or revert the edit to keep the old ones.'))
         if key=='CFL_ADAPT_PARAM' and not 1<=len(values)<=6:
@@ -85,8 +100,11 @@ class NumericDraft:
             text=entry.strip()
             part=parts[i%len(parts)] if parts and (item.repeat or i<len(parts)) else None
             label=caption(session,key,scope,i)
+            if not text:
+                raise ValueError(f'{key} / {label} needs a value.')
             if not re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?',text) or not math.isfinite(float(text)):
-                raise ValueError(f'{key} / {label} needs one finite number. Use a decimal point.')
+                raise ValueError(f'{key} / {label} needs '+('a whole number.' if spec.value_type in ('int_array','int_list')
+                                 else 'one finite number. Use a decimal point.'))
             value=float(text)
             if spec.value_type in ('int_array','int_list') and not re.fullmatch(r'[+-]?[0-9]+(?:\.0+)?',text):
                 raise ValueError(f'{key} / {label} needs a whole number.')

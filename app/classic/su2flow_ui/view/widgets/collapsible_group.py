@@ -12,7 +12,7 @@ Usage:
     adv.setBodyWidget(form)
     layout.addWidget(adv)
 """
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QToolButton, QFrame
 
 
@@ -35,9 +35,11 @@ class CollapsibleGroup(QWidget):
         self._toggle.setObjectName(f'{object_name}_toggle')
         self._toggle.setText(title)
         self._toggle.setCheckable(True)
+        self._toggle.setProperty('focusRing', True)      # reached with Tab: the same frame as the boxes
         self._toggle.setChecked(False)
         self._toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._toggle.setArrowType(Qt.ArrowType.RightArrow)
+        self._toggle.setIconSize(QSize(10, 10))      # the arrow is drawn at this size
         self._toggle.setSizePolicy(
             self._toggle.sizePolicy().horizontalPolicy(),
             self._toggle.sizePolicy().verticalPolicy(),

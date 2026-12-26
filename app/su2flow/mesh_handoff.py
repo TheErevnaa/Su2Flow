@@ -30,6 +30,8 @@ OPENFOAM=('This FoamMesh project holds an OpenFOAM mesh. SU2 cannot read it. In 
 DAMAGE='This FoamMesh file is damaged or incomplete. '+AGAIN
 NAME=('SU2 cannot use the mesh name {}. In FoamMesh, give the model a name with only the letters A to Z, digits '
       'and _ . + -, then press Open in SU2Flow again.')
+GRADES=('good','fair','poor')
+STOPPED='mesh_check_did_not_finish'
 HEADER=struct.Struct('<8sHHI8sI')
 
 class HandoffError(ValueError):
@@ -156,6 +158,28 @@ def read_entries(path):
     except (InvalidTag,BadZipFile,KeyError,ValueError,IndexError,TypeError,AttributeError,RuntimeError,OverflowError,struct.error):
         raise HandoffError(DAMAGE) from None
 
+def grade(manifest):
+    """FoamMesh's word for the mesh and its reason, or None. It never decides whether a mesh loads."""
+    details=manifest.get('meshDetails')
+    check=details.get('checkMesh') if isinstance(details,dict) else None
+    check=check if isinstance(check,dict) else {}
+    word,text=check.get('level'),check.get('levelLine')
+    if word not in GRADES:
+        words={v for v in (manifest.get('validation') or {}).values() if isinstance(v,str) and v in GRADES}
+        if len(words)!=1:
+            return None
+        word,text=words.pop(),''
+    return dict(level=word,text=text if isinstance(text,str) else '')
+
+def refuse_failed(validation):
+    failures=validation.get('failures')
+    codes=[row.get('code') if isinstance(row,dict) else row for row in failures] if isinstance(failures,list) else []
+    require(not codes or any(code!=STOPPED for code in codes),
+            'The mesh check in FoamMesh did not finish, so it is not known whether this mesh is good. '
+            'Check the mesh again in FoamMesh, then press Open in SU2Flow again.')
+    require(validation['status']=='passed' and not failures,
+            'FoamMesh found faults in this mesh. Correct the mesh in FoamMesh, then press Open in SU2Flow again.')
+
 def decode(files):
     require('handoff.json' in files,EMPTY)
     manifest=metadata(files['handoff.json'])
@@ -175,8 +199,7 @@ def decode(files):
     provenance=metadata(files['provenance.json'])
     require(provenance['caseId'] and mesh['revision'] and
             provenance.get('meshRevision',mesh['revision'])==mesh['revision'])
-    require(manifest['validation']['status']=='passed' and not manifest['validation'].get('failures'),
-            'FoamMesh found faults in this mesh. Correct the mesh in FoamMesh, then press Open in SU2Flow again.')
+    refuse_failed(manifest['validation'])
     return dict(manifest=manifest,provenance=provenance,filename=name,raw=raw,
                 quality=metadata(files.get('quality/checkMesh.json',b'{}')))
 

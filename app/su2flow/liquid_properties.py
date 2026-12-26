@@ -4,6 +4,7 @@ import json
 import math
 import numpy as np
 from .materials import LIBRARY
+from . import fluid_models
 from .material_review import review_lines,write_review,write_values
 
 PREFIX = b'% SU2Flow liquid v1 '
@@ -65,9 +66,13 @@ def catalogue(query=''):
 def compatible(case,scope):
     get = lambda key: case.get(key,scope).value
     cp = get('SPECIFIC_HEAT_CP')
-    return (get('SOLVER') in ('INC_NAVIER_STOKES','INC_RANS') and get('SYSTEM_MEASUREMENTS')=='SI'
-            and get('FLUID_MODEL')=='CONSTANT_DENSITY' and get('INC_DENSITY_MODEL')=='CONSTANT'
-            and get('INC_ENERGY_EQUATION') and len(cp or ())==1)
+    return (get('SOLVER') in fluid_models.INCOMPRESSIBLE and get('SYSTEM_MEASUREMENTS')=='SI'
+            and get('INC_DENSITY_MODEL')=='CONSTANT' and len(cp or ())==1)
+
+
+def written(case,scope):
+    """SU2 reads INC_DENSITY_INIT also without the energy equation, but then no heat capacity (CIncEulerSolver.cpp 294, 331)."""
+    return fluid_models.written(case,scope,'CONSTANT_DENSITY')
 
 
 def _positive(x):
@@ -97,19 +102,21 @@ def _fit(material,pressure,minimum,maximum,temperature):
 
 
 def preview(session,material,pressure,minimum,maximum,scope='master'):
-    if scope not in session.active or not set(FIELDS)<=session.active[scope] or not compatible(session.case,scope):
-        raise ValueError('Use SI constant-density incompressible viscous flow with energy and one Cp.')
+    if scope not in session.active or not set(written(session.case,scope))<=session.active[scope] or not compatible(session.case,scope):
+        raise ValueError('Use SI incompressible flow with constant density and one Cp.')
     temp = float(session.case.get('INC_TEMPERATURE_INIT',scope).value or 0)
-    values = _fit(material,pressure,minimum,maximum,temp)
+    values = {k:v for k,v in _fit(material,pressure,minimum,maximum,temp).items() if k in written(session.case,scope)}
     return dict(material=material,pressure=pressure,temperature=temp,interval=[minimum,maximum],
                 properties=values,max_error=max(row['error'] for row in values.values()),
                 source=_index()[material,pressure].relative_to(LIBRARY).as_posix())
 
 
-def apply(session,material,pressure,minimum,maximum,tolerance,scope='master',confirm=False):
+def apply(session,material,pressure,minimum,maximum,tolerance,scope='master',confirm=False,accept=False):
     if confirm is not True or type(tolerance) not in (int,float) or not 0<=tolerance<1:
         raise ValueError('Confirm this transfer and choose a fractional tolerance below one.')
     result = preview(session,material,pressure,minimum,maximum,scope)
+    if accept and result['max_error']>tolerance:
+        tolerance = fluid_models.accepted(result['max_error'])
     if result['max_error']>tolerance:
         raise ValueError('The constant-property error exceeds the reviewed tolerance.')
     fields = [dict(key=k,value=str(info['value']),raw=True,scope=scope)
@@ -128,11 +135,11 @@ def saved(case,scope):
         if len(lines)!=1 or len(lines[0])>512:
             return None,STALE
         m,p,a,b,t,tol = json.loads(lines[0])
-        if type(tol) not in (float,int) or not 0<=tol<1:
+        if type(tol) not in (float,int) or not 0<=tol<math.inf:
             return None,STALE
         fit = _fit(m,p,a,b,t)
         cp, = case.get(FIELDS[1],scope).value
-        for key,value in zip(FIELDS,(case.get(FIELDS[0],scope).value,cp)):
+        for key,value in zip(written(case,scope),(case.get(FIELDS[0],scope).value,cp)):
             if not math.isclose(float(value),fit[key]['value'],rel_tol=1e-12) or fit[key]['error']>tol:
                 return None,STALE
         return dict(material=m,pressure=p,minimum=a,maximum=b,temperature=t,tolerance=tol),''
@@ -141,13 +148,13 @@ def saved(case,scope):
 
 
 def audit(case,scope):
-    if case.get('SOLVER',scope).value not in ('INC_NAVIER_STOKES','INC_RANS'):
+    if case.get('SOLVER',scope).value not in fluid_models.INCOMPRESSIBLE:
         return [],[]
     review,note=saved(case,scope)
     if not review:
         return [],[note] if note else []
     if not compatible(case,scope):
-        return [],['The saved liquid transfer used a constant-density SI energy case. Review Materials.']
+        return [],['The saved liquid transfer used a constant-density SI case. Review Materials.']
     t=case.get('INC_TEMPERATURE_INIT',scope).value
     if t is None or not review['minimum']<=float(t)<=review['maximum']:
         return ['INC_TEMPERATURE_INIT is outside the reviewed liquid range. Review Materials.'],[]

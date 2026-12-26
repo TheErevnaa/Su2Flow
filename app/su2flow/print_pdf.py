@@ -11,7 +11,7 @@ def _dependency():
         import pypdf
     except ImportError as exc:
         raise ValueError(
-            "SU2 viewport PDF export needs pypdf. Install SU2Flow's desktop dependencies or choose PNG."
+            "Viewport PDF export needs pypdf. Install SU2Flow's desktop dependencies or choose PNG."
         ) from exc
     return pypdf
 
@@ -35,7 +35,7 @@ def _repair_labels(page):
     changed = False
     index = 0
     error = (
-        "Unsupported GL2PS label opacity in SU2 viewport PDF. Export as PNG instead."
+        "Unsupported GL2PS label opacity in viewport PDF. Export as PNG instead."
     )
     while index < len(operations):
         args, op = operations[index]
@@ -104,7 +104,7 @@ def install():
         return
 
     @wraps(original)
-    def write(src, spec, path, fmt, framing, result, imgFn, scene=None):
+    def write(src, spec, path, fmt, framing, result, imgFn, *rest, **named):
         viewport = (
             fmt == "pdf"
             and image_export._isWindow(src)
@@ -113,7 +113,7 @@ def install():
         )
         if viewport and image_export.gl2psAvailable():
             _dependency()
-        original(src, spec, path, fmt, framing, result, imgFn, scene)
+        original(src, spec, path, fmt, framing, result, imgFn, *rest, **named)
         if viewport and result.backend == "gl2ps":
             repair(path)
 

@@ -220,7 +220,7 @@ class _Review:
                 return False
             row = self.move.matrix[axis]
             if row[axis] != 1 and self.move.turns or np.delete(row, axis).any():
-                return f'SU2 reads this along {"XYZ"[axis]} only. The rotation turns the geometry away from that axis.'
+                return f'The solver reads this along {"XYZ"[axis]} only. The rotation turns the geometry away from that axis.'
             text.put(ids, old * row[axis] + self.move.offset[axis] * self.unit(key), old)
         return change
 
@@ -231,7 +231,7 @@ class _Review:
                 return False
             m, axes = self.move.matrix, range(self.move.dimension)
             if (np.count_nonzero(m, axis=1) != 1).any():
-                return 'SU2 limits this box along X, Y and Z only. The rotated box needs new limits.'
+                return 'The solver limits this box along X, Y and Z only. The rotated box needs new limits.'
             corners = np.array([a, b])
             new = np.sort(corners @ m.T, axis=0) + self.move.offset * self.unit(key)
             for i in range(3):
@@ -265,7 +265,7 @@ class _Review:
                 if not np.allclose(new, turn, atol=1e-12):
                     single = single_axis(new)
                     if single is None:
-                        return (f'The rotation axis of {pair} is no longer X, Y or Z. SU2 returns by negating each '
+                        return (f'The rotation axis of {pair} is no longer X, Y or Z. The solver returns by negating each '
                                 'angle, which is not the inverse of a rotation about another axis.')
                     text.put(range(at + 5, at + 8), single, angles)
                 text.put(range(at + 2, at + 5),
@@ -357,7 +357,7 @@ class _Review:
             self.edit(key, self.points(key), POINT)
         elif walls and {'DEFORMING', 'MOVING_WALL'} & self.surfaces():
             zero = '( ' + ', '.join(['0.0'] * 3 * len(TOKEN.findall(walls))) + ' )'
-            self.edit(key, self.points(key), POINT + ' SU2 uses zero because the key is absent.', zero)
+            self.edit(key, self.points(key), POINT + ' the solver uses zero because the key is absent.', zero)
         for prefix in ('', 'SURFACE_'):
             key = prefix + 'PLUNGING_AMPL'
             if value(key).is_set:
@@ -385,13 +385,13 @@ class _Review:
         if any(v is None for v in found) or not (any(v.is_set for v in found) or self.named('MARKER_MONITORING')):
             return
         texts = [_Text(v.raw if v.is_set and v.raw else '0.0') for v in found]
-        note = '' if all(v.is_set for v in found) else ' SU2 uses zero because the key is absent.'
+        note = '' if all(v.is_set for v in found) else ' the solver uses zero because the key is absent.'
         numbers = [_numbers(t.tokens) for t in texts]
         sizes = {len(t.tokens) for t in texts}
         if any(n is None for n in numbers) or len(sizes) != 1:
             for key, v in zip(keys, found):
                 if v.is_set:
-                    self.warn(key, 'SU2 needs the same number of X, Y and Z values. Review this key.')
+                    self.warn(key, 'The solver needs the same number of X, Y and Z values. Review this key.')
             return
         old = np.array(numbers).T
         new = np.array([_clean(self.move.point(p), p, self.move) for p in old])
@@ -403,7 +403,7 @@ class _Review:
             if text.new:
                 self.add(key, text.raw if v.is_set else '', text.text(), 'Moment reference point.' + note)
             elif moved and not v.is_set:
-                self.add(key, '', text.raw, 'SU2 needs all three moment reference keys together.')
+                self.add(key, '', text.raw, 'The solver needs all three moment reference keys together.')
 
     def regions(self):
         move = self.move
@@ -414,7 +414,7 @@ class _Review:
             if move.turns and not round_region:
                 turn = move.about_z()
                 if turn is None:
-                    self.warn('HEAT_SOURCE_ROTATION_Z', 'SU2 turns the heat source about Z only.')
+                    self.warn('HEAT_SOURCE_ROTATION_Z', 'The solver turns the heat source about Z only.')
                 else:
                     self.edit('HEAT_SOURCE_ROTATION_Z', lambda t: t.put([0], angle + turn, angle),
                               'Angle of the heat source about Z.')
@@ -434,7 +434,7 @@ class _Review:
             self.edit('SBS_BOX_BOUNDS', self.box('SBS_BOX_BOUNDS', (0, 2, 4), (1, 3, 5)), POINT)
         if self.on('HOLD_GRID_FIXED'):
             if self.us and move.shifts:
-                self.warn('HOLD_GRID_FIXED_COORD', 'With US units SU2_CFD reads feet here and SU2_DEF reads inches.')
+                self.warn('HOLD_GRID_FIXED_COORD', 'With US units the solver reads feet here and the mesh deformation run reads inches.')
             else:
                 self.edit('HOLD_GRID_FIXED_COORD', self.box('HOLD_GRID_FIXED_COORD', (0, 1, 2), (3, 4, 5)), POINT)
         if self.on('WIND_GUST'):
@@ -514,7 +514,7 @@ class _Review:
         system = self.word('FFD_COORD_SYSTEM')
         if system not in ('', 'CARTESIAN'):
             if move.turns or move.factor is None:
-                self.warn('FFD_COORD_SYSTEM', 'SU2 keeps the direction of this system. Create the FFD boxes of the '
+                self.warn('FFD_COORD_SYSTEM', 'The solver keeps the direction of this system. Create the FFD boxes of the '
                                               'edited mesh again.')
             self.edit('FFD_AXIS', self.points('FFD_AXIS'), POINT)
         kinds = {_name(t) for t in TOKEN.findall(value('DV_KIND').raw or '')} if value('DV_KIND').is_set else set()
@@ -526,12 +526,12 @@ class _Review:
         """Models that fix an axis or a formula in mesh coordinates."""
         move, value = self.move, self.value
         if self.on('AXISYMMETRIC') and (move.turns or move.offset[1]):
-            self.warn('AXISYMMETRIC', 'SU2 takes y = 0 as the axis. The edit moves the mesh away from it.')
+            self.warn('AXISYMMETRIC', 'The solver takes y = 0 as the axis. The edit moves the mesh away from it.')
         if move.turns:
             gravity = np.zeros(3)
             gravity[move.dimension - 1] = -1.
             if self.on('GRAVITY_FORCE') and not np.allclose(move.matrix @ gravity, gravity, atol=1e-12):
-                self.warn('GRAVITY_FORCE', f'SU2 applies gravity along -{"XYZ"[move.dimension - 1]}. It does not turn with the mesh.')
+                self.warn('GRAVITY_FORCE', f'The solver applies gravity along -{"XYZ"[move.dimension - 1]}. It does not turn with the mesh.')
             if self.word('SOLVER') in COMPRESSIBLE:
                 turn = move.about_z()
                 if move.dimension == 2:
@@ -540,11 +540,11 @@ class _Review:
                 elif not np.allclose(move.matrix, np.eye(3)):
                     self.warn('AOA', 'AOA and SIDESLIP_ANGLE stay unchanged, so the flow meets the body at a new angle.')
             if self.named('MARKER_ACTDISK') and not self.on('ACTDISK_DOUBLE_SURFACE'):
-                self.warn('MARKER_ACTDISK', 'SU2 splits a single disk surface along X. The disk must still face X.')
+                self.warn('MARKER_ACTDISK', 'The solver splits a single disk surface along X. The disk must still face X.')
         if self.named('MARKER_TURBOMACHINERY') and (move.turns or move.shifts):
             m = move.matrix
             if m[2, 2] != 1 or m[2, :2].any() or move.offset[:2].any():
-                self.warn('MARKER_TURBOMACHINERY', 'SU2 takes Z through the origin as the machine axis.')
+                self.warn('MARKER_TURBOMACHINERY', 'The solver takes Z through the origin as the machine axis.')
         if self.on('TURB_FIXED_VALUES'):
             self.warn('TURB_FIXED_VALUES_DOMAIN', 'Limit of the position along the far-field velocity.')
         if self.word('KIND_VERIFICATION_SOLUTION') not in ('', 'NO_VERIFICATION_SOLUTION', 'NONE'):

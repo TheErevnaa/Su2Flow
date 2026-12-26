@@ -37,6 +37,12 @@ def number(value) -> str:
         return str(value)
 
 
+def shownTime(graphic) -> str:
+    """The time of a graphic; a steady result has none."""
+    time = getattr(graphic, 'time', '-')
+    return _tr('Steady') if time == 'snapshot' else str(time)
+
+
 def numbers(values) -> str:
     return ', '.join(number(v) for v in values)
 

@@ -218,6 +218,25 @@ def copySettingsDialog(parent, source, targets):
         it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
         it.setCheckState(Qt.CheckState.Unchecked)
     lay.addWidget(lst)
+    from PySide6.QtWidgets import QCheckBox
+    from su2flow_ui.base.graphic import copy_settings as CS
+    ticks = {}
+    for key, label in (('colours', dlg.tr('Colours and range')),
+                       ('look', dlg.tr('Look (opacity, edges, light)')), ('field', dlg.tr('Field'))):
+        ticks[key] = QCheckBox(label, dlg)
+        ticks[key].setObjectName(f'results.graphicEditor.copySettings.{key}')
+        ticks[key].setChecked(key in CS.DEFAULT_PARTS)
+        lay.addWidget(ticks[key])
+    line = QLabel(dlg)
+    line.setObjectName('results.graphicEditor.copySettingsSummary')
+    line.setWordWrap(True)
+    lay.addWidget(line)
+
+    def parts():
+        return tuple(key for key, tick in ticks.items() if tick.isChecked())
+
+    def describe(*_):
+        line.setText(CS.summary(source, chosen(), parts()))
     box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                            | QDialogButtonBox.StandardButton.Cancel, dlg)
     box.accepted.connect(dlg.accept)
@@ -228,16 +247,22 @@ def copySettingsDialog(parent, source, targets):
         return [lst.item(i).data(Qt.ItemDataRole.UserRole) for i in range(lst.count())
                 if lst.item(i).checkState() == Qt.CheckState.Checked]
     dlg.chosen = chosen
+    dlg.parts = parts
+    dlg.ticks = ticks
+    for tick in ticks.values():
+        tick.toggled.connect(describe)
+    lst.itemChanged.connect(describe)
+    describe()
     dlg.targetList = lst
     return dlg
 
 
-async def copySettingsTo(self, targets) -> dict:
+async def copySettingsTo(self, targets, parts=None) -> dict:
     """Copy the editor's graphic (as saved) onto ``targets``; reports it."""
     # S6A S6-3: copy_settings.copyTo through results.graphic_edit.copy_settings
     if self._graphic is None or not targets:
         return {}
-    done = await _gfx.copy_settings(self._graphic, targets)
+    done = await _gfx.copy_settings(self._graphic, targets, parts)
     self._message.setText(self.tr('Settings copied to {}.').format(
         ', '.join(t.name for t in targets)))
     return done
@@ -254,7 +279,7 @@ def openCopySettings(self):
         return None
     dlg = copySettingsDialog(self, self._graphic, targets)
     from su2flow_ui.core_utils.tasks import spawn    # FA-A57-9: held until done, a failure is reported
-    dlg.accepted.connect(lambda: spawn(copySettingsTo(self, dlg.chosen()), owner=self,
+    dlg.accepted.connect(lambda: spawn(copySettingsTo(self, dlg.chosen(), dlg.parts()), owner=self,
                                        name='copy settings'))
     self._copyDialog = dlg
     dlg.open()

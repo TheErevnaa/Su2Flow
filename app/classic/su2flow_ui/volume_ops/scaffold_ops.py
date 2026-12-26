@@ -387,13 +387,7 @@ def outerSurfaceOf(volume, byRegion: bool) -> vtkPolyData:
 
 
 # =========================================================================== scaffold.plane
-def _liesIn(mesh, plane) -> bool:
-    """True when every point of ``mesh`` is on ``plane``."""
-    if not mesh.GetNumberOfPoints():
-        return False
-    b = mesh.GetBounds()
-    size = max(b[1] - b[0], b[3] - b[2], b[5] - b[4])
-    return all(abs(plane.EvaluateFunction(x, y, z)) <= 1e-9 * size for x in b[:2] for y in b[2:4] for z in b[4:])
+from su2flow_ui.volume_ops._section import liesIn as _liesIn  # noqa: E402
 
 
 @volume_op('scaffold.plane')

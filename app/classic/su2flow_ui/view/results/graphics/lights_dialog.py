@@ -10,11 +10,12 @@ from __future__ import annotations
 
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
-                               QLabel, QMessageBox)
+                               QCheckBox, QLabel, QMessageBox)
 
 from su2flow_ui.base.graphic import props_xml as P
 from su2flow_ui.base.render import scene_lighting as L
 from su2flow_ui.view.widgets.colour_field import ColourField
+from su2flow.unit_label import with_unit
 
 
 class LightsDialog(QDialog):
@@ -23,6 +24,12 @@ class LightsDialog(QDialog):
         self.setWindowTitle(self.tr('Lights'))
         self._options = renderOptions
         form = QFormLayout(self)
+        what = QLabel(self.tr('Acts on surfaces in one colour and on the mesh. Coloured fields are drawn '
+                              'without light, so that they fit the colour bar'), self)
+        what.setObjectName('openLightsDialogWhat')
+        what.setProperty('role', 'caption')
+        what.setWordWrap(True)
+        form.addRow(what)
         self.head = QDoubleSpinBox(decimals=2, minimum=0.0, maximum=2.0)
         self.head.setObjectName('openLightsDialogHead')
         self.head.setValue(P.getFloat(renderOptions, 'lights.headlight', 1.0))
@@ -34,13 +41,11 @@ class LightsDialog(QDialog):
         self.elevation.setObjectName('openLightsDialogElevation')
         self.elevation.setValue(P.getFloat(renderOptions, L.ELEVATION, 0.0))
         self.elevation.setToolTip(self.tr('0 / 0 = headlight (from the camera)'))
-        self.elevation.setSuffix(' deg')
-        form.addRow(self.tr('Light elevation'), self.elevation)
+        form.addRow(with_unit(self.tr('Light elevation'), 'deg'), self.elevation)
         self.azimuth = QDoubleSpinBox(decimals=1, minimum=-180.0, maximum=180.0)
         self.azimuth.setObjectName('openLightsDialogAzimuth')
         self.azimuth.setValue(P.getFloat(renderOptions, L.AZIMUTH, 0.0))
-        self.azimuth.setSuffix(' deg')
-        form.addRow(self.tr('Light azimuth'), self.azimuth)
+        form.addRow(with_unit(self.tr('Light azimuth'), 'deg'), self.azimuth)
         # GW.6 (results/10): the hint is a visible line under azimuth, and the
         # ambient level comes last so the four rows of the one light stay together.
         hint = QLabel(self.tr('0 / 0 = headlight (from the camera)'), self)
@@ -51,6 +56,10 @@ class LightsDialog(QDialog):
         self.ambient.setObjectName('openLightsDialogAmbient')
         self.ambient.setValue(P.getFloat(renderOptions, 'lights.ambient', 0.0))
         form.addRow(self.tr('Ambient level'), self.ambient)
+        self.coloured = QCheckBox(self.tr('Light on coloured fields too'), self)
+        self.coloured.setObjectName('openLightsDialogColoured')
+        self.coloured.setChecked(P.getBool(renderOptions, 'lights.coloured'))
+        form.addRow(self.coloured)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                    | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
@@ -69,6 +78,8 @@ class LightsDialog(QDialog):
         o = self._options
         o['lights.headlight'] = str(self.head.value())
         o['lights.ambient'] = str(self.ambient.value())
+        if self.coloured.isChecked() or 'lights.coloured' in o:
+            o['lights.coloured'] = 'true' if self.coloured.isChecked() else 'false'
         colour = QColor(self.color.text().strip() or '#ffffff').name()
         for key, value, default in ((L.COLOR, colour, '#ffffff'),
                                     (L.ELEVATION, str(self.elevation.value()), '0.0'),

@@ -12,7 +12,7 @@ def structural(case):
 
 
 def missing_text(case,missing):
-    text='No SU2 condition on: '+', '.join(missing)+'. SU2 stops at a boundary without one.'
+    text='No condition set on: '+', '.join(missing)+'. The solver stops at a boundary without one.'
     if structural(case):
         text+=' For a free surface of a solid choose Pressure load with 0.'
     return text
@@ -28,7 +28,7 @@ def missing(session,window):
             names=markers(window,scope)
         except (ValueError,KeyError,AttributeError):
             return None
-        found+=[n for n in names if caption(session,scope,n)=='No SU2 condition' and n not in found]
+        found+=[n for n in names if caption(session,scope,n)=='No condition set' and n not in found]
     return found
 
 
@@ -53,7 +53,7 @@ def problems(session,window=None):
         steps=case.get('LINEAR_SOLVER_ITER',scope)
         count=int(steps.value) if steps.is_set and steps.value is not None else 10
         if count<FEW:
-            found.append(where+f'The linear solver stops after {count} iterations'+('' if steps.is_set else ', the SU2 default')+
+            found.append(where+f'The linear solver stops after {count} iterations'+('' if steps.is_set else ', the default')+
                          '. A structural case often needs several hundred. '
                          'Set the number under Numerical Conditions, Linear Solvers.')
     return found

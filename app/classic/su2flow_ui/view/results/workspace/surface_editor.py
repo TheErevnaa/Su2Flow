@@ -171,7 +171,7 @@ _FIELDS = {
         _row('p1', 'Point 1', 'vec'), _row('p2', 'Point 2', 'vec'),
         _row('N', 'Samples', 'int:2'),
         _row('used', 'Used for', 'info',
-             text='Seeding pathlines (Pathlines › Seeds › From Rake…)'),
+             text='Seeding streamlines (Streamlines › Seeds › From Rake…)'),
     ),
     'point': (
         _row('pt', 'Point', 'vec'),
@@ -662,6 +662,12 @@ class SurfaceEditor(QWidget):
         self._refreshFunctionObject()
         self._setError('')
         self._refreshChrome()
+        if getattr(stored, 'normalX', None) is not None:      # A27: a plane across a flat mesh says so
+            from .guided_surface import cutsOnlyALine
+            from .surface_geometry import meshBounds
+            line = cutsOnlyALine(stored, meshBounds())
+            if line:
+                self._setError(line)
         self.saved.emit(stored)
         self.finished.emit(0)
         return True
@@ -747,6 +753,7 @@ class SurfaceEditor(QWidget):
         self._buildUseMenu(stored)
         kind = self._kind
         self._whileEditing.setVisible(kind not in _NO_WHILE_EDITING)
+        self._advancedButton.setVisible(kind == 'isoSurface')   # the other window offers more for this kind only
         self._values.setVisible(kind not in _NO_VALUES)
         self._refreshFoButton()
         self._refreshUsedBy()
@@ -787,7 +794,7 @@ class SurfaceEditor(QWidget):
         header.setObjectName(PREFIX + 'useIt.section.draw')
         for key, label, preset in (('contour', 'Contour', 'contour'),
                                    ('vectors', 'Vectors', 'vectors'),
-                                   ('pathlines', 'Pathlines seeded here', 'pathlines')):
+                                   ('pathlines', 'Streamlines seeded here', 'pathlines')):
             action = menu.addAction(self.tr(label))
             action.setObjectName(PREFIX + 'useIt.' + key)
             action.setEnabled(stored)
@@ -2220,3 +2227,18 @@ SurfaceEditor.saveAsync = _saveAsyncPreparingSnap
 from . import surface_editor_start as _start  # noqa: E402
 
 _start.install(_sys.modules[__name__], _derived)
+
+
+def _suggest(self, scaffold):
+    """Fill a new surface in from ``scaffold`` (same kind, not saved). The user can change every value."""
+    self._loading = True
+    try:
+        self._scaffold = scaffold
+        self._fill(scaffold)
+    finally:
+        self._loading = False
+    self._refreshChrome()
+    self._changed()
+
+
+SurfaceEditor.suggest = _suggest

@@ -10,7 +10,7 @@ import logging
 from su2flow_core.late_imports import pd
 import qasync
 import shiboken6
-from PySide6.QtCore import QMargins, QCoreApplication, QEvent
+from PySide6.QtCore import QMargins, QCoreApplication, QEvent, QTimer
 import numpy as np
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QToolButton, QComboBox, QSpinBox,
                                QButtonGroup, QFrame, QGridLayout, QLabel)
@@ -80,6 +80,7 @@ class ChartView(QWidget):
         self._windowLast = 0            # 0 = whole run, N = last N iterations
         self._hidden = set()
         self._fieldButtons = {}
+        self._header = None             # the header that holds the tools in the modern shell
         self._buildTools(layout)
 
         # mockup `.rp`: the chart, and beside it the latest value of each
@@ -158,9 +159,19 @@ class ChartView(QWidget):
         self._seg.hide()
         row.addWidget(self._seg)
 
-        self._fieldRow = QHBoxLayout()
-        self._fieldRow.setSpacing(4)
-        row.addLayout(self._fieldRow)
+        from su2flow_ui.view.widgets.narrow_widgets import WrapBox, WrapRowLayout
+
+        class FieldBox(WrapBox):
+            """It sets its own height. A height for the width would give the chart more height than the pane has."""
+            def hasHeightForWidth(self):
+                return False
+
+        self._fieldBox = FieldBox()
+        self._fieldBox.setObjectName('shell.residuals.fields')
+        self._fieldRow = WrapRowLayout(self._fieldBox, spacing=4)      # a narrow row wraps the names, it never cuts them
+        self._fieldPlace = row.count()
+        row.addWidget(self._fieldBox)
+        self._tools.installEventFilter(self)
 
         self._convButton = QToolButton()
         self._convButton.setObjectName('shell.residuals.converge')
@@ -203,6 +214,43 @@ class ChartView(QWidget):
         self._styleChips()
         self._applyConverge()
         self._legend.refresh(self._chart._data, self._hidden)
+        self._fitFields()                       # Classic: back beside the other tools
+        QTimer.singleShot(0, self, self._fitFields)
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Show) and obj in (self._tools, self._tools.parentWidget()):
+            QTimer.singleShot(0, self, self._fitFields)
+        return super().eventFilter(obj, event)
+
+    def _fitFields(self):
+        """The names stand in the header of the pane while its one line holds all of them, else in a row of their
+        own above the chart. The header cut the names of its second line."""
+        if self._closed:
+            return
+        header, box = self._tools.parentWidget(), self._fieldBox
+        outside = self._shellLayout and header is not None and not self.isAncestorOf(self._tools)
+        inHeader = box.parentWidget() is self._tools
+        if outside:
+            if self._tools.isHidden():
+                return                              # another tab: asked again when it shows
+            if self._header is not header:          # its width is the room, not the width of the tools
+                self._header = header
+                header.installEventFilter(self)
+            need = self._fieldRow.sizeHint().width()
+            own = self._tools.sizeHint().width() + (0 if inHeader else need + self._tools.layout().spacing())
+            rest = header.layout().sizeHint().width() - self._tools.sizeHint().width()
+            fits = rest + own <= header.width()
+        else:
+            fits = True
+        if fits and not inHeader:
+            self.layout().removeWidget(box)
+            self._tools.layout().insertWidget(self._fieldPlace, box)
+            self._chart.setMinimumHeight(160)
+        elif not fits and inHeader:
+            self._tools.layout().removeWidget(box)
+            self.layout().insertWidget(self.layout().indexOf(self._body), box)
+            self._chart.setMinimumHeight(124)       # the pane at rest holds the row and the whole chart
+        box.show()
 
     def _showPlotLegend(self):
         """The in-plot legend box (the chart is rebuilt on a theme switch or a
@@ -249,7 +297,8 @@ class ChartView(QWidget):
                 b.setStyleSheet(
                     f'QToolButton {{ border: 1px solid {bd}; border-radius: 9px; padding: 0 7px;'
                     f' font-size: 11px; background: transparent; }}'
-                    f'QToolButton:!checked {{ text-decoration: line-through; color: {bd}; }}')
+                    f'QToolButton:!checked {{ color: {bd}; }}')
+                _strike(b)     # a style rule for this struck out the names that are on as well
             else:
                 b.setIcon(QIcon())
                 b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
@@ -335,10 +384,13 @@ class ChartView(QWidget):
             b.setCheckable(True)
             b.setChecked(name not in self._hidden)
             b.setText(name)
+            b.setToolTip(name)
+            b.toggled.connect(lambda _on, button=b: self._shellLayout and _strike(button))
             b.toggled.connect(lambda checked, n=name: self.setFieldHidden(n, not checked))
             self._fieldRow.addWidget(b)
             self._fieldButtons[name] = b
         self._styleChips()
+        QTimer.singleShot(0, self, self._fitFields)
 
     def _reapplyTools(self, *_):
         self._applyRange()
@@ -354,6 +406,7 @@ class ChartView(QWidget):
     def _applyRange(self):
         """Hide fields and window the x axis; y is fitted to what stays visible."""
         chart = self._chart
+        chart.handZoom = False      # a press, or a new chart: the range follows the choice again
         if self._shellLayout:
             self._syncSpan()
             self._showPlotLegend()
@@ -484,27 +537,20 @@ class ChartView(QWidget):
             self._dropPendingLoad()
             self._chart.clear()
             self._syncFieldButtons()  # FF-0848
-        elif status == SolverStatus.RUNNING:
-            self._dropPendingLoad()
-            self.startDrawing()
-        else:
-            self.stopDrawing()
-            if status in (SolverStatus.ENDED, SolverStatus.ERROR):
-                await asyncio.sleep(0.3)
-                if not self._closed:
-                    await self.loadExistingDrawing()
+        # The history of an SU2 run is drawn by su2flow.desktop_residuals.
 
     def _updated(self, data: pd.DataFrame):
         self._chart.dataUpdated(data)
         self._syncFieldButtons()
-        if self._toolsActive():
+        if not self._chart.handZoom:     # a new point: Whole run fits it, Last N follows it
             self._applyRange()
         elif self._shellLayout:
             self._showPlotLegend()
             self._legend.refresh(self._chart._data, self._hidden)
 
     def _flushed(self):
-        self._applyRange()
+        if not self._chart.handZoom:
+            self._applyRange()
 
     def closeEvent(self, event):
         self._closed = True
@@ -531,6 +577,13 @@ class ChartDock(CDockWidget):
 
     def _title(self):
         return QCoreApplication.translate('ChartDock', 'Residuals')
+
+
+def _strike(button):
+    """Strike out a field name only while its curve is off."""
+    font = button.font()
+    font.setStrikeOut(not button.isChecked())
+    button.setFont(font)
 
 
 def _barIcon(color):

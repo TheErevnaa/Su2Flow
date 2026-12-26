@@ -29,7 +29,7 @@ def preview(info, case, model, speed, unit='rad/s', *, draft_walls=None):
                                    or case.get('TIME_MARCHING').value in ('NO','STEADY')):
         raise ValueError('Choose time-dependent marching before enabling rigid grid motion.')
     if model == 'RIGID_MOTION' and sum(v != 0 for v in direction) != 1:
-        raise ValueError('SU2 applies successive finite rotations. Use one Cartesian axis for rigid motion.')
+        raise ValueError('The solver applies successive finite rotations. Use one Cartesian axis for rigid motion.')
     if model == 'RIGID_MOTION' and case.is_set('ITER','master'):
         raise ValueError('Remove ITER and configure TIME_ITER for time-dependent rigid motion.')
     if model == 'RIGID_MOTION' and float(case.get('TIME_STEP').value) <= 0 and not float(case.get('UNST_CFL_NUMBER').value):
@@ -43,7 +43,7 @@ def preview(info, case, model, speed, unit='rad/s', *, draft_walls=None):
     if not any(rate):
         raise ValueError('Speed is too small to represent in rad/s.')
     if not case.is_set('MOTION_ORIGIN','master'):
-        raise ValueError('Set the motion origin in SU2 settings first.')
+        raise ValueError('Set the motion origin on the Dynamic Mesh page first.')
     origin = [float(x) for x in case.get('MOTION_ORIGIN').value]
     moving = tokens_for(case, 'MARKER_MOVING')
     kinds = tokens_for(case, 'SURFACE_MOVEMENT')
@@ -56,7 +56,7 @@ def preview(info, case, model, speed, unit='rad/s', *, draft_walls=None):
         if not names or any(n not in known for n in names) or len(set(names)) != len(names):
             raise ValueError('Review the rotating wall names in FoamMesh.')
         if (moving and moving != names) or (kinds and kinds != ['MOVING_WALL']*len(names)):
-            raise ValueError('Existing surface motion differs. Review it in SU2 settings first.')
+            raise ValueError('Existing surface motion differs. Review it on the Dynamic Mesh page first.')
         active = assignments(case)
         for name,condition in (draft_walls or {}).items():
             active[name] = [condition]
@@ -85,7 +85,7 @@ def request(window, model, speed, unit='rad/s', *, apply=False):
     if not su2_results.active(window) or not getattr(window,'su2_handoff',None):
         raise ValueError('Load a FoamMesh project first.')
     if getattr(window,'su2_transform',None):
-        raise ValueError('Review the transformed axis and origin in SU2 settings.')
+        raise ValueError('Review the transformed axis and origin on the Dynamic Mesh page.')
     session = window.su2_document.session
     result = preview(window.su2_handoff, session.case, model, speed, unit)
     if apply:

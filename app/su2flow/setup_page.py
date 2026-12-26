@@ -20,6 +20,9 @@ def action(fn):
             fn(panel,doc.window,session,panel.scope.currentData() or 'master')
         except ValueError as exc:
             say(panel,str(exc))
+            bar=getattr(doc.window,'statusBar',None)      # the fixed line at the bottom, always in sight
+            if bar is not None:
+                bar().showMessage(shown(str(exc)),8000)
     return run
 
 
@@ -35,27 +38,6 @@ def ask(panel,title,lines):
 
 
 @action
-def compute(panel,window,session,scope):
-    ops=setup_ops.commands(window)
-    names=[m for m in setup_ops.markers(window,scope)
-           if (setup_ops.form.condition(session,scope,m)[1] or {}).get('kind') in ('inlet','supersonic_inlet')]
-    if not names:
-        raise ValueError('This configuration has no inlet. Set an inlet on Boundary Conditions first.')
-    marker,ok=QInputDialog.getItem(panel,'Compute from boundary','Inlet',names,0,False)
-    if not ok:
-        return
-    run=ops['initialization.compute_from_boundary']
-    plan=run(marker,scope)
-    if not plan['changes']:
-        say(panel,'The initial values already match '+marker+'. '+' '.join(plan['notes']))
-        return
-    lines=[f"{r['key']}   {r['before'] or 'default'} → {r['after']}" for r in plan['changes']]
-    if ask(panel,'Compute from boundary',lines+['']+plan['notes']+['You can undo this.']):
-        run(marker,scope,True)
-        finish(panel,'Initial values set from '+marker+'.')
-
-
-@action
 def zone(panel,window,session,scope):
     zones=session.zones()
     if len(zones)<2:
@@ -63,17 +45,17 @@ def zone(panel,window,session,scope):
     if scope not in zones:
         raise ValueError('Choose the source zone in the list above first.')
     others={name:ident for ident,name in zones.items() if ident!=scope}
-    choice,ok=QInputDialog.getItem(panel,'Copy zone conditions','Copy '+zones[scope]+' to',list(others),0,False)
+    choice,ok=QInputDialog.getItem(panel,'Copy zone settings','Copy '+zones[scope]+' to',list(others),0,False)
     if not ok:
         return
     plan=setup_ops.zone_plan(session,scope,others[choice])
     if not plan['changes']:
-        raise ValueError('Both zones already have the same conditions and materials.')
-    lines=['Sources, motion and materials that change in '+choice+':','']
+        raise ValueError('Both zones already have the same settings.')
+    lines=['Settings that change in '+choice+'. Materials and boundaries stay:','']
     lines+=[f"{r['key']}   {r['before'] or 'not set'} → {r['after'] or 'not set'}" for r in plan['changes']]
-    if ask(panel,'Copy zone conditions',lines+['','You can undo this.']):
+    if ask(panel,'Copy zone settings',lines+['','You can undo this with Ctrl+Z.']):
         setup_ops.zone_copy(session,scope,others[choice])
-        finish(panel,'Zone conditions copied to '+choice+'.')
+        finish(panel,'Zone settings copied to '+choice+'.')
 
 
 class DuplicateDialog(QDialog):
@@ -113,7 +95,7 @@ class ChartsDialog(QDialog):
         self.setWindowTitle('Monitor charts')
         self.resize(320,420)
         outer=QVBoxLayout(self)
-        outer.addWidget(QLabel('Choose the SU2 history charts and lines to show. The run writes the same data.',wordWrap=True))
+        outer.addWidget(QLabel('Choose the history charts and lines to show. The run writes the same data.',wordWrap=True))
         area,body=QScrollArea(),QWidget()
         column=QVBoxLayout(body)
         off=setup_charts.hidden(window)
@@ -184,15 +166,27 @@ def foammesh(panel):
         panel.reload()
 
 
+COPY_TIP='Copy the settings of this zone to another. Materials and boundaries are not copied.'
+ONE_ZONE='There is one zone only: copying needs a case with two or more zone configurations.'
+
 ACTIONS={
-    'initialization':(('Compute from Boundary…','computeFromBoundary',compute,
-                       'Set the initial or free-stream values from an inlet'),),
     'reference_values':(('Use FoamMesh Value…','foamMeshReference',foammesh,
                          'Take a length, area or moment centre from the loaded FoamMesh file'),),
-    'zone_conditions':(('Copy to Zone…','copyZone',zone,'Copy sources, motion and materials to another zone'),),
+    'zone_conditions':(('Copy to Zone…','copyZone',zone,COPY_TIP),),
     'monitors':(('Duplicate Output…','duplicateOutput',copy_output,'Copy one user-defined output under a new name'),
                 ('Charts…','monitorCharts',charts,'Show or hide the monitor charts')),
 }
+
+
+def copy_state(button,panel):
+    """Grey with the reason while there is nothing to copy to. The button stays in sight."""
+    try:
+        several=len(panel.document.session.zones())>1
+    except ValueError:
+        several=False
+    button.setEnabled(several)
+    button.setToolTip(COPY_TIP if several else ONE_ZONE)
+    return True
 
 
 def install(cls):
@@ -208,5 +202,8 @@ def install(cls):
             button=panel.add_action(title,name,lambda _=False,r=run:r(panel),tip)
             if name=='foamMeshReference':       # only a FoamMesh import has values to offer
                 panel.optional.append((button,lambda:bool(getattr(panel.document.window,'su2_handoff',None))))
+            if name=='copyZone' and hasattr(panel,'optional'):
+                panel.optional.append((button,lambda b=button:copy_state(b,panel)))
+                copy_state(button,panel)
     buttons.su2_setup=True
     desktop_native.buttons=buttons

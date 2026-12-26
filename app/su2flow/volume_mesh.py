@@ -67,7 +67,7 @@ def _coverage(zone, name):
             marked[key] = tag
     bare = sum(1 for key, n in count.items() if n == 1 and key not in marked)
     if bare:
-        raise ValueError(f'{name} · {bare} outer faces have no boundary. SU2 writes only the boundaries of its configuration.')
+        raise ValueError(f'{name} · {bare} outer faces have no boundary. The solver writes only the boundaries of its configuration.')
 
 
 def _zone(name, volume, files):

@@ -9,7 +9,7 @@ import asyncio
 from functools import wraps
 from inspect import signature
 
-from PySide6.QtWidgets import QApplication,QCheckBox,QLineEdit,QWidget
+from PySide6.QtWidgets import QAbstractItemView,QApplication,QCheckBox,QLineEdit,QWidget
 
 from .job_steps import ACTIVE
 
@@ -43,6 +43,11 @@ def page_of(nav,key):
     if place is None:
         return None
     ident=place[0].id
+    from .optimization_pages import menu_of
+    if menu_of(ident):
+        return ident,menu_of(ident)
+    from .page_order import HOME
+    ident=HOME.get(key,ident)
     name=ident.replace('zone_conditions','cell_zone_conditions').upper()
     for prefix in ('MENU_SETUP_','MENU_SOLUTION_'):
         if prefix+name in MenuItem.__members__:
@@ -238,7 +243,19 @@ def find(page,scope,key):
     from su2flow_ui.view.widgets.collapsible_group import CollapsibleGroup
     name='su2_'+key
     last=None
-    for panel in (getattr(page,'su2_native',None),getattr(page,'su2_parameters',None)):
+    panels=(getattr(page,'su2_native',None),getattr(page,'su2_parameters',None))
+    if isinstance(getattr(page,'groups',None),dict):        # a page of the Optimization section
+        if page.document is None:
+            return None,None
+        from .desktop_native import location
+        place=location(page.document.session.nav).get(key)
+        panels=(page.groups.get(place[0].id) if place is not None else None,)
+        if panels==(None,):
+            if page.records is None:
+                return None,None
+            page.choose_scope(scope)
+            return page.records,page.records.table          # the list that holds the records
+    for panel in panels:
         if not valid(panel):
             continue
         last=panel
@@ -251,6 +268,11 @@ def find(page,scope,key):
             panel.scope.setCurrentIndex(index)
             panel.reload()
         widget=panel.container.findChild(QWidget,name) if panel.container is not None else None
+        if widget is None and panel is getattr(page,'su2_native',None):
+            from .settings_window import find as in_window
+            found=in_window(page,scope,key)
+            if found is not None:
+                return found
         if widget is None:
             continue
         node=widget.parentWidget()
@@ -264,7 +286,7 @@ def find(page,scope,key):
 
 async def type_value(entry,widget,value,typing,sleep):
     """Each value goes into its own box. Row editors and records are only outlined."""
-    if isinstance(value,dict):
+    if isinstance(value,dict) or isinstance(widget,QAbstractItemView):
         return
     boxes=getattr(widget,'fields',None)
     if isinstance(boxes,list) and boxes and all(isinstance(box,QLineEdit) for box in boxes):

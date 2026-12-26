@@ -27,5 +27,5 @@ class TaskPage(ContentPage):
         self.build(layout)
 
     def build(self,layout):
-        """Content of the page's own, between the SU2 rows and the SU2 settings."""
+        """Content of the page's own, between the SU2 rows and More settings."""
         layout.addStretch(1)

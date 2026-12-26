@@ -1,23 +1,54 @@
 """Review a material transfer before writing the SU2 polynomial and molar mass."""
+import math
+
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QDialog,QVBoxLayout,QFormLayout,QComboBox,QDoubleSpinBox,
+from PySide6.QtWidgets import (QCheckBox,QDialog,QVBoxLayout,QFormLayout,QComboBox,QDoubleSpinBox,
     QDialogButtonBox,QLabel,QTableWidget,QTableWidgetItem,QAbstractItemView,QHeaderView)
 from .boundary_names import shown
-from . import materials
+from . import material_units,materials
 from .material_search import hint,searchable
+from .unit_label import with_unit
 
 def _check_tolerance(dialog,error):
     allowed=dialog.tolerance.value()
     if error>allowed/100:
-        dialog.note.setText(f'Sampled error exceeds the selected {allowed:g}% limit. Review the interval.\n'
+        dialog.note.setText(f'Sampled error exceeds the selected {allowed:g}% limit. Change the interval, or accept the error.\n'
                             +dialog.note.text())
-    dialog.apply.setEnabled(error<=allowed/100)
+    dialog.apply.setEnabled(agreed(dialog,error,error>allowed/100))
+
+
+def accept_box(dialog):
+    """The user can take values above the limit after seeing their error."""
+    dialog.anyway=QCheckBox('Use these values with the error shown')
+    dialog.anyway.setObjectName('acceptError')
+    dialog.anyway.toggled.connect(lambda *_:dialog.review())
+    dialog.anyway.hide()
+    dialog.agreed=None
+    return dialog.anyway
+
+
+def agreed(dialog,error,above):
+    """Whether the values may be written. Another error needs another tick."""
+    box=dialog.anyway
+    if box.isChecked() and (not above or dialog.agreed not in (None,error)):
+        box.blockSignals(True)
+        box.setChecked(False)
+        box.blockSignals(False)
+    dialog.agreed=error if box.isChecked() else None
+    box.setVisible(above)
+    return not above or box.isChecked()
+
+
+def case_values(case,scope,fields):
+    """Library values in the unit system of the case: (key, value, unit)."""
+    return [(key,value if isinstance(value,(list,str)) else material_units.to_case(case,scope,key,value),
+             material_units.unit(case,scope,key,unit)) for key,value,unit in fields]
 
 
 class HeatCapacityImport(QDialog):
     def __init__(self,parent,document,scope):
         super().__init__(parent)
-        self.setWindowTitle('Material library · SU2 heat capacity')
+        self.setWindowTitle('Material library · heat capacity')
         self.resize(640,600)
         self.doc=document
         self.scope=scope
@@ -44,12 +75,11 @@ class HeatCapacityImport(QDialog):
                                    (self.tolerance,'Maximum sampled error',100*preset['tolerance'])):
             widget.setDecimals(4)
             widget.setRange(0,99.9999 if widget is self.tolerance else 1e6)
-            widget.setSuffix(' %' if widget is self.tolerance else ' K')
             widget.setValue(value)
-            form.addRow(label,widget)
+            form.addRow(with_unit(label,'%' if widget is self.tolerance else 'K'),widget)
             widget.valueChanged.connect(self.review)
         self.table=QTableWidget(0,4)
-        self.table.setHorizontalHeaderLabels(['T (K)','NASA-9 Cp','SU2 Cp','Error (%)'])
+        self.table.setHorizontalHeaderLabels(['T (K)','NASA-9 Cp','Solver Cp','Error (%)'])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.verticalHeader().hide()
@@ -57,6 +87,7 @@ class HeatCapacityImport(QDialog):
         self.note=QLabel(wordWrap=True)
         self.note.setTextInteractionFlags(Qt.TextSelectableByMouse)
         column.addWidget(self.note)
+        column.addWidget(accept_box(self))
         self.buttons=QDialogButtonBox(QDialogButtonBox.Apply|QDialogButtonBox.Cancel)
         self.apply=self.buttons.button(QDialogButtonBox.Apply)
         self.apply.setText('Apply Cp and molecular weight')
@@ -102,6 +133,7 @@ class HeatCapacityImport(QDialog):
                 return
             _check_tolerance(self,fit['max_sample_relative_error'])
         except (ValueError,KeyError,TypeError,OSError) as exc:
+            self.anyway.hide()
             self.note.setText(shown(exc))
 
     def commit(self):
@@ -110,7 +142,7 @@ class HeatCapacityImport(QDialog):
                 raise ValueError('Apply pending edits and reopen the material library.')
             if not self.result or not self.apply.isEnabled():
                 raise ValueError('Review the fit and selected error tolerance first.')
-            self.session.apply_material(*self.values(),self.tolerance.value()/100,self.scope,True)
+            materials.apply(self.session,*self.values(),self.tolerance.value()/100,self.scope,True,self.anyway.isChecked())
             self.doc.refresh()
             self.accept()
         except (ValueError,TypeError,OSError) as exc:
@@ -146,13 +178,13 @@ class SolidImport(QDialog):
         self.temperature=QDoubleSpinBox()
         self.temperature.setRange(0,1e6)
         self.temperature.setDecimals(4)
-        self.temperature.setSuffix(' K')
-        self.temperature.setValue(300)
-        form.addRow('Evaluate at',self.temperature)
+        self.start=material_units.state(self.case,scope) or 300.
+        self.temperature.setValue(self.start)
+        form.addRow(with_unit('Evaluate at','K'),self.temperature)
         self.range=QLabel()
         form.addRow('Source interval',self.range)
         self.table=QTableWidget(3,4)
-        self.table.setHorizontalHeaderLabels(['SU2 field','Current','Proposed','Units'])
+        self.table.setHorizontalHeaderLabels(['Field','Current','Proposed','Units'])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -168,8 +200,20 @@ class SolidImport(QDialog):
         buttons.rejected.connect(self.reject)
         _no_default(buttons)
         layout.addWidget(buttons)
-        self.solid.currentTextChanged.connect(self.review)
+        self.solid.currentTextChanged.connect(self.choose)
         self.temperature.valueChanged.connect(self.review)
+        self.choose()
+
+    def choose(self,*_):
+        """Start inside the data of the solid, as near to the temperature of the case as they allow."""
+        index=self.solid.findText(self.solid.currentText())
+        bounds=self.solid.itemData(index)['interval'] if index>=0 else None
+        if bounds and self.temperature.value()==self.start:
+            self.start=min(max(material_units.state(self.case,self.scope) or 300.,bounds[0]),bounds[1])
+            self.temperature.blockSignals(True)
+            self.temperature.setValue(self.start)
+            self.temperature.blockSignals(False)
+            self.start=self.temperature.value()
         self.review()
 
     def review(self,*_):
@@ -190,9 +234,10 @@ class SolidImport(QDialog):
             if self.properties=='structural' and several(self.case,self.scope):
                 raise ValueError(several(self.case,self.scope))
             result=preview(row['id'],self.temperature.value() if bounds else None,self.properties)
-            for i,(key,value) in enumerate(result['fields'].items()):
+            shown_values=case_values(self.case,self.scope,[(k,v,result['units'][k]) for k,v in result['fields'].items()])
+            for i,(key,value,unit) in enumerate(shown_values):
                 old=self.case.get(key,self.scope).raw or 'Default'
-                for j,text in enumerate((key,old,f'{value:.10g}',result['units'][key])):
+                for j,text in enumerate((key,old,f'{value:.10g}',unit)):
                     self.table.setItem(i,j,QTableWidgetItem(text))
             thermal='' if result['diffusivity'] is None else f"Thermal diffusivity {result['diffusivity']:.7g} m²/s · "
             self.note.setText(f"{thermal}{result['limitation']}\n"
@@ -248,13 +293,12 @@ class TransportImport(QDialog):
         else:
             self.stored.hide()
         self.low,self.high,self.tolerance=(QDoubleSpinBox() for _ in range(3))
-        for widget,label,value in ((self.low,'Minimum temperature',250),(self.high,'Maximum temperature',500),
+        for widget,label,value in ((self.low,'Minimum temperature',0),(self.high,'Maximum temperature',0),
                                    (self.tolerance,'Maximum sampled error',1)):
             widget.setDecimals(4)
             widget.setRange(0,99.9999 if widget is self.tolerance else 1e6)
-            widget.setSuffix(' %' if widget is self.tolerance else ' K')
             widget.setValue(value)
-            form.addRow(label,widget)
+            form.addRow(with_unit(label,'%' if widget is self.tolerance else 'K'),widget)
             widget.valueChanged.connect(self.review)
         self.table=QTableWidget(0,4)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
@@ -264,6 +308,7 @@ class TransportImport(QDialog):
         self.note=QLabel(wordWrap=True)
         self.note.setTextInteractionFlags(Qt.TextSelectableByMouse)
         layout.addWidget(self.note)
+        layout.addWidget(accept_box(self))
         buttons=QDialogButtonBox(QDialogButtonBox.Apply|QDialogButtonBox.Cancel)
         self.apply=buttons.button(QDialogButtonBox.Apply)
         self.apply.setText('Apply transport properties')
@@ -272,10 +317,12 @@ class TransportImport(QDialog):
         _no_default(buttons)
         layout.addWidget(buttons)
         self.fluid.currentTextChanged.connect(self.populate)
-        self.bars.currentIndexChanged.connect(self.review)
+        self.bars.currentIndexChanged.connect(self.interval)
         self.stored.toggled.connect(self.review)
         from .transport_review import saved
         review,self.review_note=saved(self.case,self.scope,self.model)
+        self.state=material_units.state(self.case,scope) or 300.
+        self.auto=(self.low.value(),self.high.value())     # the interval that was set for the user
         if review:
             self.fluid.setCurrentText(review['material'])
             self.low.setValue(review['minimum'])
@@ -298,7 +345,27 @@ class TransportImport(QDialog):
         for row in self.rows.get(self.fluid.currentText(),[]):
             a,b=row['interval']
             self.bars.addItem(f"{row['phase']} · {row['pressure']} Pa · {a:.7g}–{b:.7g} K",row)
+        near=lambda row:(max(row['interval'][0]-self.state,self.state-row['interval'][1],0),abs(math.log(row['pressure']/101325)))
+        rows=self.rows.get(self.fluid.currentText(),[])
+        if rows:
+            self.bars.setCurrentIndex(rows.index(min(rows,key=near)))
         self.bars.blockSignals(False)
+        self.interval()
+
+    def interval(self,*_):
+        """Start around the temperature of the case, inside the data. An interval that the user typed stays."""
+        row=self.bars.currentData()
+        if row and (self.low.value(),self.high.value())==self.auto:
+            below,above=(2,2) if self.model.startswith('CONSTANT_') else (50,100)
+            a,b=row['interval']
+            low,high=max(a,self.state-below),min(b,self.state+above)
+            if not low<high:                    # the data lie elsewhere
+                low,high=(a,min(b,a+below+above)) if self.state<a else (max(a,b-below-above),b)
+            for box,value in ((self.low,math.ceil(low*1e4)/1e4),(self.high,math.floor(high*1e4)/1e4)):
+                box.blockSignals(True)
+                box.setValue(value)
+                box.blockSignals(False)
+            self.auto=(self.low.value(),self.high.value())
         self.review()
 
     def review(self,*_):
@@ -316,23 +383,33 @@ class TransportImport(QDialog):
             self.note.setText(hint(self.fluid,'Select a fluid from the library.'))
             return
         self.params=dict(material=row['material'],phase=row['phase'],pressure=row['pressure'],model=self.model,
-                         minimum=self.low.value(),maximum=self.high.value(),stored=self.stored.isChecked())
+                         minimum=self.low.value(),maximum=self.high.value(),stored=self.stored.isChecked(),
+                         temperature=self.state if self.model.startswith('CONSTANT_') else None)
         try:
+            if self.params['temperature'] and self.params['minimum']<self.params['maximum'] and \
+                    not self.params['minimum']<=self.state<=self.params['maximum']:
+                raise ValueError(f'The case starts at {self.state:g} K. Choose an interval that contains it, inside '
+                                 f"{row['interval'][0]:g} to {row['interval'][1]:g} K.")
             r=preview(**self.params)
-            self.table.setHorizontalHeaderLabels(['T (K)','Library · '+r['unit'],'SU2 · '+r['unit'],'Error (%)'])
+            self.table.setHorizontalHeaderLabels(['T (K)','Library · '+r['unit'],'Solver · '+r['unit'],'Error (%)'])
             self.table.setRowCount(len(r['curve']))
             for i,(t,y,p) in enumerate(r['curve']):
                 for j,x in enumerate((t,y,p,100*abs(y-p)/y)):
                     self.table.setItem(i,j,QTableWidgetItem(f'{x:.8g}'))
             error=r['max_sample_relative_error']
             lines=[f"Maximum sampled error {100*error:.5g}% at {r['worst_temperature']:.6g} K · {r['source_points']} source points"]
-            lines.extend(f'{k} = {v}' for k,v in r['fields'].items())
+            for key,text in r['fields'].items():
+                if material_units.us(self.case,self.scope) and not text.startswith('('):
+                    key,number,unit=case_values(self.case,self.scope,[(key,float(text),'')])[0]
+                    text=f'{number:.10g} {unit}'
+                lines.append(f'{key} = {text}')
             lines.append(r['limitation'])
             if self.review_note:
                 lines.append(self.review_note)
             self.note.setText('\n'.join(lines))
             _check_tolerance(self,error)
         except ValueError as exc:
+            self.anyway.hide()
             self.note.setText(shown(exc))
 
     def commit(self):
@@ -340,8 +417,9 @@ class TransportImport(QDialog):
             if self.doc.session is not self.session or self.case is not self.session.case or self.doc.pending:
                 raise ValueError('Configuration changed. Reopen the material library.')
             if self.apply.isEnabled():
-                self.session.apply_transport(**self.params,tolerance=self.tolerance.value()/100,
-                                             scope=self.scope,confirm=True)
+                from . import transport
+                transport.apply(self.session,**self.params,tolerance=self.tolerance.value()/100,
+                                scope=self.scope,confirm=True,accept=self.anyway.isChecked())
                 self.doc.refresh()
                 self.accept()
         except ValueError as exc:
@@ -376,14 +454,13 @@ class LiquidImport(QDialog):
         temp=float(self.case.get('INC_TEMPERATURE_INIT',scope).value or 0)
         form.addRow('Initial temperature',QLabel(f'{temp:g} K'))
         self.low,self.high,self.tolerance=(QDoubleSpinBox() for _ in range(3))
-        for widget,label,value in ((self.low,'Minimum temperature',defaults.get('minimum',temp-5)),
-                                   (self.high,'Maximum temperature',defaults.get('maximum',temp+5)),
+        for widget,label,value in ((self.low,'Minimum temperature',defaults.get('minimum',temp-2)),
+                                   (self.high,'Maximum temperature',defaults.get('maximum',temp+2)),
                                    (self.tolerance,'Maximum allowed error',100*defaults.get('tolerance',.01))):
             widget.setDecimals(5)
             widget.setRange(0,99.99999 if widget is self.tolerance else 1e6)
-            widget.setSuffix(' %' if widget is self.tolerance else ' K')
             widget.setValue(value)
-            form.addRow(label,widget)
+            form.addRow(with_unit(label,'%' if widget is self.tolerance else 'K'),widget)
             widget.valueChanged.connect(self.review)
         self.table=QTableWidget(2,4)
         self.table.setHorizontalHeaderLabels(['Property','Current','Proposed','Max. error'])
@@ -395,9 +472,10 @@ class LiquidImport(QDialog):
         self.note=QLabel(wordWrap=True)
         self.note.setTextFormat(Qt.PlainText)
         layout.addWidget(self.note)
+        layout.addWidget(accept_box(self))
         buttons=QDialogButtonBox(QDialogButtonBox.Apply|QDialogButtonBox.Cancel)
         self.apply=buttons.button(QDialogButtonBox.Apply)
-        self.apply.setText('Apply both properties')
+        self.apply.setText('Apply values')
         self.apply.clicked.connect(self.commit)
         buttons.rejected.connect(self.reject)
         _no_default(buttons)
@@ -414,6 +492,10 @@ class LiquidImport(QDialog):
         for row in self.rows.get(self.fluid.currentText(),[]):
             self.pressure.addItem(f"{row['pressure']} Pa  ·  {row['minimum']:.8g}–{row['maximum']:.8g} K",
                                   row['pressure'])
+        rows=self.rows.get(self.fluid.currentText(),[])
+        if rows:                                # liquid at the initial temperature, nearest to one atmosphere
+            t=float(self.case.get('INC_TEMPERATURE_INIT',self.scope).value or 0)
+            self.pressure.setCurrentIndex(rows.index(min(rows,key=lambda r:(max(r['minimum']-t,t-r['maximum'],0),abs(math.log(r['pressure']/101325))))))
         self.pressure.blockSignals(False)
         self.review()
 
@@ -426,6 +508,7 @@ class LiquidImport(QDialog):
             if self.fluid.currentText() not in self.rows:
                 raise ValueError(hint(self.fluid,'Select a liquid from the library.'))
             report=self.session.liquid_preview(**self.params)
+            self.table.setRowCount(len(report['properties']))
             for i,(key,prop) in enumerate(report['properties'].items()):
                 old=self.case.get(key,self.scope).value
                 old=float(old[0] if isinstance(old,(list,tuple)) else old)
@@ -435,12 +518,13 @@ class LiquidImport(QDialog):
                     item.setToolTip(f"{key} · largest relative difference at {prop['worst']:.6g} K")
                     self.table.setItem(i,j,item)
             ok=report['max_error']<=self.tolerance.value()/100
-            self.apply.setEnabled(ok)
-            note='Use fixed values at the initial temperature. Errors compare both constants to the interpolated CoolProp table. Pressure and transport settings stay unchanged.'
+            self.apply.setEnabled(agreed(self,report['max_error'],not ok))
+            note='Use fixed values at the initial temperature. Errors compare the constants to the interpolated CoolProp table. Pressure and transport settings stay unchanged.'
             if not ok:
-                note+=' The error exceeds the selected tolerance.'
+                note+=' The error exceeds the selected tolerance. Change the interval, or accept the error.'
             self.note.setText((note+' '+self.warning).strip())
         except ValueError as exc:
+            self.anyway.hide()
             self.note.setText(shown(exc))
 
     def commit(self):
@@ -448,7 +532,9 @@ class LiquidImport(QDialog):
             if self.doc.session is not self.session or self.case is not self.session.case or self.doc.pending:
                 raise ValueError('Configuration changed. Reopen the material library.')
             if self.apply.isEnabled():
-                self.session.apply_liquid(**self.params,tolerance=self.tolerance.value()/100,confirm=True)
+                from . import liquid_properties
+                liquid_properties.apply(self.session,**self.params,tolerance=self.tolerance.value()/100,confirm=True,
+                                        accept=self.anyway.isChecked())
                 self.doc.refresh()
                 self.accept()
         except ValueError as exc:

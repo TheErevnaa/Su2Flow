@@ -23,7 +23,7 @@ from . import batch_runs
 
 PARAMETERS = 'SU2BatchParameters'       # name -> value, stored in the project file
 MAX_FILE = 16 * 1024 * 1024
-NAME_HINT = 'SU2 key, such as AOA, CFL_ADAPT_PARAM[2] or zone:0/AOA.'
+NAME_HINT = 'Key, such as AOA, CFL_ADAPT_PARAM[2] or zone:0/AOA.'
 
 
 # ------------------------------------------------------------------ the open project
@@ -254,7 +254,7 @@ def start(window, cases, ranks=None):
     job = window.su2_job
     idle(window)
     if job.active:
-        raise ValueError('An SU2 job is already active.')
+        raise ValueError('A run is already active.')
     if switching(window):
         raise ValueError('Wait for the project change to finish.')
     project = Project.instance()
@@ -290,6 +290,8 @@ def start(window, cases, ranks=None):
             job.log(f'Batch failed · {done.exception()}')
         if window.su2_job is job:
             job.refresh()
+            from .finish_notice import batch_ended
+            batch_ended(window, run)
     task.add_done_callback(ended)
     job.refresh()
     return run
@@ -322,7 +324,7 @@ def mark_loaded(window, name):
 
 def result_view(window, folder, data):
     """A job object that knows only this run, so that the live run keeps its own result."""
-    from .desktop_run import Job, digest_of, fixed_frames, result_file, steady_volume, volume_only, zone_results
+    from .desktop_run import Job, digest_of, fixed_frames, is_mesh_of, result_file, steady_volume, volume_only, zone_results
     raw = getattr(window, 'su2_raw_mesh', None)
     if raw is None:
         raise ValueError('Load the matching mesh first.')
@@ -333,7 +335,7 @@ def result_view(window, folder, data):
             raise ValueError('The zone results of this case are missing or changed, or the mesh differs.')
         view.zone_last = folder, data, paths
         return view
-    if data['sha256'].get(data['mesh']) != digest_of(raw):
+    if not is_mesh_of(data, digest_of(raw)):
         raise ValueError('The loaded mesh differs from the mesh of this case.')
     frames = fixed_frames(folder, data)
     if frames:
@@ -356,7 +358,7 @@ async def load_case(facade, case, initialize=False):
     name, values = case._name, case._parameters
     idle(window)
     if window.su2_job.active:
-        raise ValueError('Finish the active SU2 job first.')
+        raise ValueError('Finish the active run first.')
     batch_runs.case_session(session(), values)
     if initialize:
         project.removeBatchStatus(name)
@@ -380,7 +382,7 @@ async def load_case(facade, case, initialize=False):
 async def load_live(facade):
     """The open settings are always the live case. Only the case mark is cleared."""
     if loaded_case(app.window):
-        app.window.su2_job.log('Results still show a batch case. Use File, Load latest SU2 run result, for the live run.')
+        app.window.su2_job.log('Results still show a batch case. Use File, Load latest run result, for the live run.')
     mark_loaded(app.window, None)
 
 
@@ -409,6 +411,12 @@ def _install_page():
 
     original_start = Page._startCalculationClicked
 
+    def begin(owner, cases):
+        try:
+            start(app.window, cases)
+        except Exception as exc:  # noqa: BLE001 - the user's answer
+            QMessageBox.warning(owner, 'Batch', plain_text(exc))
+
     def start_clicked(self, *args):
         if not in_batch(self):
             return original_start(self, *args)
@@ -416,9 +424,10 @@ def _install_page():
             cases = self._batchCaseList.batchSchedule()
             if not cases:
                 raise ValueError('No case is scheduled. Right-click a case and choose Schedule Calculation.')
-            start(app.window, cases)
+            from .desktop_run import after_save
+            after_save(self, lambda owner: begin(owner, cases))
         except Exception as exc:  # noqa: BLE001 - the user's answer
-            QMessageBox.warning(self, 'SU2 batch', plain_text(exc))
+            QMessageBox.warning(self, 'Batch', plain_text(exc))
     Page._startCalculationClicked = start_clicked
 
     def stopping(original):
@@ -447,7 +456,7 @@ def _install_page():
                 button.setEnabled(window.su2_job.can_stop if window.su2_job.active else not run.stopping)
         elif not window.su2_job.active:
             self._ui.startBatchCalculation.setEnabled(True)
-            self._ui.startBatchCalculation.setToolTip('Run the scheduled cases one after another with SU2 8.6.0. '
+            self._ui.startBatchCalculation.setToolTip('Run the scheduled cases one after another with the solver. '
                                                       'Each case gets its own SU2Runs folder.')
     Page._updateStatus = update_status
 
@@ -501,7 +510,7 @@ def _install_page():
         init(self, parent, values)
         label = self.findChild(QLabel, 'label_2')
         if label is not None:
-            label.setText('Names are SU2 keys: AOA, or CFL_ADAPT_PARAM[2] for the second value of a list.')
+            label.setText('Use SU2 names, such as AOA, or CFL_ADAPT_PARAM[2] for the second value of a list.')
             label.setWordWrap(True)
 
     def add_item(self, name=None, value='0', removable=True):
@@ -511,7 +520,7 @@ def _install_page():
             box = tree.itemWidget(tree.topLevelItem(tree.topLevelItemCount() - 1), 0)
             if isinstance(box, QLineEdit):
                 box.setValidator(QRegularExpressionValidator(QRegularExpression(r'[A-Za-z0-9_:/\[\]]*'), box))
-                box.setPlaceholderText('SU2 key')
+                box.setPlaceholderText('Key')
                 box.setToolTip(NAME_HINT)
 
     def refusal(self, row):

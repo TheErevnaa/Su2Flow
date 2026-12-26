@@ -3,7 +3,7 @@ from copy import deepcopy
 from functools import wraps
 import hashlib
 import json
-from .boundary_names import shown
+import math
 
 KINDS = ("texts", "arrows")
 CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
@@ -16,16 +16,23 @@ def validate(kind, rows):
         prefix = f"{kind} row {index}"
         if not isinstance(row, dict) or not isinstance(row.get("text", ""), str):
             raise ValueError(f"{prefix} needs a text label.")
+        if type(row.get("free", False)) is not bool:
+            raise ValueError(f"{prefix} needs free to be true or false.")
         if kind == "arrows":
-            if set(row) - {"text", "from", "to"}:
+            if set(row) - {"text", "from", "to", "free", "points"}:
                 raise ValueError(f"{prefix} contains an unknown option.")
             for key in ("from", "to"):
                 pair = row.get(key)
                 if not isinstance(pair,list) or len(pair)!=2 or any(
                         type(v) not in (int,float) or not 0 <= v <= 1 for v in pair):
                     raise ValueError(f"{prefix} needs {key} X and Y from 0 to 1.")
+            points = row.get("points")
+            if points is not None and (not isinstance(points, list) or len(points) != 2 or any(
+                    not isinstance(end, list) or len(end) != 3
+                    or any(type(v) not in (int, float) or not math.isfinite(v) for v in end) for end in points)):
+                raise ValueError(f"{prefix} needs two model points of X, Y and Z.")
         else:
-            if set(row) - {"text","corner","size","x","y","at"} or not row.get("text","").strip():
+            if set(row) - {"text","corner","size","x","y","at","free"} or not row.get("text","").strip():
                 raise ValueError(f"{prefix} needs text and valid placement options.")
             if type(row.get("size")) is not int or not 1 <= row["size"] <= 500:
                 raise ValueError(f"{prefix} needs a whole size from 1 to 500.")
@@ -51,7 +58,7 @@ def _context(window):
     page = provider.page() if provider is not None else None
     if (page is None or page.window() is not window or not page.isVisibleTo(window)
             or page.currentTab() != "tools" or not su2_results.active(window)):
-        raise ValueError("Open Results → Scenes → Tools with an SU2 mesh.")
+        raise ValueError("Open Results → Scenes → Tools with a mesh.")
     view = page._quietView()
     graphic = getattr(view, "_graphic", None)
     if graphic is None or getattr(window,"su2_surface_view",None):
@@ -92,7 +99,12 @@ def describe():
     pixel = dict(type="number",minimum=0,maximum=20480)
     text = dict(type="string",minLength=1)
     size = dict(type="integer",minimum=1,maximum=500)
+    point = dict(type="array", minItems=3, maxItems=3, items=dict(type="number"))
     def item(required, **properties):
+        properties["free"] = dict(type="boolean",description="The place is counted in the part of the view no panel covers.")
+        if "from" in properties:
+            properties["points"] = dict(type="array",minItems=2,maxItems=2,items=point,
+                                        description="Two model points; the line stays on them and shows its length.")
         return dict(type="object",required=required.split(),properties=properties,additionalProperties=False)
     variants=[item("from to", **{"from":pair,"to":pair,"text":dict(type="string")}),
               item("text size corner",text=text,size=size,corner=dict(type="string",enum=list(CORNERS))),
@@ -105,46 +117,11 @@ def describe():
                           description="Replace only the selected kind. Use normalized from and to pairs for arrows. Text uses a corner, a pixel position or an at pair of view fractions from the bottom left. An empty list clears this kind."))
 
 
-def _edit(page, kind):
-    from PySide6.QtWidgets import QMessageBox
-    from .scene_annotation_editor import Editor
-    try:
-        current = state(page.window())
-    except ValueError as error:
-        QMessageBox.warning(page, page.tr("Annotations"), shown(error))
-        return
-    def commit(rows):
-        update(page.window(), current["graphic_id"], current["etag"], kind, rows)
-    Editor(page, kind, current[kind], commit).exec()
-
-
 def install():
-    from PySide6.QtWidgets import QPushButton
     from su2flow_ui.view.results.workspace import scene_callouts as calls
-    original, sync = calls.install, calls.sync
-    if getattr(original,"_su2Structured",False):
+    sync = calls.sync
+    if getattr(sync,"_su2Structured",False):
         return
-
-    @wraps(original)
-    def controls(page, form):
-        original(page, form)
-        page._su2AnnotationButtons = {}
-        for kind, field, tip, message in (
-                ("texts", page._annText, "annFormat", "Place text in a corner or at a pixel position."),
-                ("arrows", page._arrowText, "arrowFormat", "Tail and head use viewport fractions from 0 to 1.")):
-            button = QPushButton(page.tr("Edit…"))
-            button.setAutoDefault(False)
-            button.setObjectName("su2.scene."+kind)
-            button.clicked.connect(lambda checked=False,k=kind:_edit(page,k))
-            row, role = form.getWidgetPosition(field)
-            form.takeAt(form.indexOf(field))
-            field.hide()
-            form.setWidget(row,role,button)
-            form.labelForField(button).setBuddy(button)
-            help_text=page._toolButtons[tip]
-            help_text.setText(page.tr(message))
-            form.labelForField(help_text).setText(page.tr("Placement" if kind=="texts" else "Coordinates"))
-            page._su2AnnotationButtons[kind] = button
 
     @wraps(sync)
     def restore(page, data):
@@ -152,14 +129,8 @@ def install():
         if notes is not None:
             notes._size.setRange(1,500)   # a saved size over 96 must survive an edit of its text
         sync(page,data)
-        if not hasattr(page,"_su2AnnotationButtons"):
-            return
-        for kind,button in page._su2AnnotationButtons.items():
-            count = len(data.get(kind) or [])
-            button.setText(page.tr("Edit ({0})…").format(count) if count else
-                           page.tr("Add text…" if kind=="texts" else "Add arrow…"))
 
-    controls._su2Structured=True
+    restore._su2Structured=True
     # FoamFlow 1.1.7 keeps the exact stored rows (scene_notes.noteTexts and noteArrows),
     # so the payload is no longer wrapped here.
-    calls.install, calls.sync = controls, restore
+    calls.sync = restore

@@ -174,9 +174,9 @@ def install():
             if selected is not None:
                 text = f"Follows the time bar · t = {selected} s"
             elif getattr(app.window, "su2_solution", None) is not None:
-                text = "Loaded SU2 snapshot"
+                text = "Loaded snapshot"
             else:
-                text = "No SU2 solution loaded"
+                text = "No result loaded"
             editor.edit("time").setText(text)
 
     @wraps(original_info)
@@ -245,7 +245,7 @@ def install():
         if editor._kind in KINDS and su2_results.active(app.window):
             field = editor.edit("field").currentData()
             if field is None:
-                raise se.FormError("Load the saved SU2 point field or choose another available field.")
+                raise se.FormError("Load the saved point field or choose another available field.")
             if field.type == FieldType.VECTOR and editor.edit("comp").currentData() is None:
                 raise se.FormError("Select a vector component or magnitude.")
         return original_field(editor)
@@ -270,7 +270,7 @@ def install():
             component = {VectorComponent.X: 0, VectorComponent.Y: 1, VectorComponent.Z: 2}.get(comp, -1)
         limits = _range(grid, field.name, component) if field else None
         if limits is None:
-            label.setText("No SU2 point data for this field at the current time.")
+            label.setText("No point data for this field at the current time.")
             return None
         lo, hi = map(se._num, limits)
         label.setText(f"{lo} … {hi}")

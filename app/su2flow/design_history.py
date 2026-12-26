@@ -1,9 +1,107 @@
 """Controls scoped to SU2 project history within the existing Run tables page."""
+import json
+import math
+from pathlib import Path
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QTimer
 from PySide6.QtWidgets import (QPushButton,QCheckBox,QComboBox,QHBoxLayout,QLabel,QWidget,QStyle,QStyleOptionComboBox,
                                 QDialog,QVBoxLayout,QTableWidget,QTableWidgetItem,QDialogButtonBox)
 from .boundary_names import shown
-from .run_tables import compare, evaluation_ids, design_bounds, termination, termination_note, solver_status
+from .run_tables import compare, evaluation_ids, design_bounds, read, termination, termination_note, solver_status
+
+
+def latest_design_run(window):
+    """The folder of the active or last run when that is an optimization, else the newest one of the project with a history."""
+    from su2flow_ui.coredb.project import Project
+    job=window.su2_job
+    if job.folder and job.files and job.files.report.get('mode')=='optimization':
+        return Path(job.folder)
+    base=Path(Project.instance().path)/'SU2Runs' if Project.loaded() and Project.instance().path else None
+    if base is None or not base.is_dir():
+        return None
+    found=[]
+    for folder in base.iterdir():
+        path=folder/'history_project.csv'
+        try:
+            if not folder.is_symlink() and path.is_file() and not path.is_symlink():
+                found.append((path.stat().st_mtime_ns,folder))
+        except OSError:
+            continue
+    return next((folder for _,folder in sorted(found,reverse=True) if _manifest(folder).get('mode')=='optimization'),None)
+
+
+def _manifest(root):
+    path=Path(root)/'manifest.json'
+    try:
+        data=json.loads(path.read_text(encoding='utf-8-sig')) if path.is_file() and not path.is_symlink() else {}
+    except (OSError,ValueError,RecursionError):
+        return {}
+    return data if isinstance(data,dict) else {}
+
+
+def _verdict(check,accuracy):
+    """True, False or None. SLSQP takes a constraint as met within its accuracy. An equality needs that accuracy to fail."""
+    if check['met'] or check['met'] is None:
+        return check['met']
+    signed=(check.get('slsqp') or {}).get('signed')
+    if accuracy is not None and signed is not None and check['slsqp']['active']:
+        return abs(signed)<=accuracy
+    return None if check['op'] in ('=','==') else False
+
+
+def designs(root):
+    """The designs of history_project.csv in short: number, objectives and one word for all constraints."""
+    data=read(root,'history_project.csv')
+    manifest=_manifest(root)
+    targets=manifest.get('targets')
+    listed=targets.get('objectives') if isinstance(targets,dict) else None
+    fields=list(dict.fromkeys(o['field'] for o in listed or () if isinstance(o,dict) and isinstance(o.get('field'),str)))
+    declared,limits=manifest.get('constraints'),design_bounds(root)
+    known=isinstance(declared,list) and len(declared)==len(limits)
+    slsqp=manifest.get('slsqp')
+    accuracy=slsqp.get('accuracy') if isinstance(slsqp,dict) else None
+    if type(accuracy) not in (int,float) or not math.isfinite(accuracy) or accuracy<0:
+        accuracy=None
+    rows=[]
+    ids=evaluation_ids(data)
+    for at,number in enumerate(ids):
+        checks=compare(data,number,number,limits)['constraints']
+        results=[_verdict(c,accuracy) for c in checks]
+        word=('not met' if False in results else 'unknown' if not known or None in results else 'met' if results else 'none')
+        detail=[f"{c['field']} {c['op']} {c['bound']:.10g} · "+('no value' if c['value'] is None else f"{c['value']:.10g}")
+                +' · '+{True:'met',False:'not met',None:'unknown'}[r]+(' within the SLSQP accuracy' if r and not c['met'] else '')
+                for c,r in zip(checks,results)]
+        if not known:
+            detail.append('The run did not record all of its constraints.')
+        values=[float(data[f][at]) if f in data and math.isfinite(data[f][at]) else None for f in fields]
+        each=[dict(field=c['field'],op=c['op'],bound=float(c['bound']),value=c['value'],met=r) for c,r in zip(checks,results)]
+        more={name:float(data[name][at]) if math.isfinite(data[name][at]) else None for name in _ALSO
+              if name in data and name not in fields and name not in [c['field'] for c in checks]}
+        rows.append(dict(number=number,values=values,constraints=word,detail='\n'.join(detail) or 'The run has no constraints.',
+                         checks=each,more=more))
+    return dict(objectives=fields,designs=rows)
+
+
+_ALSO=('LIFT','DRAG','AOA')          # shown beside the goal and the constraints when the history has them
+
+
+def surface_table(root,number):
+    """The surface values of one design, as a path inside the run folder."""
+    folder=Path('DESIGNS')/f'DSN_{int(number):03d}'/'DIRECT'
+    found=sorted(p.name for p in (Path(root)/folder).glob('surface*.csv') if p.is_file())
+    if not found:
+        raise ValueError(f'Design {number} has no surface result in {folder.as_posix()}.')
+    return (folder/('surface_flow.csv' if 'surface_flow.csv' in found else found[0])).as_posix()
+
+
+def surface_field(data):
+    """The quantity to colour a design surface with."""
+    for name in ('Pressure_Coefficient','Pressure','Temperature','VonMises_Stress'):
+        if name in data:
+            return name
+    other=[name for name in data if name not in ('PointID','Global_Index','x','y','z')]
+    if not other:
+        raise ValueError('The surface table holds no quantity.')
+    return other[0]
 
 
 class Comparison(QAbstractTableModel):

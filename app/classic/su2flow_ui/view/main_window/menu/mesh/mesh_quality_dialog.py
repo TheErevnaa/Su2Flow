@@ -19,6 +19,7 @@ from su2flow_ui.view.theming import status_colors as sc
 from su2flow_ui.view.widgets.collapsible_group import CollapsibleGroup
 from . import check_mesh_parser as cmp
 from su2flow_ui.core_utils import tasks
+from su2flow.unit_label import with_unit
 
 _STATUS_TEXT = {cmp.OK: 'OK', cmp.WARN: 'Warning', cmp.FAILED: 'Failed'}
 
@@ -61,7 +62,7 @@ class MeshQualityDialog(QDialog):
         # the box), then "Result" (status line, table, Export), the generated command in a closed
         # section last, Close alone in the bottom row.
         v = QVBoxLayout(self)
-        options = QGroupBox(self.tr('SU2 geometry checks'))
+        options = QGroupBox(self.tr('Geometry checks'))
         options.setObjectName('shell.meshQuality.optionsGroup')
         optionsLayout = QVBoxLayout(options)
         result = QGroupBox(self.tr('Result'))
@@ -88,7 +89,6 @@ class MeshQualityDialog(QDialog):
         self._nonOrth.setRange(1.0, 180.0)
         self._nonOrth.setDecimals(1)
         self._nonOrth.setValue(cmp.DEFAULT_NON_ORTH)
-        self._nonOrth.setSuffix(' deg')
         self._skew = QDoubleSpinBox()
         self._skew.setObjectName('shell.meshQuality.skewThreshold')
         self._skew.setRange(0.1, 100.0)
@@ -98,7 +98,7 @@ class MeshQualityDialog(QDialog):
         self._region.setObjectName('shell.meshQuality.region')
         form.addRow(self.tr('Zone'), self._region)
         form.setRowVisible(self._region, False)
-        form.addRow(self.tr('Internal face angle threshold'), self._nonOrth)
+        form.addRow(with_unit(self.tr('Internal face angle threshold'), 'deg'), self._nonOrth)
         form.addRow(self.tr('Skewness threshold'), self._skew)
         optionsLayout.addLayout(form)
 
@@ -114,7 +114,7 @@ class MeshQualityDialog(QDialog):
         command = CollapsibleGroup(self.tr('Command'), 'shell.meshQuality.commandSection', self)
         command.setBodyWidget(self._preview)
 
-        self._run = QPushButton(self.tr('Run SU2 mesh checks'))
+        self._run = QPushButton(self.tr('Run mesh checks'))
         self._run.setObjectName('shell.meshQuality.run')
         self._export = QPushButton(self.tr('Export table (CSV)...'))
         self._export.setObjectName('shell.meshQuality.export')

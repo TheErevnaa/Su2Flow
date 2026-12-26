@@ -1,6 +1,9 @@
 """Linked SU2 configurations for the existing File menu and settings panel."""
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QLabel,
-    QLineEdit,QPushButton,QListWidget,QMessageBox,QDialogButtonBox)
+    QLineEdit,QPushButton,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QFileDialog,
+    QMessageBox,QDialogButtonBox)
+from PySide6.QtCore import Qt
+from pathlib import Path
 from .boundary_names import shown
 from .desktop_api import Commands
 from .desktop_config import solver_choices,missing_zone_solver
@@ -25,13 +28,20 @@ def zone_steps(filename,choice,there=False):
 class Zones(QDialog):
     def __init__(self,window):
         super().__init__(window)
-        self.setWindowTitle('Manage SU2 zones')
+        self.setWindowTitle('Zones and meshes')
         self.api=Commands(window)
         self.history=[]
         layout=QVBoxLayout(self)
         self.about=QLabel(wordWrap=True)
         layout.addWidget(self.about)
-        self.files=QListWidget()
+        self.files=QTableWidget(0,4)
+        self.files.setHorizontalHeaderLabels(('Zone','Physics','Mesh file','Browse'))
+        self.files.verticalHeader().hide()
+        self.files.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch)
+        self.files.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.files.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.files.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.resize(640,420)
         layout.addWidget(self.files)
         form=QFormLayout()
         self.filename=QLineEdit()
@@ -58,7 +68,7 @@ class Zones(QDialog):
         close=QDialogButtonBox(QDialogButtonBox.Close)
         close.rejected.connect(self.reject)
         layout.addWidget(close)
-        self.files.currentRowChanged.connect(lambda i:self.remove.setEnabled(i>=0))
+        self.files.itemSelectionChanged.connect(lambda:self.remove.setEnabled(self.chosen_row()>=0))
         self.add.clicked.connect(self.create)
         self.remove.clicked.connect(self.unlink)
         self.undo.clicked.connect(lambda:self.change('history.undo'))
@@ -67,19 +77,28 @@ class Zones(QDialog):
     def reload(self):
         self.version=self.api.session.case
         self.scopes=self.api.session.zones()
-        self.files.clear()
+        self.files.setRowCount(0)
         from .page_hints import zone_lines
         lines,note=zone_lines(self.mesh_zones(),len(self.scopes))
         for line,(scope,name) in zip(lines,self.scopes.items()):
             solver=self.version.get('SOLVER',scope).value or 'Inherited'
-            text=f'{name}    {solver}'+(f'\n{line}' if line else '')
             missing=missing_zone_solver(self.version,scope)
-            if missing:
-                text+='\nSolver required'
-            self.files.addItem(text)
-            if missing:
-                self.files.item(self.files.count()-1).setToolTip(
-                    f'{name} inherits MULTIPHYSICS. Choose Solver Type in General → SU2 settings → Solver.')
+            physics=plain('SOLVER',solver)+('\nSolver required' if missing else '')
+            own='MESH_FILENAME' in self.version.keys(scope)
+            mesh=str(self.version.get('MESH_FILENAME',scope).value) if own else 'not set'
+            row=self.files.rowCount()
+            self.files.insertRow(row)
+            for column,text in enumerate((name+(f'\n{line}' if line else ''),physics,mesh)):
+                self.files.setItem(row,column,QTableWidgetItem(text))
+                if missing:
+                    self.files.item(row,column).setToolTip(
+                        f'{name} inherits MULTIPHYSICS. Choose Physics in General → More settings → Solver.')
+            browse=QPushButton('Browse…')
+            browse.setAutoDefault(False)
+            browse.setAccessibleName('Browse for the mesh of '+name)
+            browse.clicked.connect(lambda _=False,n=name:self.choose_mesh(n))
+            self.files.setCellWidget(row,3,browse)
+        self.files.resizeRowsToContents()
         self.remove.setEnabled(False)
         self.undo.setEnabled(bool(self.history))
         self.about.setText(shown('Each zone has its own configuration. Save the master to write the linked files.'+
@@ -94,10 +113,10 @@ class Zones(QDialog):
     def change(self,operation,**params):
         try:
             if self.api.session.case is not self.version:
-                raise ValueError('The configuration changed. Reopen Manage SU2 zones.')
+                raise ValueError('The configuration changed. Reopen Zones and meshes.')
             if operation=='history.undo' and (not self.history or not self.api.session.undo_stack
                     or self.api.session.undo_stack[-1] is not self.history[-1]):
-                raise ValueError('The last edit has changed. Reopen Manage SU2 zones.')
+                raise ValueError('The last edit has changed. Reopen Zones and meshes.')
             before=self.api.session.case
             self.api.execute(operation,**params)
         except Exception as exc:
@@ -121,13 +140,34 @@ class Zones(QDialog):
             return
         if self.change('plan.apply',steps=steps):
             self.filename.clear()
-            self.files.setCurrentRow(self.files.count()-1)
+            self.files.selectRow(self.files.rowCount()-1)
             if there:
                 self.notice.setText(f'{name} was beside the master. Its settings were read'+
                                     (f' and its solver set to {choice}.' if choice else '.'))
 
+    def chosen_row(self):
+        """The row that the person chose, or -1. A current row without a selection is not chosen."""
+        rows=self.files.selectionModel().selectedRows()
+        return rows[0].row() if rows else -1
+
+    def choose_mesh(self,name):
+        """Write the mesh file of one zone. The file stands in the folder of the case."""
+        if not self.version.path:
+            self.notice.setText('Save the configuration first, then choose the mesh files of its zones.')
+            return
+        root=Path(self.version.path).resolve().parent
+        path,_=QFileDialog.getOpenFileName(self,'Mesh of '+name,str(root),'SU2 mesh (*.su2);;All files (*)')
+        if not path:
+            return
+        path=Path(path).resolve()
+        if not path.is_relative_to(root):
+            self.notice.setText(f'Put the mesh file of {name} in the folder of the case: {root}')
+            return
+        self.change('plan.apply',steps=[dict(do='set',scope=name,key='MESH_FILENAME',
+                                             value=path.relative_to(root).as_posix())])
+
     def unlink(self):
-        index=self.files.currentRow()
+        index=self.chosen_row()
         if index<0:
             return
         scope=list(self.scopes)[index]

@@ -96,14 +96,16 @@ def inspect(format, file):
         out['zones'] = [dict(zone=n) for n in names(file.read_bytes())]
         out['notes'] = ['Only the zone names were read. Elements and markers are checked by the conversion.']
     else:
-        from .mesh_handoff import read
+        from .mesh_handoff import grade, read
         found = read(file)
         manifest = found['manifest']
         counts = manifest['regions'][0]['counts']
         out['zones'] = [dict(zone=0, points=counts['points'], cells=counts['cells'],
                              markers=[dict(name=p['name'], faces=p['nFaces']) for p in manifest['patches']])]
         out['notes'] = [f"Holds {found['filename']}, revision {manifest['mesh']['revision']}. The file is authentic "
-                        'and FoamMesh validation passed.', *map(str, manifest['validation'].get('warnings') or [])]
+                        'and FoamMesh validation passed.',
+                        *(['FoamMesh on this mesh: '+(rated['text'] or rated['level'])] if (rated := grade(manifest)) else []),
+                        *map(str, manifest['validation'].get('warnings') or [])]
     return out
 
 
@@ -232,7 +234,7 @@ def _history(case, scope):
 
 GROUPS = {'RMS_RES': 'RMS_', 'MAX_RES': 'MAX_', 'AERO_COEFF': FORCE_FIELDS}
 ZONE_FILE = ('SU2 writes this value to no file while WRT_ZONE_HIST is NO. To get it, set Per-Zone History Files '
-             '(WRT_ZONE_HIST) to YES in Monitors, SU2 settings.')
+             '(WRT_ZONE_HIST) to YES in Monitors, More settings.')
 NO_FILE = ('SU2 writes this value to no file. The Master history of several zones takes only names with a zone number, '
            'such as DRAG[0]. Add the monitor in a zone.')
 
@@ -274,12 +276,18 @@ def recorded(case, scope, name=None, group=None):
 
 def monitor_rows(session):
     """CUSTOM_OUTPUTS records and history fields that each configuration sets itself."""
+    from . import monitor_reports
     case, rows = session.case, []
     for scope in case.scopes():
         own = case.keys(scope)
         listed = _history(case, scope)
         custom = _records(case, scope) if 'CUSTOM_OUTPUTS' in own else []
+        inner = {n for r in monitor_reports.of(case, scope, custom).values() for n in r.members if n != r.name}
+        listed = [k for k in listed if k not in inner and not (k.startswith('TAVG_') and k[5:] in {
+            *inner, *(r[0] for r in custom)})]
         for name, operation, expression, *targets in custom:
+            if name in inner:               # a helper or a separate value of a monitor
+                continue
             written, note = recorded(case, scope, name, 'CUSTOM') if operation != 'Macro' else (False, '')
             rows.append(dict(id=name, kind='custom', scope=scope, operation=operation, expression=expression,
                              targets=targets, in_history=written, history_note=note))
@@ -308,26 +316,45 @@ def _uses(case, scope, name):
 
 
 def remove_monitor(session, ident, scope):
+    from . import monitor_kinds, monitor_options, monitor_reports, plot_choice
     case = session.case
+    if ident in monitor_kinds.IDS and scope in case.scopes() and monitor_kinds.state(case, scope, monitor_kinds.IDS[ident]):
+        return monitor_kinds.remove(session, scope, monitor_kinds.IDS[ident])
     own = case.keys(scope)
     rows = _records(case, scope) if 'CUSTOM_OUTPUTS' in own else []
     listed = _history(case, scope) if 'HISTORY_OUTPUT' in own else []
     is_custom = any(r[0] == ident for r in rows)
     if not isinstance(ident, str) or not (is_custom or ident in listed):
         raise ValueError(f'{ident!r} is not a monitor set in {scope}. Read monitors.list.')
-    fields, unset = [], []
+    fields, unset, notes = [], [], []
+    held = monitor_reports.of(case, scope, rows).get(ident) if is_custom else None
+    gone, shown = (set(held.members), list(held.shown)) if held else ({ident}, [ident])
     if is_custom:
-        if used := _uses(case, scope, ident):
+        from .original_results import used_by
+        if used := used_by(case, scope, sorted(gone), gone):
             raise ValueError(f'{ident} is used by {", ".join(dict.fromkeys(used))}. Change that first.')
-        if len(rows) == 1:
+        printed = monitor_kinds.own(case, scope, 'SCREEN_OUTPUT')
+        if gone & set(printed):
+            fields.append(monitor_kinds.edit(scope, 'SCREEN_OUTPUT', [k for k in printed if k not in gone]))
+            if fields[-1].get('unset'):
+                unset.append(fields.pop()['key'])
+        if len(rows) == len(gone):
             unset.append('CUSTOM_OUTPUTS')
         else:
             from .component_api import inspect as components
-            raw = components(session, 'CUSTOM_OUTPUTS', scope, [r for r in rows if r[0] != ident],
+            raw = components(session, 'CUSTOM_OUTPUTS', scope, [r for r in rows if r[0] not in gone],
                              syntax_only=True)['preview']
             fields.append(dict(scope=scope, key='CUSTOM_OUTPUTS', value=raw, raw=True))
-    if ident in listed:
-        rest = [k for k in listed if k != ident]
+        for row in monitor_options.stop_fields(case, scope, shown, [], []):
+            unset.append(row['key']) if row.get('unset') else fields.append(row)
+        if held and monitor_reports.reads_forces(held):
+            more, notes, _ = monitor_kinds.boundaries(case, scope, 'force', [], going=gone, leaving='report')
+            fields += [r for r in more if not r.get('unset')]
+            unset += [(r['key'], r['scope']) for r in more if r.get('unset')]
+            notes = []                      # a boundary that stays was there before, or something else reads it
+    away = gone | {'TAVG_'+n for n in gone}
+    if away & set(listed):
+        rest = [k for k in listed if k not in away]
         if not rest:
             unset.append('HISTORY_OUTPUT')
         else:
@@ -337,9 +364,11 @@ def remove_monitor(session, ident, scope):
         for row in fields:
             session.write_field(draft, **row)
         for key in unset:
-            draft.unset(key, scope)
+            draft.unset(*(key if isinstance(key, tuple) else (key, scope)))
+        plot_choice.forget(draft, scope, ident)
     session.edit('remove monitor ' + ident, change)
-    return dict(id=ident, scope=scope, kind='custom' if is_custom else 'history', default_restored=unset)
+    return dict(id=ident, scope=scope, kind='custom' if is_custom else 'history', default_restored=[k for k in unset if isinstance(k, str)],
+                warnings=notes)
 
 
 # --------------------------------------------------------------------- runs
@@ -451,7 +480,12 @@ def commands(window):
     def has_files():
         return existing_files()
 
-    def monitors():
+    def monitors(grouped=False):
+        if type(grouped) is not bool:
+            raise ValueError('grouped is true or false.')
+        if grouped:
+            from .monitor_kinds import rows
+            return rows(session_of(window))
         return monitor_rows(session_of(window))
 
     def remove(id, scope='master', confirm=False):
@@ -471,7 +505,10 @@ def commands(window):
                      'expression, targets, in_history (SU2 writes it to a history file) and history_note, which says '
                      'why a listed output is in no file.')
     gone = result('The monitor taken out. default_restored names keys that are now unset.', id=TEXT, scope=TEXT,
-                  kind=TEXT, default_restored=NAMES)
+                  kind=TEXT, default_restored=NAMES,
+                  warnings=dict(NAMES, description='Boundaries that stay in a list because something else needs them.'))
+    whole = dict(type='boolean', nullable=False, description='True lists the monitors as the Monitors page shows them: '
+                 'forces, mass flow and heat flux as one monitor each, with boundaries, values, console, file and plot.')
     ident = dict(id=dict(type='string', nullable=False, description='id from monitors.list.'),
                  scope=SCOPE, confirm=CONFIRM)
     regions = dict(type='array', description='One row for each zone: region, dimension, points, cells, markers and '
@@ -511,8 +548,8 @@ def commands(window):
                                                      description='entry from case_tools.files.list.')),
         'case.has_existing_files': contract(has_files, dict(
             type='boolean', description='The project holds at least one SU2 run folder.')),
-        'monitors.list': contract(monitors, listed),
-        'results.monitors.list': contract(lambda: monitors(), listed),
+        'monitors.list': contract(monitors, listed, grouped=whole),
+        'results.monitors.list': contract(lambda grouped=False: monitors(grouped), listed, grouped=whole),
         'monitors.remove': contract(remove, gone, **ident),
         'results.monitors.remove': contract(lambda id, scope='master', confirm=False: remove(id, scope, confirm),
                                             gone, **ident),

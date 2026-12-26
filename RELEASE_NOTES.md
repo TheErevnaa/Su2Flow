@@ -1,10 +1,10 @@
-# SU2Flow release notes
+# SU2Flow 1.0.1 release notes
 
 SU2Flow is an independent window for SU2 8.6.0. It prepares, runs and reads SU2 cases on Windows with WSL and on Linux. The Linux desktop was tested in Ubuntu under WSL, not on a PC that runs Linux itself.
 
-Version of 24 December 2026.
+Version of 27 December 2026.
 
-Tests: 500 unit test files and 90 window checks passed on Windows, and all 64 usable SU2 tutorials keep every setting. 44 checks with real SU2 runs passed on an earlier version. They were not repeated for this one.
+Tests: 635 unit test files and 115 window checks passed on Windows, and all 64 usable SU2 tutorials keep every setting. 44 checks with real SU2 runs passed on an earlier version. They were not repeated for this one. One short run of a tutorial with SU2 8.6.0 in WSL checked the values of the monitors.
 
 ## Read this first
 
@@ -26,9 +26,232 @@ Tests: 500 unit test files and 90 window checks passed on Windows, and all 64 us
 - **Check fits from tables with commas.** A table with decimal commas or with several properties could be read wrongly.
 - **Check periodic pairs of cases in US units.** An earlier version could report a wrong pair as matched.
 
+## New in 1.0.1: changes after the test of all tutorials
+
+- The start screen shows the version of SU2Flow under the name.
+- Linux: on desktops with Wayland the program ended at the start, because the 3D view needs X11. SU2Flow now uses X11 (Xwayland) by itself and names a missing library.
+
+All 64 usable SU2 tutorials were set up, run and read in the window as a user would do it. This is what changed.
+
+### Moved, renamed and removed
+
+- **SU2 settings** at the end of a page is now **More settings**. **Apply SU2 edits** is **Apply**, **Revert pending edits** is **Revert**, **Master** is **Whole case**, **Solver Type** is **Physics**.
+- File menu: **New case settings**, **Import case settings file (.cfg)** and **Export case settings file (.cfg)** replace the three entries with SU2 configuration in their name.
+- Restart from a solution moved from Run Conditions to **Initialization > Start From**. It also replaces the button Compute from Boundary.
+- The ticks for forces, surface output and averages moved from the boundary window to **Monitors**. The boundaries of surface result files moved to **Run Conditions**, the write interval of the history to **Monitors**.
+- Removed because another control does the same: **Save and Stop** (use **Stop now**), **Case Tools > Check SU2 case** (use **Validate Case Before Run**), the button **Python BC** (the list is under More settings of Boundary Conditions), the window for Add text and Add arrow (use **Add note**).
+- Removed because SU2 8.6.0 ignores them: **Special Output**, **Mesh Decomposed**, **Number of Fixed-CM Updates**. Files keep them.
+- Copy to Zone leaves out materials, boundaries and file names.
+
+### Pages and names
+
+- The window uses general CFD words. The SU2 name of a setting stands in the last line of its tip.
+- File menu: the case settings file is imported and exported (.cfg).
+- Special Output, Mesh Decomposed and the number of Fixed-CM updates no longer stand on the pages: SU2 8.6.0 ignores them. Files that contain them keep them.
+- Result fields, turbulence options and species are shown in words. Integrals are named after their field. Streamlines are no longer called pathlines.
+- Messages name a setting as it stands on its page instead of by its SU2 key.
+- Choices that do not fit the case are shown in grey with the reason, and the Structural Mechanics window has a Deformation setting.
+- Species window: Enter no longer closes it, a model is always chosen, and a wrong value is shown at its cell.
+- Material window: the gas values of standard air can no longer be typed; SU2 does not use them.
+- Material library: Air is listed as a gas under "Incompressible fluids", and the chosen material stays chosen while you filter.
+- Settings with one value show one box without Add and Remove; the moment origin is one row of X, Y and Z.
+- General has a Physics choice for flow, structure and heat. The Models row Turbulence is now "Viscous model" and "Not Include" is "Off".
+- Each setting now has one page. Where a second page had the same box it shows the value and a link: restart (Initialization), speed and reference state (Reference Values), zone rotation (Dynamic Mesh), output lists (Monitors, Run Conditions), custom outputs (Custom Outputs).
+- Meshes of zones are chosen per zone in a table; "Manage SU2 zones" is now "Zones and meshes".
+- Settings that the chosen model does not read (for example viscosity in inviscid flow) are no longer offered or written. Values in opened files are kept and marked "not used by this model".
+- Every entry box now has a short explanation when you point at it; on setup pages the SU2 name moved to the last line of the hint.
+- All boxes of a page start on one line and have one width. The name always stands at the left of its box, also in a narrow column, and a choice no longer moves other boxes.
+- Boxes are wide enough for their text. A longer text shows its start and three dots; rest the mouse on the box to read all of it. Add and Remove stand below the list.
+- The page Initialization shows the plain number of a value that is set on another page.
+- Each page has one line at the bottom with Revert and Apply. It stays in sight and names what was applied. Rows no longer move while you type.
+- The window of a boundary condition has clear groups such as Momentum and Thermal. Each name stands at the left with its unit.
+- Reference Values, Run Conditions, Zone Conditions, Dynamic Mesh and Numerical Conditions have one fixed order of groups. The important groups are open. Each value has one box. All other settings of a page are in the closed group More settings, which was named SU2 settings.
+- An inlet can take its values from a profile file. Choose this in the window of the inlet. A line says which values the file replaces.
+- The turbulence values of an inlet always show. Grey numbers are the free-stream values that SU2 uses when a box stays empty.
+- Change Type opens a small list of the types beside the button or the pointer.
+- The list of boundaries shows kind, values with units, direction and uses. The button Python BC is gone. The list Python Custom Boundary stays under More settings.
+- A page no longer jumps between two widths. At some sizes of the window this could end the program.
+- Windows of the settings pages open beside the page, on the screen and as high as their content. A place or size that you choose is kept.
+- The Material window shows the values of the case under Density, Specific Heat, Viscosity and Conductivity. Each group starts with its model. Values that the chosen models do not use stand in a folded group at the end.
+- Initialization starts with the choice Start From: Typed values, A boundary or An earlier result. A boundary fills the initial values at once, and one Undo takes them back. An earlier result shows the file with a Browse button. Restart from Solution and Restart Time Iteration moved here from Run Conditions.
+- A wrong entry now shows its reason directly below the box. The line goes as soon as the value is right. Apply takes you to the first value that needs a correction.
+- An empty box takes the grey value beside it, an emptied list goes back to the SU2 default, and a new row that you did not fill in no longer blocks Apply or Save.
+- Choices that you have not set show the value that SU2 uses, marked with (default).
+- Values that can never be right, such as a temperature below zero kelvin, are refused at their box with the reason. Files that already have such a value still open and are reported.
+- Settings windows keep their rows readable when you add entries, and grow with them.
+- For an interface between two zones, the partner list shows only boundaries of the other zones, with the touching one first. SU2Flow asks before a boundary loses its condition and adds the pair to the Zone Interface list for you.
+- Flame and species boundaries show one named box for every value of the model, and a missing value is named before the run.
+- The actuator disk window starts with the kind of disk, shows only the boxes of that kind, and has a Browse button for the load or blade file.
+- Number boxes now hold only the number. The unit stands in brackets behind the name, also in the material windows and in Results.
+
+### Monitors
+
+- Press Add and choose the kind. Each kind has its own window with the report, the boundaries (button Select), and Print to console, Write to file and Plot.
+- New kinds: Force report, Structure, Rotor and propeller, Turbomachinery and Solver values. Mass flow is now Flow through boundaries, Surface average is Surface report, and Function of outputs is Formula.
+- Surface report has 14 report types, among them volume flow, area, heat flow, standard deviation, uniformity index and the difference of two groups of boundaries.
+- A mass-flow-weighted average over an inlet and an outlet together is now a real average. The solver's own formula lets the two flows cancel.
+- Force report gives one force or moment as coefficient or in N, also along any direction.
+- New for a monitor: separate values for each boundary, time average, average of the last iterations in the chart, and stopping the run when the value has settled.
+- Flow uniformity is now called Normal velocity, root mean square, and Secondary flow over uniformity is Secondary flow over normal velocity, because that is what SU2 calculates.
+- The page is the list of monitors. Each has a box Enabled that switches it off without deleting it, and a double click opens it.
+- Forces, mass flow and heat flux of an opened case appear in the list. Opening a case changes none of its settings.
+- Monitor tab: one chart for each monitor, with the unit in the legend. A force monitor has one chart for each quantity, such as Forces - Drag. The charts open when a run starts.
+- The table Monitored Boundaries, Surface Averaging Method and the lists of output fields are now under More settings of the same page. The write interval stands once on the page.
+- Run Conditions: the boundaries of the surface result files are chosen here, beside the other result files.
+- While the solver runs, a monitor opens for reading only.
+
+### Runs and optimization
+
+- A project can no longer be saved without its mesh and settings by accident. A project file that has lost them offers its backup copy or its newest run when it is opened.
+- A run saves its project first. A new project asks once where to keep it before the first run, so mesh, settings and results are there when it is opened again.
+- Meshes, tables and other text files with Windows line ends now run: the run folder gets a copy that SU2 on Linux can read. Your own files stay as they are.
+- Load Latest shows all fields of the run, such as pressure, Mach number and the stress of a structure. If the volume file cannot be used, a notification says why and what to switch on.
+- The result of a run appears by itself when the run has finished, with a first contour. The Results page names the run it shows. If you are looking at an older run, a line offers the new result.
+- Load Latest also shows the last finished design of an optimization and the result of an adjoint run. Review Deformed Mesh offers the mesh of that design.
+- The times and zones that a stopped run has saved can be loaded.
+- The Run page lists the input files of the case with path, size and date, and a Browse button for each. Files may lie in different folders. When two different files have the same name, SU2Flow asks.
+- Validate Case Before Run shows one list of errors and notes. A double-click opens the page of an entry. A case that SU2 would refuse no longer starts, and the list says why.
+- Case Tools > Check SU2 case is gone. Validate Case Before Run does this check.
+- Solver Environment keeps the distribution and the SU2 program folder. The next run uses them.
+- Closing a project also clears its ruler, measured lines, clip plane, arrows, notifications, run state and mesh information. Save As keeps them.
+- Run page: one button, Stop now. The button Save and Stop is gone; it ended the run like the other one, after saving the project. Save the project with File > Save.
+- Run page: Status, Last iteration and Run folder are shown; process number, start time and the table are under Details.
+- File menu: Exit is the last entry.
+- Solver environment: the WSL distribution and SU2 program folder are stored with Save and used by all runs. An empty box takes the environment variable, then the default. Check SU2 tests the choice.
+- Expressions can now be written before a run. They are checked again when a result is loaded.
+- A reopened project shows the graphics, surfaces and camera it was saved with.
+- In a 2D case the first contour is drawn at once, without the surface window.
+- The title page of the case report is saved with the project, and the report is named after the project.
+- The title shows a dot when there is unsaved work. Changing only the shown field is no longer a change.
+- Entries of the View menu, the View button and Split views that need a mesh, results or a graphic are now grey until it is there, and their tip says what is missing.
+- An optimization no longer stops because a file name is not set. SU2Flow adds the missing names to the copy it runs, and Review inputs lists them. Your project stays as it is.
+- An adjoint run takes the solution of your newest finished direct run with the same mesh and solver. You no longer copy and rename files. Review inputs names the run and warns when the flow settings differ. You can choose another run or a file under Starts from.
+- Restart from a solution, switched on for the direct run, no longer stops the adjoint run.
+- The residual chart now shows runs with several zones, adjoint runs, optimizations, structures with load steps and runs with fixed lift to their end. If there is nothing to draw, the chart says why.
+- When you add the first history field by hand, the iteration and the residuals stay in the list.
+- Saved graphics follow the newest result. After a new run on the same mesh your contours, vectors and other graphics show the new solution, and graphics of older projects open again. If a field is missing, the message names it.
+- In a small window the picture keeps its room. The outline becomes narrow first, then the output panel, last the settings page. A wide page no longer leaves the panel wide for the next page.
+- Menus and picture tools that do not fit are in a >> button at the end of their bar.
+- When a calculation ends, a message over the view says whether it finished, stopped or failed, with the last iteration and the time taken. Show Results or Show Run opens the right page. The message stays until you close it or start the next run, and is kept under Notifications. A batch gives one message for all its cases.
+- Monitors: an empty list of boundaries, for example Write to Surface Files or Analyze Surface, now offers the boundaries of the mesh. Choose one and it is added.
+- Materials: the button that opens the library now reads Add Material.... My Library has a new button, Save Case Material..., that keeps the material of the case for other projects.
+- Results: when a run has a result that is not loaded yet, the message names the run and offers Load Run Result.
+
+### Results, pictures and films
+
+- Plots can be saved as SVG and PDF again.
+- A saved field picture that is drawn again shows only its field, as the first picture did.
+- A project with shown graphics opens at the time it was saved at.
+- The preview in Results, Images shows the current picture when it is opened after an edit.
+- The cells of a 2D mesh are visible as soon as the mesh is loaded, and the drawing modes act on them.
+- Opacity, One colour, Colour and Hide the sides that face you in the Look panel act on the picture at once.
+- Changed behaviour: the list of drawing modes in the 3D view (Points, Surface, Surface With Edges, Wireframe) now also changes the Results graphics on the view. It is not stored in the graphic. Mesh edges draws the lines of the cells over the graphic.
+- The eye of a graphic brings it back beside the mesh display. When a graphic cannot be shown, the reason is told.
+- The contour of a flat model stays when its section plane is moved. Offset and Step are grey there, because a flat model has only this plane.
+- The eye of a surface works for steady results. When a surface cannot be shown, the message gives the true reason.
+- The ruler measures correctly beside the model, reads on a light background, and is removed by Clear Measurements and by Close Project.
+- A picture holds only its own item: no other graphics, handles or marks. The view is as before afterwards. A graphic whose field is not in the loaded result is refused by name.
+- Pictures of the Results now fit the model: Crop > Framing starts with Fit the model. Choose As on the screen to write the view as you zoomed it.
+- Right-click Fit, or open View, and choose Fit to the body to see the walls of a case with a large far field.
+- Pictures on white or transparent paper have dark text, and large pictures have lines and letters of the right size. The preview shows the picture that is written.
+- The legend names the field it shows, also after a change of the field and in projects saved with an old name.
+- A plot along a line breaks where the line leaves the model, a point on a wall has its value, and the first line of a new plot lies inside the model.
+- Results > Plots lists the history of the SU2 run. Lift, drag and residuals can be drawn over time or iteration, followed live and analysed as a spectrum.
+- Record films every loaded time from both Record buttons, one picture per time, and tells the number of pictures and the length at the end.
+- Split views share the free part of the window; every part is fitted and has its own legend and axes. Two stacked and Two side by side now mean what they say.
+- Surface LIC pictures show the colours of the field again. The streaks start weaker (0.3); graphics that you saved keep their own strength. The Display tab says so when the streaks follow another vector than Velocity.
+- Save Scene in the menu now saves everything the Scenes page saves: opacity, colours, background, lights, notes, legend and the time and zone. It offers the next free name and asks before it replaces a scene.
+- Update from view keeps the camera. Saved views can be renamed and deleted like scenes, and streamlines on a surface start at the same points each time.
+- Contour mode Lines draws 10 coloured lines without the filled surface; Lines and Banded keep their own number of levels.
+- Copy Settings To leaves the field and its range of the other graphics alone unless Field is ticked.
+- Vortex, oil-flow and zone pictures are listed under More graphics. A zone picture has a key of the zones. Changing the vortex method removes the unused old surface.
+- Capture > Image now opens the Screenshot form on the Scenes page. The form has a File name box and a preview, and states the size of the file that is written.
+- Results > Images keeps the pictures visible while the export settings are open, shows two cards in a row where there is room, and draws missing pictures on request.
+- Pop out opens a chart in a window of its own, and charts show plain axis numbers.
+- SU2 run tables start the X axis with a column that changes, show the chart after Plot, and show six digits with the full value in the tip.
+- The data table of a plot shows six digits and units; copying gives all digits.
+- Edge lines of fine meshes are drawn see-through so that the field colour stays visible. The Lights window can also light coloured fields.
+- The colour editor refuses a logarithmic scale that starts at zero or below and offers the smallest value above zero.
+- Preview and Render of an animation stay in view. For a steady result the first animation is a turn around the model.
+- Pressure plot along a wall: several boundaries can be ticked to make one section, and a new plot cuts across the span, shows x / chord and turns negative values to the top. Boundaries that make separate pieces at the cut are plotted one at a time.
+- Copy to Zone copies the settings pages only (no materials, boundaries or file names) and is grey while there is one zone. A new surface starts inside the model. The button Advanced of the surface window stays for iso-surfaces only.
+- Steady results: no time in picture names and stamps, and the time bar says Steady result.
+- The macro recorder names the actions it records and says why a recording was not saved.
+- `results.scenes.shot` takes a file name and never replaces a file.
+- Force reports: choosing boundaries works, and a new report takes the moment centre of the case. Saved reports keep their centre, and a note says when it differs from the case.
+- Results of runs with scaled numbers are shown in real units in legends, probes, plots and reports. The case and the result files stay as they are. To see the stored numbers, tick Show scaled results as stored on the Reference Values page. Colour ranges typed in older projects are converted once.
+- Force reports work for every flow run, also incompressible, scaled, axisymmetric and US units. They belong to the run of the loaded result and use its settings.
+- When boundaries are monitored, SU2Flow adds their force coefficients to the history of the run. The project itself is not changed.
+- New Project: the cursor stays in the name box while you type. A new project or a copy can no longer be placed inside another project.
+- File windows open where you worked last, for each kind of file, or in the folder of the project. They no longer open in the program folder.
+- Import case settings file (.cfg) also loads the mesh that the configuration names. When another mesh is shown, SU2Flow asks which one to use. A run no longer takes another mesh than the one in the window.
+- Reports: each report keeps its own table and message. The reason of a failed Compute stands under the button.
+- Reports: an average over several surfaces now has a common value weighted by area or mass flow.
+- Reports: the automatic flux of an incompressible case with changing density is now mass flow. Saved reports set to automatic change with it.
+- Mesh-quality fields and volume reports now work on meshes with a few bad cells. These cells are left out, and the result says how many.
+- Exported CSV tables open correctly in Excel and start with lines that name the report, field, run and time.
+- One surface that cannot be cut no longer empties a surface report.
+- Case report: settings show their names from the pages; saved templates can be renamed and deleted.
+- The residual chart shows the whole run while the solver runs.
+- Optimization: a case set to the continuous adjoint now starts with the continuous gradient.
+- Design variables: only the boxes that SU2 reads are asked for, the list shows the values, and one entry can be added for solver and optimizer together.
+- Design variables: Add Series, Copy of marked rows and Import from a configuration file.
+- FFD boxes: drawn in the view while edited, corners can be filled around a boundary, and boxes of the mesh are listed and can be copied.
+- Design history: value and limit of each constraint, plot over the design number, click a design to see its surface.
+- Radiation: the boundary table says why it is empty, lists every mesh boundary, and the checks are readable in the dark theme (also in Species).
+- Surface averages: the order of the boundaries is shown and can be changed; the pressure drop is the second minus the first, and the page names both. A new pair of an inlet and an outlet is written outlet first, so the drop is inlet minus outlet.
+- Undo and Redo of SU2 edits have the keys Ctrl+Z and Ctrl+Y and name the setting they take back.
+- Structure and heat cases: the function monitor lists its quantities by plain name. Point values such as a tip displacement are only in the result files.
+- A result without a velocity field can now show streamlines, arrows and vortex measures: the velocity is computed from momentum and density.
+- The Display list has open and crossed eyes that follow the view. The small colour squares beside the boundaries are gone (the view did not use these colours).
+- Equal colour bars are joined into one by themselves, and the bars keep beside the model.
+- New streamlines can be seen over a contour and in flat cases, and are named streamlines.
+- Views are named by the side you look from. In flat cases the views that would show nothing are grey.
+- A click on a section plane only selects; Move this plane opens Section. The clip plane has a panel with numbers.
+- The tool bars of the 3D view are shown from the start and stay in place.
+- The background can be chosen without results and the one in use is ticked.
+- Notes are added one way (Add note: type, then click). New notes appear in the free part of the view and dimension lines show their length. The Add text and Add arrow window is gone.
+- Charts opens and closes the chart window. A new plot is shown large; Back brings the comparison again.
+- The probe window fits its columns and closes with Probe. The fit leaves room for the axis numbers.
+- Contours of structure cases have Show deformed. New arrows have one length, about 5 percent of the model, and legend numbers show four digits.
+- The floating settings of a graphic hide with the graphic and on other lists.
+
+### Window and project
+
+- A settings page that a small window hides opens again when the window is wide again, and the floating output panel stays inside the window.
+- The layout no longer changes by itself with the section. Customise still offers it.
+- A click on Setup, Solution or Results opens or closes the heading and keeps the page that is open.
+- The status bar keeps the totals of the whole mesh after a mesh check. With several zones it shows the worst zone checked and names it.
+- Messages in the status bar no longer hide the solver environment and state.
+- The meters read "WSL not running" instead of "WSL off".
+- In the Results graphic editor the footer buttons keep their text on one line; in a narrow panel they use a further row.
+- The outline marks an optimization case with one word (Shape, Topology or Adjoint); the narrow outline shows a dot on the icon.
+- File menu: "Save As" is now "Save Setup As New Project..." (its message has Cancel) and "Save Project As..." is now "Copy Project With Results...".
+- New Project: one page, the folder can be typed or pasted, and the Help button (which did nothing) is gone.
+- The keys: Enter opens a model or boundary row, saves in the Results editor windows, and group headings show where the focus is.
+- Mesh Rotate starts at 0 degrees, OK waits for a change, and a project with results says so before the Scale, Translate or Rotate window.
+- Results: the list at the Results icon shows the pages only; saved files are named without their type, and films stand under Animations.
+
+## New in 1.0.0
+
+- **One version number.** SU2Flow has its own number now, 1.0.0. **Help → About**, the file properties, the packages and the local API show the same one. Earlier packages had numbers such as 8.6.0.13, and the API said 1.1.7. The number of SU2 stays 8.6.0.
+- **Closing a question with ✕ means Cancel.** When you closed SU2Flow and then closed the question about unsaved work with its ✕, SU2Flow ended without saving and the changes were lost. Now you are back in the same project with all changes. Every question with a Cancel or No button works this way.
+- **Plain names in the last lists.** The Optimization pages, **New SU2 configuration** and the **SU2 model** boxes of the library import show plain names, such as Drag coefficient, Hicks-Henne bump or RANS, k-ω SST. You can type a part of the plain name or of the SU2 name to find an entry. Tooltips keep the SU2 name. The configuration does not change.
+- **Stop works in a run with a fixed lift.** SU2 does not react to a stop request while it holds the lift (`FIXED_CL_MODE`). It went on to the iteration limit, changed the angle of attack every few iterations and wrote that spoiled solution. The run now ends at once and keeps the restart file that was saved last. SU2Flow names the saving interval before the start. This is not tested with a real SU2 run yet.
+- **A restart file of another turbulence model is named before the start.** SU2 reads the turbulence values by their position and gives no error. SU2Flow asks whether to start anyway. A start through the API or in a batch gives a warning.
+- **Optimization in the outline.** A fourth heading between Solution and Results holds all settings for the adjoint, the mesh deformation and the shape optimization, the runs and the design history. It replaces the window **SU2 design and solver package**. A case that has such settings shows it when you open it.
+- **Surfaces while you create a graphic.** When you create a contour and no surface exists, SU2Flow first asks for the surface and then opens the contour on it. The button **New surface…** does the same at any time.
+- **Images page.** The thumbnails and the view refresh together, and the page has a clearer layout.
+- **Material window.** The library, the details of a material and the values of the case are in one window again. It compares each property with the present value before you add it, shows the error, and gives the reason when SU2 cannot use an entry. Adding from the library now works in incompressible cases too.
+- **Range and error of material values.** Every value from the library names its temperature range, pressure and error. The plot marks the range and the chosen value, and a polynomial can replace a constant with one click.
+- **Flow type first.** Flow Type is active on a new case. After a change, General lists the settings that SU2 refuses and sets them to defaults if you want.
+- **Transient cases stay transient.** A transient case that was opened after a case without a flow type was turned steady. This is repaired.
+- **Windows of their own.** Linear Solvers, Advanced, Scheme Overrides, Relaxation Overrides and Motion Definition open beside the page and show all their settings.
+- **Load Run Result.** The message "No results found" in Results has this button when a run has a result that is not loaded. It also shows what a stopped steady run has saved.
+
 ## Repaired after a second review
 
-A second review of the whole program in December 2026 found 64 points. Three were not faults. The others are repaired. The Optimization window, **New SU2 configuration** and the **SU2 model** boxes of the library import still show SU2 names in their lists.
+A second review of the whole program in December 2026 found 64 points. Three were not faults. The others are repaired.
 
 ### Names in the window
 
@@ -125,6 +348,7 @@ In December 2026 a review found 133 faults. All are repaired, except that the 2D
 - FoamMesh import: the flow direction of a 2D mesh is now written as Angle of Attack. Before, a flow along Y was lost. Check the angle in 2D cases that you imported earlier.
 - FoamMesh import in US units: rotating walls now turn about the right point. Import or enter the motion again in older US cases.
 - A new FoamMesh revision now tells you which mesh changes (Scale, Translate, Rotate) it does not contain. Repeat them if you still need them.
+- The FoamMesh import summary now shows the grade that FoamMesh gives the mesh. For a fair or poor mesh it also gives the reason. A file whose mesh check did not finish now says so.
 - You can restart on a mesh that you changed in SU2Flow, if a finished run on that mesh wrote the restart files.
 - The exported mesh of separate zone files is now an ordinary SU2 mesh.
 - Mesh checks of several zones use the settings of each zone.
@@ -318,6 +542,9 @@ SU2Flow is now a program for SU2 only. Everything that SU2 8.6.0 cannot use is g
 Older projects still open. Saved particle items stay in the project. They are not drawn, and the log names them once.
 
 ## Limits
+
+- Monitors: time averages, heat flow through walls, and the values for structures, rotors and turbomachinery were not checked with an SU2 run.
+- An average weighted with the mass flow over several boundaries was checked on the flow field of a run, not yet in SU2 itself.
 
 - **No far-field sound (FW-H).** SU2 8.6.0 does not have it.
 - **An error in SU2 8.6.0:** it adds the time average of the xz stress to the xy output. This concerns runs with stochastic backscatter. `StochasticReynoldsStress_XY` is wrong there, and `StochasticReynoldsStress_XZ` stays empty. SU2Flow shows a note at these fields.

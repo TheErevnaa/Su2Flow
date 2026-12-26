@@ -3,7 +3,7 @@ import numpy as np
 from vtkmodules.util.numpy_support import vtk_to_numpy, numpy_to_vtk
 from vtkmodules.vtkFiltersCore import vtkCellCenters, vtkPointDataToCellData
 
-from . import cell_sizes, pressure_level, quantity_point as fields, quantity_times, run_units
+from . import cell_sizes, pressure_level, quality_fields, quantity_point as fields, quantity_times, run_units
 
 
 def field_choices(dataset):
@@ -42,7 +42,7 @@ def straight_prism_volumes(points):
     """Positive volumes of six-node prisms in SU2 order, including signed cuts."""
     deltas = points[:,3:] - points[:,:3]
     if not np.allclose(deltas, deltas[:,:1], rtol=1e-10, atol=0):
-        raise ValueError('Check for twisted or inverted SU2 prisms. Only straight prisms are supported.')
+        raise ValueError('Check for twisted or inverted prisms. Only straight prisms are supported.')
     # A large lateral extrusion can hide a folded face in the relative
     # tolerance above. Check each corresponding triangle edge on its own scale.
     bottom, top = points[:,:3], points[:,3:]
@@ -50,7 +50,7 @@ def straight_prism_volumes(points):
     top_edges = np.roll(top, -1, axis=1) - top
     scales = np.max(np.abs(base_edges), axis=2)
     if np.any(np.max(np.abs(top_edges - base_edges), axis=2) > 1.e-10 * scales):
-        raise ValueError('Check for twisted or inverted SU2 prisms. The end faces must be translations.')
+        raise ValueError('Check for twisted or inverted prisms. The end faces must be translations.')
     # The Jacobian is affine over each triangle and quadratic in height.
     # Nonnegative Bernstein coefficients at every corner certify the full span.
     # Reject ambiguous near-singular cases instead of integrating a signed fold.
@@ -60,10 +60,10 @@ def straight_prism_volumes(points):
     for normal in (np.cross(lower_a, lower_b), middle, np.cross(upper_a, upper_b)):
         jac = np.einsum('ij,ikj->ik', normal, deltas)
         if not np.isfinite(jac).all() or np.any(jac <= 0):
-            raise ValueError('Check for inverted or degenerate SU2 prisms.')
+            raise ValueError('Check for inverted or degenerate prisms.')
     physical = np.einsum('ij,ij->i', np.cross(lower_a, lower_b), deltas[:,0]) / 2
     if not np.isfinite(physical).all() or np.any(physical <= 0):
-        raise ValueError('Check for inverted or degenerate SU2 prisms.')
+        raise ValueError('Check for inverted or degenerate prisms.')
     return physical
 
 
@@ -80,14 +80,14 @@ def _verify_native_prisms(window, grid):
     if (not isinstance(solution, tuple) or len(solution) != 2 or solution[0] != '.vtu'
             or len(window.su2_blocks) != 1
             or matched_case(window, dimensional=False) is None):
-        raise ValueError('Inverted prism or unverified order. Load the matching steady SU2 direct VTU.')
+        raise ValueError('Inverted prism or unverified order. Load the matching steady direct VTU.')
     # Rebuild from the checked bytes, independently of mutable viewport objects.
     try:
         with TemporaryDirectory() as folder:
             mesh = Path(folder) / 'source.su2'
             mesh.write_bytes(window.su2_raw_mesh)
             reference = original_grid(load(mesh)[0])
-            _check_frame(grid, reference, False, 'SU2 volume', None)
+            _check_frame(grid, reference, False, 'Volume', None)
             coords = vtk_to_numpy(reference.GetPoints().GetData())
             if not np.array_equal(coords, vtk_to_numpy(grid.GetPoints().GetData())):
                 raise ValueError('Prism coordinates differ from the saved run.')
@@ -96,12 +96,12 @@ def _verify_native_prisms(window, grid):
             source = dataset(path)
             if (not source.IsA('vtkUnstructuredGrid') or source.GetNumberOfPoints() != len(coords)
                     or source.GetNumberOfCells() != grid.GetNumberOfCells()):
-                raise ValueError('Expected a matching steady SU2 volume.')
+                raise ValueError('Expected a matching steady volume.')
             points = vtk_to_numpy(source.GetPoints().GetData())
             if not vtk_grouped(path, source, reference, coords, points):
-                raise ValueError('Prism connectivity differs from the saved SU2 volume.')
+                raise ValueError('Prism connectivity differs from the saved volume.')
     except (OSError, RuntimeError) as exc:
-        raise ValueError('Unable to verify SU2 prism order against the saved volume.') from exc
+        raise ValueError('Unable to verify prism order against the saved volume.') from exc
 
 
 def _native_rows(points):
@@ -129,7 +129,7 @@ def _prism_sizes(grid, measure, native_window=None):
     offsets = vtk_to_numpy(cells.GetOffsetsArray())
     connectivity = vtk_to_numpy(cells.GetConnectivityArray())
     if np.any(offsets[prisms+1] - offsets[prisms] != 6):
-        raise ValueError('Expected six nodes per SU2 prism.')
+        raise ValueError('Expected six nodes per prism.')
     xyz = vtk_to_numpy(grid.GetPoints().GetData())
     verified = False
     result = measure.copy()
@@ -146,15 +146,17 @@ def _prism_sizes(grid, measure, native_window=None):
                 points[native] = points[native][:, FLIPS[13]]
         physical = straight_prism_volumes(points)
         if not np.allclose(physical, np.abs(measure[ids]), rtol=1e-10, atol=0):
-            raise ValueError('Check for inverted SU2 prisms or inconsistent prism volumes.')
+            raise ValueError('Check for inverted prisms or inconsistent prism volumes.')
         result[ids] = physical
     return result
 
 
-def _geometry(grid, axis, native_window=None):
+def _geometry(grid, axis, native_window=None, left=None):
+    """The measure of each cell. ``left``: a list that takes the cells without a positive one, when they
+    are few (quality_fields.SHARE); without it, or when they are many, one such cell refuses."""
     n = grid.GetNumberOfCells()
     if not n:
-        raise ValueError('The selected SU2 zone has no cells.')
+        raise ValueError('The selected zone has no cells.')
     ghost = grid.GetCellData().GetArray('vtkGhostType')
     if ghost is not None and vtk_to_numpy(ghost).any():
         raise ValueError('Merge duplicate or hidden cells before reporting.')
@@ -171,7 +173,7 @@ def _geometry(grid, axis, native_window=None):
             xyz = vtk_to_numpy(cell.GetPoints().GetData()).astype(float)
             x, y, z = xyz.T
             if np.any(y < 0) or np.any(z != 0):
-                raise ValueError('Use SU2 axisymmetric coordinates in the x-y plane with nonnegative radius.')
+                raise ValueError('Use axisymmetric coordinates in the x-y plane with nonnegative radius.')
             x = x - x[0]
             xn, yn = np.roll(x, -1), np.roll(y, -1)
             measure[i] = np.pi / 3 * abs((x * yn - xn * y) @ (y + yn))
@@ -179,8 +181,14 @@ def _geometry(grid, axis, native_window=None):
         measure = cell_sizes.sizes(grid, dim)
     if dim == 3:
         measure = _prism_sizes(grid, measure, native_window)
-    if not np.isfinite(measure).all() or np.any(measure <= 0):
-        raise ValueError('Check for degenerate, inverted or mixed-dimensional SU2 cells.')
+    good = np.isfinite(measure) & (measure > 0)
+    if not good.all():
+        bad = np.flatnonzero(~good)
+        lost = np.abs(measure[bad][np.isfinite(measure[bad])]).sum()
+        if (left is None or len(bad) > quality_fields.SHARE * n
+                or lost > quality_fields.SHARE * measure[good].sum()):
+            raise ValueError('Check for degenerate, inverted or mixed-dimensional cells.')
+        left.extend(bad.tolist())
     return measure, ('axisymmetric volume' if axis else 'area' if dim == 2 else 'volume')
 
 
@@ -194,7 +202,7 @@ _EXTRA_TYPES = {
 
 
 EXTREMES = ('minimum', 'maximum', 'minimumLocation', 'maximumLocation', 'minimumMagnitude', 'maximumMagnitude')
-POINT_EXTREMES = 'Extremes are the values that SU2 wrote at the points of the reported cells.'
+POINT_EXTREMES = 'Extremes are the values that the solver wrote at the points of the reported cells.'
 
 
 def _points_of(grid, ids):
@@ -274,7 +282,7 @@ def _reduce(grid, op, values, measure, ids=None):
         return float(np.abs(values).sum()), []
     if op not in ('sum', 'average', 'volumeIntegral', 'volumeAverage', 'weightedSum',
                   'weightedAverage', 'weightedVolumeIntegral', 'weightedVolumeAverage'):
-        raise ValueError(f'Unknown SU2 volume report type {op!r}.')
+        raise ValueError(f'Unknown volume report type {op!r}.')
     weights = measure if 'volume' in op.lower() else np.ones(len(values))
     if op.startswith('weighted'):
         # Prefer cell density, then the nodal average. A missing or invalid density never implies unity.
@@ -302,10 +310,10 @@ def _selection_record(options):
     record = cells.findRecord(ident)
     if (not isinstance(record, DerivedScaffold) or str(record.uuid) != ident
             or record.operation != 'cellSelection' or record.sourceUuids()):
-        raise ValueError('Select an existing saved cell selection with a unique scaffold ID and no sources.')
+        raise ValueError('Select an existing saved cell selection with a unique surface ID and no sources.')
     name, _, definition = cells.loadSelection(options)
     if definition.scope.kind not in ('region', 'box', 'cellZone'):
-        raise ValueError('This cell selection has no verified members in the SU2 mesh. Use a zone, box or verified CGNS section.')
+        raise ValueError('This cell selection has no verified members in the mesh. Use a zone, box or verified CGNS section.')
     return name, ident, definition
 
 
@@ -319,13 +327,13 @@ def _selection_mask(definition, grid, measure, physical_volume, section):
     if definition.scope.kind == 'box':
         xyz = cellCentres(grid)
         if not np.isfinite(xyz).all():
-            raise ValueError('Invalid SU2 cell centre.')
+            raise ValueError('Invalid cell centre.')
         scope = np.all((xyz >= definition.scope.boxMin) & (xyz <= definition.scope.boxMax), axis=1)
     selected = np.ones_like(scope) if definition.combine == 'all' or not definition.conditions else np.zeros_like(scope)
     for condition in definition.conditions:
         q = condition.quantity
         if q.kind == 'expression':
-            raise ValueError('A saved expression cannot be mapped to an SU2 array by name.')
+            raise ValueError('A saved expression cannot be mapped to an array by name.')
         if q.kind == 'cellVolume':
             if not physical_volume:
                 raise ValueError('A cellVolume bound requires verified cubic metres. Planar areas cannot be substituted.')
@@ -337,7 +345,7 @@ def _selection_mask(definition, grid, measure, physical_volume, section):
             if values is None:
                 raise ValueError(reason)
         if not np.isfinite(values[scope]).all():
-            raise ValueError('Non-finite values in the selected SU2 scope.')
+            raise ValueError('Non-finite values in the selected scope.')
         hit = evaluator.conditionMask(values, condition)
         if definition.combine == 'all':
             selected &= hit
@@ -363,7 +371,7 @@ def _selection(window, options, over_time, qc):
     from su2flow_ui.coredb.region_db import DEFAULT_REGION_NAME
     from su2flow_ui.services.results_api import _quantity_cells as cells
     if options.get('volumeId') or options.get('displayUnit') or options.get('weightField'):
-        raise ValueError('Use only the saved selection in native SU2 units, without a separate volume or weight.')
+        raise ValueError('Use only the saved selection in native units, without a separate volume or weight.')
     name, ident, definition = _selection_record(options)
     op = options.get('reportType') or 'volumeAverage'
     if op not in _EXTRA_TYPES:
@@ -372,15 +380,15 @@ def _selection(window, options, over_time, qc):
     mesh = window.su2_geometry[1]
     zones = mesh.zones
     if definition.region and definition.region != region:
-        raise ValueError('The selected SU2 zone differs from the saved zone.')
+        raise ValueError('The selected zone differs from the saved zone.')
     if len(zones) == 1:
         if region != DEFAULT_REGION_NAME:
-            raise ValueError('Expected the default SU2 zone for a single-zone case.')
+            raise ValueError('Expected the default zone for a single-zone case.')
         zone = zones[0]
     else:
         matches = [z for z in zones if f'zone{z.zone_id}' == region]
         if not definition.region or len(matches) != 1:
-            raise ValueError('The saved selection must identify exactly one SU2 zone.')
+            raise ValueError('The saved selection must identify exactly one zone.')
         zone = matches[0]
     section = None
     if definition.scope.kind == 'cellZone':
@@ -448,7 +456,7 @@ def _selection(window, options, over_time, qc):
     rows = [[h + (f' [{u}]' if u else ''), value] for h, u, value in zip(labels, units, data)]
     result = qc.QuantityResult('volume', ['Quantity','Value'], ['', ''], rows, time=time,
                                summary=f'{name} · {text} · whole cells in {region}',
-                               notes=[f'Reevaluated on each frame using native SU2 {basis} and field units.',
+                               notes=[f'Reevaluated on each frame using native {basis} and field units.',
                                       *run_units.axis_note(window, region, _dimension(grid))])
     if not count:
         result.notes.append('No matching cells. Averages and extrema are undefined.')
@@ -475,7 +483,8 @@ def _selection(window, options, over_time, qc):
     if result.computedOverTime:
         result.seriesHeaders = ['Time','Status','Reason', *labels]
         result.seriesUnits = ['s','','', *units]
-        result.series = history
+        from .quantity_field_units import scaled
+        result.series = scaled(result, history)
         result.cellSelectionSeries = [tuple(row[:3]) for row in history]
     return result
 
@@ -483,7 +492,7 @@ def _selection(window, options, over_time, qc):
 def compute(window, options, *, overTime=False):
     """Return the original quantity table and optional timeline for an SU2 region or saved selection."""
     from su2flow_ui.services.results_api import _quantity as qc
-    frame = 'SU2 volume'
+    frame = 'Volume'
     try:
         if options.get('over') == 'selection':
             return _selection(window, options, overTime, qc)
@@ -492,9 +501,10 @@ def compute(window, options, *, overTime=False):
         if mode not in ('all', 'zone') or options.get('selection') or (mode == 'all' and zone_id):
             raise ValueError('Select either all cells, a verified CGNS section or a saved cell selection.')
         if str(options.get('displayUnit') or '').strip() or options.get('weightField'):
-            raise ValueError('Use native SU2 units and Density for weighted reports.')
+            raise ValueError('Use native units and Density for weighted reports.')
         region = quantity_times.region(window, options)
-        over = f'{region}: all cells' if region else 'all cells'
+        # The one zone of a mesh has no name on the pages, so none is shown here.
+        over = f'{region}: all cells' if region and region != 'region0' else 'All cells'
         ids = None
         if mode == 'zone':
             from .cgns_sections import resolve
@@ -509,21 +519,31 @@ def compute(window, options, *, overTime=False):
         axis = run_units.axisymmetric(window, region)
         series = []
         previous = None
+        left_out = ''
         for stamp, blocks in quantity_times.frames(window, options, overTime=overTime):
-            frame = f'{region} at {stamp} s' if stamp is not None else region or 'SU2 volume'
+            frame = f'{region} at {stamp} s' if stamp is not None else region or 'Volume'
             grid = blocks[region]['internalMesh'].dataSet
             if ids is not None:
                 _check_frame(grid, reference, moving, region, stamp)
             with np.errstate(over='raise', invalid='raise', divide='raise'):
                 native_window = window if mode == "all" and stamp is None else None
-                measure, basis = _geometry(grid, axis, native_window)
+                left = []
+                measure, basis = _geometry(grid, axis, native_window, left)
+                used = ids
+                if left:
+                    every = np.arange(grid.GetNumberOfCells()) if ids is None else ids
+                    used = np.setdiff1d(every, left)
+                    size = np.abs(np.nan_to_num(measure))
+                    out = np.intersect1d(every, left)
+                    left_out = (quality_fields.left_note(len(out), float(size[out].sum() / (size[used].sum() or 1.)))
+                                if len(out) else '')
                 sample = _, label, cell = _sample(grid, token)
                 if previous is not None and previous != (basis, label, cell):
-                    raise ValueError('Inconsistent SU2 volume field or mesh dimension across frames.')
+                    raise ValueError('Inconsistent volume field or mesh dimension across frames.')
                 previous = (basis, label, cell)
-                value, location = _value(grid, op, token, sample, measure, ids)
+                value, location = _value(grid, op, token, sample, measure, used)
             if not np.isfinite([value, *location]).all():
-                raise ValueError('The SU2 result is not finite.')
+                raise ValueError('The result is not finite.')
             time = None if stamp is None else float(stamp)
             if time is not None:
                 series.append([time, value])
@@ -532,10 +552,12 @@ def compute(window, options, *, overTime=False):
     unit = '-' if op in ('cov', 'uniformityIndex') else ''
     headers = ['Over', 'Value']
     units = ['', unit]
-    notes = ['Native SU2 field and mesh units. Cell measure uses ' + basis + '.',
+    notes = ['Native field and mesh units. Cell measure uses ' + basis + '.',
              'Cell array values.' if cell else POINT_EXTREMES if op in EXTREMES else
              'Point components are averaged over each cell before reduction.',
              *run_units.axis_note(window, region, _dimension(grid))]
+    if left_out:
+        notes.insert(0, left_out + ': cells with no positive volume are not counted.')
     if ids is not None:
         notes.append(f'CGNS section {section.name} · elements {section.first}–{section.last} · {len(ids)} cells.')
         result_section = dict(id=zone_id, name=section.name, first=section.first, last=section.last, count=len(ids))
@@ -559,5 +581,6 @@ def compute(window, options, *, overTime=False):
     if series and (overTime or result.computedOverTime):
         result.seriesHeaders = ['Time', over]
         result.seriesUnits = ['s', unit]
-        result.series = series
+        from .quantity_field_units import scaled
+        result.series = scaled(result, series, uniform=True)
     return result

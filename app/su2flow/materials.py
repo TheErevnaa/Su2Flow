@@ -139,7 +139,7 @@ def _recovery_issue(case,scope,fit,initial):
             return ''
     remedy=('Try INC_NONDIM = DIMENSIONAL and review again.' if mode!='DIMENSIONAL'
             else 'Review TEMPERATURE_LIMITS and try a narrower interval.')
-    return (f'SU2 8.6.0 cannot reliably recover temperature and Cp from enthalpy '
+    return (f'The solver cannot reliably recover temperature and Cp from enthalpy '
             f'for this fit with {mode}. Its initial guess is {300*scale:g} K. {remedy}')
 
 
@@ -152,7 +152,7 @@ def check_transfer(session,scope,fit):
             not {'CP_POLYCOEFFS','MOLECULAR_WEIGHT'}<=session.active[scope]):
         raise ValueError('Select an incompressible viscous SI case with INC_IDEAL_GAS_POLY.')
     if case.get('INC_DENSITY_MODEL',scope).value!='VARIABLE':
-        raise ValueError('Select INC_DENSITY_MODEL = VARIABLE. SU2 ignores this gas fit with constant or Boussinesq density.')
+        raise ValueError('Select INC_DENSITY_MODEL = VARIABLE. The solver ignores this gas fit with constant or Boussinesq density.')
     weights=case.get('MOLECULAR_WEIGHT',scope)
     if isinstance(weights.value,(list,tuple)) and len(weights.value)>1:
         origin=f' inherited from {weights.inherited_from}' if weights.inherited_from else ''
@@ -167,13 +167,15 @@ def check_transfer(session,scope,fit):
         raise ValueError(issue)
 
 
-def apply(session,material,minimum,maximum,tolerance,scope='master',confirm=False):
+def apply(session,material,minimum,maximum,tolerance,scope='master',confirm=False,accept=False):
     if confirm is not True:
         raise ValueError('Review the fitted curve and confirm applying Cp and molecular weight')
     if not 0<=tolerance<1:
         raise ValueError('Use a relative tolerance between 0 and 1')
     result=convert(material,minimum,maximum)
     check_transfer(session,scope,result)
+    if accept:
+        tolerance=max(tolerance,min(float(np.nextafter(result['max_sample_relative_error'],np.inf)),.999))
     if result['max_sample_relative_error']>tolerance:
         raise ValueError('The approximation exceeds the selected error tolerance')
     write_values(session,scope,[dict(key=k,value=v,raw=True,scope=scope) for k,v in (
@@ -223,7 +225,7 @@ def _audit_heat_capacity(case,scope):
         return errors,notes
     if get('INC_DENSITY_MODEL')!='VARIABLE':
         (errors if review else notes).append(
-            'SU2 ignores CP_POLYCOEFFS with this density model. Select INC_DENSITY_MODEL = VARIABLE or change the fluid model.')
+            'The solver ignores CP_POLYCOEFFS with this density model. Select INC_DENSITY_MODEL = VARIABLE or change the fluid model.')
         return errors,notes
     try:
         initial=float(get('INC_TEMPERATURE_INIT'))

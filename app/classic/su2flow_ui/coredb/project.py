@@ -93,7 +93,8 @@ def saveAsTargetError(source, target) -> Optional[str]:
     if _isInsideOrEqual(target, source):
         return (f'{Path(target)} is inside the project being saved ({Path(source)}). '
                 f'Choose a folder outside it.')
-    return None
+    from su2flow_ui.core_utils.project_path_check import insideProjectError
+    return insideProjectError(target)
 
 
 def _hasNestedProject(folder: Path) -> bool:

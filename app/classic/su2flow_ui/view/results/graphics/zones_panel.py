@@ -43,7 +43,7 @@ class ZonesPanel(QDialog):
             self._list.addItem(item)
 
         if self._list.count() == 0:
-            layout.addWidget(QLabel(self.tr('Zone surfaces need a multizone SU2 mesh.')))
+            layout.addWidget(QLabel(self.tr('Zone surfaces need a multizone mesh.')))
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Apply
                                    | QDialogButtonBox.StandardButton.Close)
@@ -62,6 +62,9 @@ class ZonesPanel(QDialog):
         allKeys = [self._list.item(i).data(Qt.ItemDataRole.UserRole)
                    for i in range(self._list.count())]
         applyZoneOptions(self._graphic, self._scene, allKeys)
+
+
+KEY_ITEM = 'zone:\x00key'      # the scene item of the key; no zone has this name
 
 
 def zoneColor(zoneKey, allKeys=None):
@@ -85,7 +88,7 @@ def applyZoneOptions(graphic, sceneManager, allKeys=None):
 
     # remove stale zone items
     for key in list(sceneManager.items()):
-        if key.startswith('zone:') and key[5:] not in wanted:
+        if key.startswith('zone:') and (key[5:] not in wanted or key == KEY_ITEM):
             sceneManager.removeItem(key)
 
     root = None
@@ -98,7 +101,7 @@ def applyZoneOptions(graphic, sceneManager, allKeys=None):
             try:
                 root = _raw_at(app.window, graphic.time)
             except ValueError:
-                logger.warning('zone surfaces: no SU2 data for time %s', graphic.time)
+                logger.warning('zone surfaces: no data for time %s', graphic.time)
 
     for zoneKey in wanted:
         key = f'zone:{zoneKey}'
@@ -111,6 +114,10 @@ def applyZoneOptions(graphic, sceneManager, allKeys=None):
             item.setOpacity(0.8)
         except Exception:
             logger.exception('zone item %s failed', zoneKey)
+    shown = [z for z in wanted if sceneManager.item(f'zone:{z}') is not None]
+    if shown:
+        from .zone_key import ZoneKey
+        sceneManager.addItem(KEY_ITEM, ZoneKey([(z, zoneColor(z, allKeys)) for z in shown]))
     from su2flow_ui.view.results.graphics import graphic_eye
     graphic_eye.syncScene(graphic, sceneManager)
 

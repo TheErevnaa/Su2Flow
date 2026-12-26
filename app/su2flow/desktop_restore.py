@@ -11,9 +11,9 @@ import weakref
 from core import source_store
 from .boundary_names import shown
 from . import import_worker, project_store as store
-from .field_errors import counted
+from .field_errors import changes
 
-TITLE = 'SU2 project'
+TITLE = 'Project'
 
 
 class Host(import_worker.Host):
@@ -119,7 +119,7 @@ def _show_single(window, blocks, solution, restore):
     window.__dict__.pop('su2_frames', None)
     if not restore:
         MeshDatasetProvider().replace(blocks)
-        ResultsService.instance().invalidate('SU2 solution loaded')
+        ResultsService.instance().invalidate('Result loaded')
     window.su2_solution = solution
     results.publish(window, blocks)
     data = blocks[results.DEFAULT_REGION_NAME]['internalMesh'].dataSet
@@ -139,7 +139,7 @@ async def replay(window, **settings):
         vars(host).update(settings)
         return decode(host, solution, cancelled, say)
     try:
-        data = await import_worker.run(window, 'SU2 solution', 'Reading the solution again…', work)
+        data = await import_worker.run(window, 'Result', 'Reading the solution again…', work)
     except source_store.Cancelled:
         import_worker.cancelled(window, 'the changed view')
         return False
@@ -265,10 +265,10 @@ def commit(window, db, found):
         doc.refresh()
         raise
     if found.drafts:
-        window.appendConsole(f'Restored {counted(found.drafts)}. Review before applying.\n')
+        window.appendConsole(f'Restored {changes(found.drafts)}. Review before applying.\n')
     for message in found.messages:
         window.appendConsole(shown(message))
-    window.appendConsole('Restored embedded SU2 project inputs.\n')
+    window.appendConsole('Restored embedded project inputs.\n')
 
 
 def _clear_overlay(window):
@@ -276,7 +276,7 @@ def _clear_overlay(window):
     try:
         su2_results.show_field(window)
     except Exception as exc:    # noqa: BLE001 - the first error is the one to report
-        window.appendConsole(shown(f'Clearing the unfinished SU2 view · {exc}\n'))
+        window.appendConsole(shown(f'Clearing the unfinished view · {exc}\n'))
 
 
 def _commit_mesh(window, found):
@@ -301,7 +301,7 @@ async def load(window, db, source, project):
     def current():
         return Project.loaded() and Project.fileDB() is db
     window.su2_transform_busy = False       # held by the caller until the dialog takes over
-    with loading(window, TITLE, 'Reading the saved SU2 project…') as (stop, progress):
+    with loading(window, TITLE, 'Reading the saved project…') as (stop, progress):
         found = await import_worker.in_worker(
             lambda cancelled, say: read(window, source, project, cancelled, say), stop, progress)
     source_store.check_cancel(stop.is_set)
@@ -309,4 +309,7 @@ async def load(window, db, source, project):
         return False
     if found is not None:
         commit(window, db, found)
+    from . import report_fields, shown_view
+    window.su2_report_title = report_fields.read(source) if found is not None else {}
+    shown_view.restore(window, shown_view.read(source) if found is not None else None)
     return True

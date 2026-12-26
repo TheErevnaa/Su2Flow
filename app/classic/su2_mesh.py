@@ -11,7 +11,7 @@ from vtkmodules.vtkFiltersGeometry import vtkGeometryFilter
 from core import load_trace,mesh_tools,source_store
 from core.mesh_arrays import PointTable
 from core import mesh_tools as native_mesh    # mesh_tools is replaced by the native FEM reader
-from su2flow import su2_reading
+from su2flow import planar_view,su2_reading
 from su2flow_ui.base.region.regions_cache import regionCache
 from su2flow_ui.coredb import coredb
 from su2flow_ui.coredb.boundary_db import GeometricalType
@@ -39,20 +39,22 @@ async def load(window, path):
         if su2_results.active(window):
             from su2flow.desktop_replace import browse
             return await browse(window,path)
-        raise ValueError('Open an empty project before importing another SU2 mesh.')
+        raise ValueError('Open an empty project before importing another mesh.')
     from su2flow.load_progress import loading
     project=Project.instance().path
     preview=Preview(window)
     try:
         # Everything up to install_mesh works on a private copy. The open project is untouched.
-        with loading(window,'SU2 mesh',f'Reading {Path(path).name}…') as (stop,progress):
+        with loading(window,'Mesh',f'Reading {Path(path).name}…') as (stop,progress):
             raw=await _unless(stop,source_store.hold,path,stop.is_set)
             names=await _unless(stop,su2_reading.review,raw.stored.path,stop.is_set,Path(path).name)
             first=None
             if len(raw)>=PREVIEW_BYTES:
                 first=await _unless(stop,boundary_preview,raw.stored,stop.is_set)
                 preview.show(first)
-                progress.setLabelText(f'Checking {Path(path).name}…')
+                cells=first and any(map(planar_view.only_lines,first.surfaces.values()))
+                progress.setLabelText(f'Checking {Path(path).name}…'+
+                                      ('\nThe boundaries are shown now. The cells follow when the file has been read.' if cells else ''))
                 for _ in range(3):      # the first frames are drawn before a worker competes with them
                     await asyncio.sleep(.01)
             mesh,_,reports=await _unless(stop,read_source,raw.stored.path,stop.is_set,first)
@@ -222,7 +224,7 @@ def finish(built):
 
 async def install_mesh(window,path,mesh,raw,reports,built=None,preview=None):
     if coredb.CoreDB().hasMesh():
-        raise ValueError('Open an empty project before importing separate SU2 meshes.')
+        raise ValueError('Open an empty project before importing separate meshes.')
     if built is None:
         project=Project.instance().path
         built=await build_apart(window,mesh)
@@ -249,7 +251,7 @@ async def install_mesh(window,path,mesh,raw,reports,built=None,preview=None):
     window.renderingView().fitCamera()
     window._navigatorView.updateEnabled()
     window._shell.refreshOutline()
-    window.appendConsole(f'Loaded SU2 mesh {path}\n')
+    window.appendConsole(f'Loaded mesh {path}\n')
     check(window)
     return reports
 
@@ -315,7 +317,7 @@ def check(window):
         raise ValueError('Mesh belongs to another project')
     reports=mesh_tools.check(mesh)
     for row in reports:
-        window.appendConsole(f"SU2 connectivity check · {path.name} · zone {row['zone']} · {row['points']} points · {row['cells']} elements · {len(row['markers'])} boundaries · {row['unused_points']} unused points · {row['coincident_points']} coincident points\n")
+        window.appendConsole(f"Connectivity check · {path.name} · zone {row['zone']} · {row['points']} points · {row['cells']} elements · {len(row['markers'])} boundaries · {row['unused_points']} unused points · {row['coincident_points']} coincident points\n")
     return reports
 
 def install(cls):
@@ -330,12 +332,12 @@ def install(cls):
     cls._runCheckMesh=run
     @qasync.asyncSlot()
     async def browse(window):
-        path,_=QFileDialog.getOpenFileName(window,'Load SU2 mesh','','SU2 mesh (*.su2)')
+        path,_=QFileDialog.getOpenFileName(window,'Load mesh','','SU2 mesh (*.su2)')
         if path:
             try:
                 await load(window,path)
             except Exception as exc:
-                QMessageBox.warning(window,'SU2 mesh',str(exc))
+                QMessageBox.warning(window,'Mesh',str(exc))
     init=cls.__init__
     def setup(window):
         init(window)
@@ -343,9 +345,9 @@ def install(cls):
             from su2flow.load_heartbeat import start
             start(window)
         menu=window._ui.menuLoadMesh
-        menu.addAction('SU2 (*.su2)…',lambda:browse(window))
+        menu.addAction('SU2 mesh (*.su2)…',lambda:browse(window))
         from su2flow.desktop_cgns import browse as browse_cgns
-        menu.addAction('Convert CGNS to SU2…',lambda:browse_cgns(window))
+        menu.addAction('Convert CGNS mesh (.su2)…',lambda:browse_cgns(window))
         from su2flow.desktop_zone_meshes import browse as browse_zones
-        menu.addAction('SU2 zone meshes…',lambda:browse_zones(window))
+        menu.addAction('Zone meshes…',lambda:browse_zones(window))
     cls.__init__=setup

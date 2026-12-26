@@ -95,12 +95,24 @@ def computed(w):
 
 def flowing(meshes):
     """A mesh with the Velocity of a flow. The structural solver writes one too, beside the stress."""
-    return any("Von_Mises_Stress" not in found and ("Velocity" in found or "Velocity_x" in found)
+    from .graphic_vectors import has_velocity
+    return any("Von_Mises_Stress" not in found and has_velocity(found)
                for found in (arrays([mesh]) for mesh in meshes))
 
 
+def _made_velocity():
+    """The Velocity field, listed by where it comes from. Saved graphics keep the same field."""
+    from su2flow_ui.base.field import VELOCITY
+    from .graphic_vectors import MADE_LABEL
+
+    class MadeVelocity(type(VELOCITY)):
+        text = property(lambda self: MADE_LABEL)
+
+    return MadeVelocity(VELOCITY.codeName, VELOCITY.type)
+
+
 def fields(w, region="", coordinate=False):
-    """The fields a graphic can show. The SU2 names stay as the file has them."""
+    """The fields a graphic can show. Their arrays keep the SU2 names; the lists show words."""
     from su2flow_ui.base.field import COORDINATE, Q, VELOCITY
     if not loaded(w):
         out = list(_classic().values()) + [f for name, f in _quality().items() if name in _made(w)]
@@ -109,11 +121,15 @@ def fields(w, region="", coordinate=False):
         out = [field_for(name, *kind) for name, kind in found.items()]
         if VELOCITY not in out and "Velocity_x" in found and "Velocity_y" in found:
             out.append(VELOCITY)
+        elif VELOCITY not in out:
+            from .graphic_vectors import has_velocity
+            if has_velocity(found):
+                out.append(_made_velocity())        # computed from Momentum and Density
         flow = VELOCITY in out and flowing(grids(w, region))     # vortices mean nothing for a solid
         if Q not in out and flow:
             out.append(Q)       # computed from Velocity when it is drawn
         more = computed(w) if flow else []
-        first = [f for f in _classic().values() if f in out] + more
+        first = [out[out.index(f)] for f in _classic().values() if f in out] + more
         out = first + [f for f in out if f not in first]
     return out + ([COORDINATE] if coordinate else [])
 
@@ -134,14 +150,18 @@ def missing(w, field, region=""):
     if field in fields(w, region):
         return ""
     from .pressure_level import FIELD, why
-    if field.text == FIELD and why(w, region):
+    if getattr(field, 'name', field.text) == FIELD and why(w, region):
         return why(w, region)
     from .run_volumes import left_out
     names, note = left_out(w, region)
-    if field.text in names:
+    if getattr(field, 'name', field.text) in names:
         return note
     where = f" in {region}" if region and region in (getattr(w, "su2_blocks", None) or {}) else ""
-    return (f"{field.text} is not in the loaded SU2 result{where}. Load a result that has it, "
+    from su2flow_ui.base.field import VELOCITY
+    if field == VELOCITY:
+        from .graphic_vectors import MISSING
+        return MISSING
+    return (f"{field.text} is not in the loaded result{where}. Load a result that has it, "
             "or choose another field.")
 
 
@@ -339,7 +359,7 @@ def _api():
             from .pressure_level import FIELD, why
             reason = why(w) if ref.name == FIELD else ""
             raise graphics.FieldUnavailableError(
-                reason or f"{ref.name} is not in the loaded SU2 result.", field=ref.name, source=ref.source, path=path,
+                reason or f"{ref.name} is not in the loaded result.", field=ref.name, source=ref.source, path=path,
                 available=sorted(SOURCE.get(name, name) for name in known if name != "coord"))
         return found
     graphics._model_field = by_name

@@ -8,8 +8,8 @@ from dataclasses import replace
 from functools import lru_cache
 import re
 from core.su2model import load_schema
-from core.su2model.navigation import Navigation,load_navigation
-from . import setting_support
+from core.su2model.navigation import Group,Navigation,Panel,load_navigation
+from . import setting_support,words
 
 
 def unit(dimension,si,us=None):
@@ -18,7 +18,7 @@ def unit(dimension,si,us=None):
 
 INCH=unit('length','m','in')
 FEET=unit('length','m','ft')
-TWO=unit('length','m','in for SU2_DEF, ft for SU2_CFD')
+TWO=unit('length','m','in for the mesh deformation run, ft for the solver')
 DEGREES=unit('angle','deg')
 NACELLE=({'when':{'eq':['GEO_DESCRIPTION','NACELLE']},'unit':DEGREES},)
 
@@ -51,26 +51,26 @@ UNIT_WHEN={'GEO_BOUNDS':NACELLE}                    # CPhysicalGeometry.cpp 9901
 # Help texts that were wrong or named another version.
 HELP={
     'GEO_BOUNDS':'Bounds of the analysis, as ( lower, upper ): the Y range of a wing or the X range of a fuselage. For a NACELLE '
-                 'they are angles in degrees. Use 0 as the lower angle, because SU2 reads any other value in radians.',
+                 'they are angles in degrees. Use 0 as the lower angle, because the solver reads any other value in radians.',
     'GEO_NACELLE_LOCATION':'Nacelle location: highlight x, y, z, tilt angle and toe angle. The angles are in degrees.',
     'MARKER_ACTDISK':'Per disk: inlet and outlet face, two takeoff values and rev/min, two cruise values and rev/min, following '
                      'ACTDISK_TYPE. BLADE_ELEMENT uses the takeoff rev/min only.',
     'MARKER_DAMPER':'Damper boundaries: (boundary, damping constant, ...); force = -area x constant x velocity, so N s/m^3.',
     'MARKER_LOAD':'Load boundaries: (boundary, load, multiplier, direction x, y, z, ...). The load is a traction (force per area).',
     'SINE_LOAD_COEFF':'Amplitude (a load factor), frequency (Hz) and phase (rad) of the sine load: factor = A sin(2 pi f t + phase).',
-    'ACTDISK_SU2_DEF':'Split the actuator disk surface also when SU2_DEF reads the mesh.',
+    'ACTDISK_SU2_DEF':'Split the actuator disk surface also when the mesh deformation run reads the mesh.',
     'INITIAL_BCTHRUST':'Initial BC thrust guess for the POWER or drag-minus-thrust driver (4000 by default, N in SI and lbf in US).',
     'KIND_VERIFICATION_SOLUTION':'Exact or manufactured solution (vortex, Ringleb, Taylor-Green or MMS) used to verify the solver.',
-    'READ_BINARY_RESTART':'Read SU2 native restart files in binary rather than ASCII (YES by default). OUTPUT_FILES sets what SU2 writes.',
+    'READ_BINARY_RESTART':'Read restart files in binary rather than ASCII (YES by default). OUTPUT_FILES sets what the solver writes.',
     'NUM_METHOD_GRAD':'Method for the spatial gradients: Green-Gauss or weighted least squares.',
-    'MARKER_NORMAL_DISPL':'SU2 8.6.0 reads this and never applies it. Use MARKER_DISPLACEMENT.',
+    'MARKER_NORMAL_DISPL':'The solver reads this and never applies it. Use MARKER_DISPLACEMENT.',
     'FREESTREAM_TEMPERATURE':'Freestream static temperature. ELASTICITY uses it as the solid temperature for thermal expansion.',
-    'MARKER_NEARFIELD':'Surface inside the mesh where SU2 reads the pressure for EQUIV_AREA. It applies no condition.',
+    'MARKER_NEARFIELD':'Surface inside the mesh where the solver reads the pressure for EQUIV_AREA. It applies no condition.',
 }
 HEAT_METHOD='The heat solver updates the solution with EULER_EXPLICIT and EULER_IMPLICIT only.'
 RADIATION_METHOD='The P1 radiation solver updates the solution with EULER_IMPLICIT only.'
 FEM_METHOD='The DG solvers have no such time integration and stop.'
-UPWIND='SU2 builds the same scalar upwind scheme for every upwind name.'
+UPWIND='The solver builds the same scalar upwind scheme for every upwind name.'
 # Key: the reason for every value that the generator hides.
 HIDDEN={'TIME_DISCRE_HEAT':HEAT_METHOD,'TIME_DISCRE_RADIATION':RADIATION_METHOD,'TIME_DISCRE_FEM_FLOW':FEM_METHOD,
         'TIME_DISCRE_FLOW':'Finite volume flow is not updated with this method. ADER_DG belongs to TIME_DISCRE_FEM_FLOW.',
@@ -103,14 +103,21 @@ def _part(key,part):
     return replace(part,unit_when=UNIT_WHEN[key]) if key in UNIT_WHEN else part
 
 
-TITLES={'Marker Roles':'Boundary Roles','Copied Marker':'Copied Boundary','Wall-function markers':'Wall functions'}
+# Settings that SU2 8.6.0 ignores and that no page shows (guided_geometry.show_row): CConfig.cpp 2841 and 3095, and UPDATE_IH only feeds a number that nothing reads
+# (CConfig.cpp 5151-5175). A file that holds one keeps it.
+IDLE={'SPECIAL_OUTPUT','DECOMPOSED','UPDATE_IH'}
 
 
 def plain(text):
     """'marker' in the texts of the generator as the window says it. Names of settings stay for the tooltips."""
-    text=TITLES.get(text,text or '')
+    text=words.TITLES.get(text,text or '')
     text=re.sub(r'\bboundary (?=markers?\b)|(?<=Markers whose )boundary ','',text)
     return re.sub(r'\b([Mm])arker(s?)\b(?!s)',lambda m:(('B' if m[1]=='M' else 'b')+('oundaries' if m[2] else 'oundary')),text)
+
+
+# Labels of the client where the generator's label does not say what the number is.
+LABELS={**words.LABELS,'OUTPUT_WRT_FREQ':'Write files every N iterations','WINDOW_START_ITER':'Averaging starts at time step',
+        'WINDOW_FUNCTION':'Averaging window'}
 
 
 def _item(item,schema):
@@ -123,9 +130,73 @@ def _item(item,schema):
         changes['help']=help_text
     if plain(item.label)!=(item.label or ''):
         changes['label']=plain(item.label)
+    if key in LABELS:
+        changes['label']=LABELS[key]
     if item.parts and (key in UNITS or key in UNIT_WHEN):
         changes['parts']=tuple(_part(key,part) for part in item.parts)
     return replace(item,**changes) if changes else item
+
+
+# Adjoint settings that the generator lists on pages of Solution: (title of the group, its keys).
+ADJOINT=(
+    ('Discrete Adjoint System',('DISCADJ_LIN_SOLVER','DISCADJ_LIN_PREC')),
+    ('Adjoint and Sensitivity Files',('SOLUTION_ADJ_FILENAME','RESTART_ADJ_FILENAME','VOLUME_ADJ_FILENAME',
+                                      'SURFACE_ADJ_FILENAME','VOLUME_SENS_FILENAME','SURFACE_SENS_FILENAME')),
+    ('Shared-Memory Parallelism (OpenMP)',('EDGE_COLORING_RELAX_DISC_ADJ',)),
+)
+
+
+def _without(page,keys):
+    """The page without these keys. A group or panel that becomes empty goes too."""
+    panels=[]
+    for panel in page.panels:
+        groups=[replace(g,items=tuple(i for i in g.items if i.key not in keys)) for g in panel.groups]
+        groups=tuple(g for g in groups if g.items)
+        if groups:
+            panels.append(replace(panel,groups=groups))
+    return replace(page,panels=tuple(panels))
+
+
+def _optimization(sections):
+    """Every optimization and adjoint setting on the page of the Optimization section that shows it.
+
+    The adjoint settings of Solution go to Adjoint, and Objectives and Constraints become two pages."""
+    found={i.key:(g,i) for s in sections for p in s.pages for n in p.panels for g in n.groups for i in g.items}
+    moved={key for _,keys in ADJOINT for key in keys}
+    files=Panel('adjoint_system','Adjoint System and Files','Linear system, files and threads of adjoint runs.','box',None,
+                tuple(Group('adjoint_'+str(n),title,'box',found[keys[0]][0].applies_when,tuple(found[k][1] for k in keys),
+                            'adjoint_system') for n,(title,keys) in enumerate(ADJOINT,1)),page_id='adjoint')
+    result=[]
+    for section in sections:
+        pages=[]
+        for page in section.pages:
+            page=_without(page,moved)
+            if page.id=='adjoint':
+                page=replace(page,panels=page.panels+(files,))
+            if page.id!='objectives':
+                pages.append(page)
+                continue
+            own=tuple(replace(n,page_id='constraints') for n in page.panels if n.object=='Constraint')
+            pages+=[replace(page,title='Objectives',summary='The Objective objects and their options.',
+                            panels=tuple(n for n in page.panels if n.object!='Constraint')),
+                    replace(page,id='constraints',title='Constraints',summary='The Constraint objects.',object='Constraint',
+                            panels=own)]
+        result.append(replace(section,pages=tuple(pages)))
+    return tuple(result)
+
+
+def _disk(sections):
+    """One heading for the actuator disk: its list beside its type, the blade lists beside the blade file."""
+    lists={'actuator_disk':('MARKER_ACTDISK',),'bem':('MARKER_ACTDISK_BEM_CG','MARKER_ACTDISK_BEM_AXIS')}
+    found={i.key:i for s in sections for p in s.pages for n in p.panels for g in n.groups for i in g.items}
+    def page(p):
+        if p.id!='boundary_conditions':
+            return p
+        p=_without(p,{key for keys in lists.values() for key in keys})
+        return replace(p,panels=tuple(replace(n,groups=tuple(
+            replace(g,items=g.items[:1]+tuple(found[k] for k in lists[g.id])+g.items[1:]) if g.id in lists else g
+            for g in n.groups)) for n in p.panels))
+    return tuple(replace(s,pages=tuple(map(page,s.pages))) for s in sections)
 
 
 @lru_cache(maxsize=1)
@@ -138,7 +209,7 @@ def tables():
     sections=tuple(replace(s,pages=tuple(replace(p,panels=tuple(replace(n,groups=tuple(
         replace(g,title=plain(g.title),items=tuple(_item(i,schema) for i in g.items)) for g in n.groups)) for n in p.panels))
         for p in s.pages)) for s in load_navigation().sections)
-    return schema,Navigation(sections,schema)
+    return schema,Navigation(_disk(_optimization(sections)),schema)
 
 
 def label_unit(session,scope,key):
@@ -169,3 +240,15 @@ def grey(case,scope,key,index,example):
     if value is not None and str(value).strip() not in ('','NONE'):
         return f'{value:.10g}' if isinstance(value,float) else str(value)
     return f'e.g. {example}' if example and example.upper()!='NONE' else ''
+
+
+def solver_default(case,scope,key):
+    """(text, reason) of a default that SU2 changes for this kind of case. None: the default of the generator holds."""
+    if key=='LINEAR_SOLVER_ILU_LEVEL_SCHEDULING' and case.get('SOLVER',scope).value=='ELASTICITY':       # CConfig.cpp 4240-4245
+        return 'YES','The solver turns this on for structures unless you switch it off.'
+    unsteady=case.get('TIME_DOMAIN',scope).value
+    if unsteady and key in ('HISTORY_WRT_FREQ_INNER','HISTORY_WRT_FREQ_OUTER'):                           # CConfig.cpp 4158
+        return '0','The solver writes only time steps to the history of an unsteady run.'
+    if key=='INNER_ITER' and not unsteady and not case.zone_scopes() and not case.get('MULTIZONE').value:  # CConfig.cpp 4652-4658
+        return str(case.get('ITER',scope).raw or ''),'The solver takes the number of iterations.'
+    return None

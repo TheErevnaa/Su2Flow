@@ -37,10 +37,10 @@ def check(solver, names, *, weights=(), monitoring=(), analyze=(), species=None,
     table = supported(solver)
     flow = solver in FLOW_SOLVERS
     if adjoint and algorithm == 'PRESSURE_BASED' and str(solver).startswith('INC_'):
-        errors.append('SU2 8.6.0 has no adjoint for the pressure-based incompressible solver.')
+        errors.append('The solver has no adjoint for the pressure-based incompressible solver.')
     if table is None:
         if names and adjoint:
-            errors.append(f'SU2 8.6.0 does not evaluate an objective for {solver} in the discrete adjoint. The gradient would be zero.')
+            errors.append(f'The solver does not evaluate an objective for {solver} in the discrete adjoint. The gradient would be zero.')
         return errors, notes
     for name in dict.fromkeys(names):
         if name not in table:
@@ -49,13 +49,13 @@ def check(solver, names, *, weights=(), monitoring=(), analyze=(), species=None,
                 if name != names[0]:
                     errors.append(f'{name} can only be the first objective.')
                 continue
-            errors.append(f'{solver} does not evaluate {name}. SU2 leaves the objective at zero.')
+            errors.append(f'{solver} does not evaluate {name}. The solver leaves the objective at zero.')
         elif name in VISCOUS and solver in ('EULER', 'INC_EULER'):
             errors.append(f'{name} needs a viscous solver. {solver} has no wall heat flux.')
         elif name == 'SURFACE_PRESSURE_DROP' and len(analyze) < 2:
             errors.append('SURFACE_PRESSURE_DROP needs at least two MARKER_ANALYZE entries.')
         elif name in TURBO and not turbo:
-            errors.append(f'{name} needs MARKER_TURBOMACHINERY. SU2 leaves the objective at zero without it.')
+            errors.append(f'{name} needs MARKER_TURBOMACHINERY. The solver leaves the objective at zero without it.')
         elif name in ('SURFACE_SPECIES_0', 'SURFACE_SPECIES_VARIANCE'):
             if species in (None, 'NONE'):
                 errors.append(f'{name} needs an active species model.')
@@ -78,7 +78,7 @@ def check(solver, names, *, weights=(), monitoring=(), analyze=(), species=None,
     if names and names[0] == 'CUSTOM_OBJFUNC' and not expression:
         errors.append('CUSTOM_OBJFUNC needs an expression.')
     if 'CUSTOM_OBJFUNC' in names[1:] and names[0] == 'CUSTOM_OBJFUNC':
-        notes.append('SU2 evaluates one CUSTOM_OBJFUNC expression. Repeated entries add no new quantity.')
+        notes.append('The solver evaluates one CUSTOM_OBJFUNC expression. Repeated entries add no new quantity.')
     return list(dict.fromkeys(errors)), notes
 
 
@@ -95,7 +95,7 @@ def describe(case, scope='master'):
                           algorithm=get('KIND_INCOMP_SYSTEM'), adjoint=problem != 'DIRECT',
                           heat=bool(get('WEAKLY_COUPLED_HEAT_EQUATION')), turbo=bool(get('MARKER_TURBOMACHINERY')))
     if not names and problem != 'DIRECT':
-        notes.append('OBJECTIVE_FUNCTION is not set. SU2 uses DRAG.')
+        notes.append('OBJECTIVE_FUNCTION is not set. The solver uses DRAG.')
     return dict(solver=solver, math_problem=problem, objectives=names, allowed=sorted(supported(solver) or ()),
                 errors=errors, notes=notes)
 
@@ -106,7 +106,7 @@ def audit(case, scope='master'):
     result = describe(case, scope)
     # CDiscAdjMultizoneDriver.cpp 918-972 adds the objectives of all zones, so one zone that evaluates it is enough.
     others = set().union(*(supported(case.get('SOLVER', zone).value) or () for zone in case.zone_scopes() if zone != scope))
-    elsewhere = {f'{result["solver"]} does not evaluate {name}. SU2 leaves the objective at zero.'
+    elsewhere = {f'{result["solver"]} does not evaluate {name}. The solver leaves the objective at zero.'
                  for name in (result['objectives'] or ['DRAG']) if name in others}
     result['errors'] = [e for e in result['errors'] if e not in elsewhere]
     # shape_optimization.py replaces OBJECTIVE_FUNCTION with OPT_OBJECTIVE, so only advise there.

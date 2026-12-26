@@ -19,6 +19,7 @@ from uuid import uuid4
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage, QPixmap
+from PySide6.QtWidgets import QHeaderView
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QDialogButtonBox, QDoubleSpinBox, QFileDialog,
                                QFormLayout, QGroupBox, QHBoxLayout, QInputDialog,
@@ -240,11 +241,8 @@ class ViewportsDialog(QDialog):
         form = QFormLayout()
         self._layout = QComboBox()
         self._layout.setObjectName('layout')
-        for label, value in ((self.tr('Single'), '1'),
-                             (self.tr('Two horizontal'), '2h'),
-                             (self.tr('Two vertical'), '2v'),
-                             (self.tr('Four'), '4')):
-            self._layout.addItem(label, value)
+        for value, label in VIEWPORT_LAYOUTS:
+            self._layout.addItem(self.tr(label), value)
         self._layout.setCurrentIndex(max(0, self._layout.findData(
             graphic.renderOptions.get('viewports.layout', '1'))))
         form.addRow(self.tr('Layout'), self._layout)
@@ -315,8 +313,8 @@ class ViewportsDialog(QDialog):
 # Views (R5-T4, V-1/V-2)
 # ---------------------------------------------------------------------- #
 def saveNamedView(parent, graphic, sceneManager):
-    name, ok = QInputDialog.getText(parent, parent.tr('Save View'),
-                                    parent.tr('View name:'))
+    from su2flow.button_state import ask_name
+    name, ok = ask_name(parent, parent.tr('Save View'), parent.tr('View name:'))
     if not ok or not name.strip():
         return
     views = json.loads(graphic.renderOptions.get('views.named', '{}'))
@@ -438,6 +436,7 @@ async def runCameraAnimation(parent, graphic, sceneManager, refresh,
     renderer = sceneManager.renderer()
     camera = renderer.GetActiveCamera()
     import time
+    before = sceneManager.serializeCamera()     # A26: the film camera is not the view
     for frame in range(animator.frameCount()):
         began = time.perf_counter()
         animator.applyFrame(camera, frame)
@@ -449,6 +448,8 @@ async def runCameraAnimation(parent, graphic, sceneManager, refresh,
         recording = videoController is not None and videoController.recording
         # paced to fps so Duration is honoured on screen (a recording is not played live)
         await asyncio.sleep(0 if recording else framePause(began, time.perf_counter(), dialog.fps()))
+    sceneManager.restoreCamera(before)
+    refresh()
 
 
 # ---------------------------------------------------------------------- #
@@ -465,7 +466,9 @@ class AnnotationsDialog(QDialog):
         self._table = QTableWidget(0, 4)
         self._table.setHorizontalHeaderLabels(
             [self.tr('Text'), self.tr('X'), self.tr('Y'), self.tr('Size')])
-        self._table.horizontalHeader().setStretchLastSection(True)
+        header = self._table.horizontalHeader()      # the table fits its window: the text takes what is left
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self._table)
 
         for item in data.get('texts', []):
@@ -477,7 +480,7 @@ class AnnotationsDialog(QDialog):
         remove = QPushButton(self.tr('Remove Selected'))
         remove.setObjectName('initRemove')
         add.clicked.connect(lambda: self._appendTextRow(
-            {'text': '', 'x': 20, 'y': 40, 'size': 18}))
+            {'text': '', 'x': 20, 'y': 40, 'size': 18, 'free': True}))
         remove.clicked.connect(self._removeSelected)
         row.addWidget(add)
         row.addWidget(remove)
@@ -582,6 +585,7 @@ class AnnotationsDialog(QDialog):
                   item.get('y', 40), item.get('size', 18)]
         for col, value in enumerate(values):
             self._table.setItem(row, col, QTableWidgetItem(str(value)))
+        self._table.item(row, 0).setData(Qt.ItemDataRole.UserRole, bool(item.get('free')))
 
     def _removeSelected(self):
         rows = sorted({i.row() for i in self._table.selectedIndexes()},
@@ -606,6 +610,8 @@ class AnnotationsDialog(QDialog):
                 continue
             x, y, size, _errors = self._cellValues(row)
             texts.append({'text': text, 'x': x, 'y': y, 'size': size})
+            if self._table.item(row, 0).data(Qt.ItemDataRole.UserRole):
+                texts[-1]['free'] = True
         return {
             'texts': texts,
             'ruler': self._ruler.isChecked(),
@@ -646,6 +652,10 @@ def applyAnnotations(graphic, sceneManager):
     sceneManager.showScaleRuler(bool(data.get('ruler')))
     sceneManager.setLogoOverlay(data.get('logo') or None,
                                 data.get('logoCorner', 'bottom-right'))
+    from su2flow import note_places
+    note_places.place_logo(sceneManager, data.get('logoCorner', 'bottom-right'),
+                           graphic.renderOptions.get('scene.stamp.corner', 'bottom-left')
+                           if P.getBool(graphic.renderOptions, 'scene.stamp') else None)
     _applyAnnotationExtras(graphic, sceneManager, data); _applyCallouts(sceneManager, data)  # P4 SCN-12
 
 
@@ -733,14 +743,14 @@ class ScreenshotDialog(QDialog):
         self._transparent = QCheckBox(self.tr('Transparent background'))
         self._transparent.setObjectName('transparent')
         form.addRow(self._transparent)
-        self._whitePaper = QCheckBox(self.tr('White-paper preset (white bg)'))
+        self._whitePaper = QCheckBox(self.tr('White paper'))
         self._whitePaper.setObjectName('whitePaper')
         form.addRow(self._whitePaper)
-        self._legend = QCheckBox(self.tr('Include colour legend'))
+        self._legend = QCheckBox(self.tr('Colour bar'))
         self._legend.setObjectName('screenshotLegend')
         self._legend.setChecked(True)
         form.addRow(self._legend)
-        self._annotations = QCheckBox(self.tr('Include annotations'))
+        self._annotations = QCheckBox(self.tr('Notes'))
         self._annotations.setObjectName('screenshotAnnotations')
         self._annotations.setChecked(True)
         form.addRow(self._annotations)
@@ -820,12 +830,12 @@ class ScreenshotDialog(QDialog):
 
 
 def takeScreenshot(parent, renderWindow, sceneManager, refresh):
-    from su2flow_ui.base.render.exporters import (defaultMediaDir, suggestedFileName)
+    from su2flow_ui.base.render.exporters import defaultMediaDir
     from su2flow_ui.services.results import result_files
 
     size = _shownSize(renderWindow)
     mediaDir = defaultMediaDir(result_files.case_root())
-    default = str(mediaDir / suggestedFileName('view', 'png')) if mediaDir else ''
+    default = str(nextScreenshotPath(mediaDir)) if mediaDir else ''     # one naming rule with the Scenes form
     dialog = ScreenshotDialog(parent, baseSize=size, defaultPath=default,
                               previewPixmap=_previewPixmap(renderWindow),
                               previewFor=lambda options: _previewWith(renderWindow, sceneManager, refresh, options))
@@ -1032,7 +1042,8 @@ class VideoSettingsDialog(QDialog):
         form.addRow('', self._annotations)
         self._range = QCheckBox(self.tr('Record time-frame range now'))
         self._range.setObjectName('range')
-        self._range.setEnabled(self._frameCount > 1)
+        from su2flow.button_state import state
+        state(self._range, '' if self._frameCount > 1 else 'This result has one time only.')
         self._range.toggled.connect(self._rangeToggled)
         form.addRow('', self._range)
         self._start = QSpinBox(minimum=1, maximum=max(1, self._frameCount))
@@ -1151,6 +1162,7 @@ class VideoRecordingController:
         self._renderWindow = renderWindow
         self._job = None                 # su2flow_ui.base.render.video_job.VideoJob
         self.settings = {}
+        self.ended = None                # called when a recording is closed
         self._progress = None
         self._frameCount = 0
         self._observerTag = None
@@ -1306,6 +1318,7 @@ class VideoRecordingController:
         job = self._job
         try:
             path, truncated, maxFrames = job.finish()
+            noteFilm(path, len(job.frameTimes), float(self.settings.get('fps') or 15.0))
             from su2flow_ui.services.results.media_service import MediaService
             MediaService().announce(path)
             if truncated:
@@ -1317,7 +1330,11 @@ class VideoRecordingController:
             window = parent.window()
             if hasattr(window, 'statusBar'):
                 window.statusBar().showMessage(
-                    parent.tr('Saved {}').format(path), 8000)
+                    parent.tr('Saved {}').format(filmText(path) or path), 8000)
+            if len(job.frameTimes) == 1:
+                from su2flow_ui.view.results.graphics import results_notice
+                results_notice.tell(parent.tr('The film {0} has one picture only. Turn the model or play the times '
+                                              'while it records, or record a time range.').format(Path(path).name), parent)
             if job.note:
                 from su2flow_ui.view.results.graphics import results_notice
                 results_notice.tell(job.note, parent)
@@ -1356,6 +1373,22 @@ class VideoRecordingController:
                 self._progress.close()
             self._progress = None
             self._frameCount = 0
+            ended, self.ended = self.ended, None
+            if ended is not None:
+                ended()
+
+
+_films = {}
+
+
+def noteFilm(path, frames: int, fps: float) -> None:
+    """What the saved note tells about a film."""
+    _films.clear()
+    _films[str(path)] = f'{Path(path).name}: {frames} picture{"" if frames == 1 else "s"}, {frames / fps:.2f} s'
+
+
+def filmText(path) -> str:
+    return _films.get(str(path), '')
 
 
 # ---------------------------------------------------------------------- #
@@ -1729,6 +1762,8 @@ def parseAnnotationLines(text: str, previous=()) -> list:
             item['at'] = before['at']
         elif 'x' in before:
             item['x'], item['y'] = before['x'], before.get('y', 40)
+        if not corner and before.get('free'):
+            item['free'] = True
         size = before.get('size', 18)
         if len(parts) > 2 and parts[2]:
             try:
@@ -1771,8 +1806,8 @@ def stampText(graphic, caseName: str, case: bool = True, time: bool = True) -> s
     parts = []
     if case and caseName:
         parts.append(caseName)
-    if time:
-        parts.append(f't = {getattr(graphic, "time", "")}')
+    if time and getattr(graphic, 'time', '') not in ('', None, 'snapshot'):   # a steady result has no time
+        parts.append(f't = {graphic.time}')
     return '  '.join(parts)
 
 
@@ -1790,6 +1825,8 @@ def _applyAnnotationExtras(graphic, sceneManager, data) -> None:
                                          P.getBool(props, 'scene.stamp.time', True)))
             corner = props.get('scene.stamp.corner')
             if corner in CORNER_KEYS:
+                from su2flow import note_places
+                corner = note_places.stamp_corner(corner)
                 placeInCorner(stamp, corner, 0)
                 slots[corner] = 1
         actors = getattr(sceneManager, '_textAnnotations', {}) or {}
@@ -1797,7 +1834,11 @@ def _applyAnnotationExtras(graphic, sceneManager, data) -> None:
             corner = item.get('corner') if isinstance(item, dict) else None
             actor = actors.get(f'text-{i}')
             at = item.get('at') if isinstance(item, dict) else None
-            if actor is not None and corner not in CORNER_KEYS and isinstance(at, (list, tuple)) and len(at) == 2:
+            if actor is not None and corner not in CORNER_KEYS and isinstance(item, dict) and item.get('free') \
+                    and ('at' in item or 'x' in item):
+                from su2flow import note_places
+                note_places.place(actor, item)
+            elif actor is not None and corner not in CORNER_KEYS and isinstance(at, (list, tuple)) and len(at) == 2:
                 actor.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()   # RG-106: the clicked place
                 actor.SetPosition(float(at[0]), float(at[1]))
             elif actor is not None and (corner in CORNER_KEYS or 'x' not in item):
@@ -1880,8 +1921,7 @@ def setRepeats(view, mirror: bool, origin, normal, periodic: bool, copies: int,
     _refreshView(view)
 
 
-VIEWPORT_LAYOUTS = (('1', 'Single'), ('2h', 'Two side by side'),
-                    ('2v', 'Two stacked'), ('4', 'Four'))
+from su2flow_ui.base.render.scene import LAYOUT_NAMES as VIEWPORT_LAYOUTS    # noqa: E402
 
 
 def setViewports(view, layout: str, linked: bool) -> None:
@@ -2178,11 +2218,11 @@ takeScreenshotLocal = takeScreenshot
 def takeScreenshot(parent, renderWindow, sceneManager, refresh):
     if not _snapshotCanvas(parent):
         return takeScreenshotLocal(parent, renderWindow, sceneManager, refresh)
-    from su2flow_ui.base.render.exporters import (defaultMediaDir, suggestedFileName)
+    from su2flow_ui.base.render.exporters import defaultMediaDir
     from su2flow_ui.services.results import result_files
     size = _shownSize(renderWindow)
     mediaDir = defaultMediaDir(result_files.case_root())
-    default = str(mediaDir / suggestedFileName('view', 'png')) if mediaDir else ''
+    default = str(nextScreenshotPath(mediaDir)) if mediaDir else ''     # one naming rule with the Scenes form
     dialog = ScreenshotDialog(parent, baseSize=size, defaultPath=default,
                               previewPixmap=_previewPixmap(renderWindow),
                               previewFor=lambda options: _previewWith(renderWindow, sceneManager, refresh, options))

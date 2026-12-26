@@ -57,17 +57,17 @@ def install():
     from su2flow_ui.app import app
     dock.ConsoleView._su2_console=True
     dock._STEP=re.compile(dock._STEP.pattern+r'|^\s*\|\s*(?:Inner|Outer|Time)_Iter\s*\||^(?:\./)?DESIGNS/DSN_\d+/?\s*$')
-    dock._PROBLEM=re.compile(dock._PROBLEM.pattern+r'|SU2 job failed|SU2 · (?:Failed|Interrupted)|Iteration limit reached|segmentation fault',re.I)
+    dock._PROBLEM=re.compile(dock._PROBLEM.pattern+r'|SU2 job failed|Run failed|(?:SU2|Run) · (?:Failed|Interrupted)|Iteration limit reached|segmentation fault',re.I)
     original=log.log_path
 
     def path(stream,root=None):
         if root is not None or not hasattr(app.window,'su2_job'):
             return original(stream,root)
         if stream!='stdout':
-            raise log.PreconditionFailed('SU2 combines stderr with stdout. Request stdout.',reason='no_log')
+            raise log.PreconditionFailed('The solver combines stderr with stdout. Request stdout.',reason='no_log')
         current=run_log(app.window)
         if current is None:
-            raise log.PreconditionFailed('No saved console log for this SU2 run.',reason='no_log')
+            raise log.PreconditionFailed('No saved console log for this run.',reason='no_log')
         return current
     log.log_path=path
     previous=dock.ConsoleView._readAllLog
@@ -84,7 +84,7 @@ def install():
                     None if view._fullLog else dock.TAIL_BYTES,view._readCancel,maxLines=dock.MAX_LINES+1)
             except OSError as exc:
                 if generation==view._readGeneration:
-                    view._ingest(f'Error reading SU2 log · {exc}')
+                    view._ingest(f'Error reading log · {exc}')
                 return
             if result is None or generation!=view._readGeneration or current!=run_log(window):
                 return

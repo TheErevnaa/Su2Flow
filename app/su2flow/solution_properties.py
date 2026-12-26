@@ -9,7 +9,7 @@ import json
 import math
 import numpy as np
 from numpy.polynomial import Polynomial
-from . import library_corrections, library_limits
+from . import fluid_models, library_corrections, library_limits
 from .fluid_models import _positive, _record
 from .material_review import check_polynomial, review_lines, write_review, write_values
 from .materials import LIBRARY, R, _recovery_issue, check_transfer
@@ -41,7 +41,7 @@ NEEDS = dict(CONSTANT_PRANDTL=('mu', 'cp', 'kappa'), **dict.fromkeys(VISCOSITY, 
 NAMES = dict(mu='Viscosity', kappa='Conductivity', cp='Cp', rho='Density')
 # Library records that are not a single flowing phase.
 REFUSED = {'INCOMP_Food': 'This is a food component without viscosity data, not a fluid.',
-           'INCOMP_Ice': 'This is an ice slurry. SU2 8.6.0 has no melting or solid fraction for an incompressible fluid.'}
+           'INCOMP_Ice': 'This is an ice slurry. The solver has no melting or solid fraction for an incompressible fluid.'}
 
 
 def group(model):
@@ -199,10 +199,10 @@ def targets(material):
             usable.append(model)
     refused['Compressible gas models'] = ('CoolProp gives no humid-air Cv, so GAMMA_VALUE cannot be set.' if gas
                                           else 'Pressure-independent correlations have no equation of state.')
-    refused['FLUID_MIXTURE'] = ('The record is one fixed water content. SU2 species need separate vapour and air constants.' if gas
-                                else 'SU2 mixes species as ideal gases, not as a liquid solution.')
+    refused['FLUID_MIXTURE'] = ('The record is one fixed water content. Species need separate vapour and air constants.' if gas
+                                else 'The solver mixes species as ideal gases, not as a liquid solution.')
     if gas:
-        refused['Condensation'] = 'SU2 8.6.0 incompressible flow has no condensation or saturation limit.'
+        refused['Condensation'] = 'Incompressible flow has no condensation or saturation limit.'
     return usable, refused
 
 
@@ -234,7 +234,7 @@ def preview(material, composition, pressure, model, minimum, maximum, temperatur
     if span is None:
         wet = state.get('wet')
         if wet is not None and wet[(x >= minimum-np.diff(x).max()) & (x <= maximum)].any():
-            raise ValueError('Water would condense within this interval. SU2 has no condensation. '
+            raise ValueError('Water would condense within this interval. The solver has no condensation. '
                              'Raise the minimum temperature or lower the humidity.')
         reason = next(filter(None, (library_limits.withheld(material, k, composition, maximum) for k in needed)), '') \
             or library_corrections.changed(material, needed, maximum)
@@ -250,7 +250,7 @@ def preview(material, composition, pressure, model, minimum, maximum, temperatur
     at = int(np.searchsorted(t, temperature))
     point = {k: float(v[at]) for k, v in ref.items()}
     flat = lambda value: np.full_like(t, value)
-    notes = [f'One {basis(record)} for the whole case. SU2 does not transport or change this composition.'] if basis(record) else []
+    notes = [f'One {basis(record)} for the whole case. The solver does not transport or change this composition.'] if basis(record) else []
     if model in STATE:
         fields = dict(INC_DENSITY_INIT=point['rho'], SPECIFIC_HEAT_CP=point['cp'])
         source = dict(Density=ref['rho'], Cp=ref['cp'])
@@ -275,7 +275,7 @@ def preview(material, composition, pressure, model, minimum, maximum, temperatur
         source = {'Prandtl number': ref['mu']*ref['cp']/ref['kappa']}
         fields = dict(PRANDTL_LAM=float(source['Prandtl number'][at]))
         predicted = {'Prandtl number': flat(fields['PRANDTL_LAM'])}
-        notes.append('SU2 computes conductivity as viscosity times Cp over this number. Its error also includes the case Cp and viscosity.')
+        notes.append('The solver computes conductivity as viscosity times Cp over this number. Its error also includes the case Cp and viscosity.')
     else:
         key, = needed
         source = {NAMES[key]: ref[key]}
@@ -304,7 +304,7 @@ def preview(material, composition, pressure, model, minimum, maximum, temperatur
         errors[key] = dict(error=float(relative[worst]), worst=float(t[worst]))
     if material == HUMID:
         notes.append(f"Humidity ratio {state['ratio']:.6g} kg water per kg dry air, held fixed. "
-                     'Relative humidity changes with temperature. SU2 has no condensation.')
+                     'Relative humidity changes with temperature. The solver has no condensation.')
     else:
         notes.append('The correlation does not depend on pressure. The listed pressure only keeps the fluid liquid.')
     notes += [str(n) for n in (record.get('quality') or {}).get('cautions') or ()]
@@ -322,15 +322,15 @@ def preview(material, composition, pressure, model, minimum, maximum, temperatur
 def models(case, scope):
     """Transfers that match the current SU2 choices, state first."""
     get = lambda key: case.get(key, scope).value
-    if get('SYSTEM_MEASUREMENTS') != 'SI' or get('SOLVER') not in ('INC_NAVIER_STOKES', 'INC_RANS'):
+    if get('SYSTEM_MEASUREMENTS') != 'SI' or get('SOLVER') not in fluid_models.INCOMPRESSIBLE:
         return []
-    fluid, density = get('FLUID_MODEL'), get('INC_DENSITY_MODEL')
+    fluid, density = fluid_models.effective(case, scope), get('INC_DENSITY_MODEL')
     gas = fluid in ('INC_IDEAL_GAS', 'INC_IDEAL_GAS_POLY') and density == 'VARIABLE'
     if not gas and (fluid != 'CONSTANT_DENSITY' or density not in ('CONSTANT', 'BOUSSINESQ')):
         return []
     result = [fluid if gas else 'BOUSSINESQ' if density == 'BOUSSINESQ' else 'CONSTANT_DENSITY']
-    if result == ['CONSTANT_DENSITY'] and not get('INC_ENERGY_EQUATION'):
-        result = []
+    if get('SOLVER') == 'INC_EULER':
+        return result if result == ['CONSTANT_DENSITY'] else []                   # no viscosity and no conductivity
     viscosity, conductivity = get('VISCOSITY_MODEL'), get('CONDUCTIVITY_MODEL')
     if viscosity in VISCOSITY and (gas or viscosity != 'SUTHERLAND'):
         result.append(viscosity)
@@ -343,7 +343,11 @@ def available(session, scope='master'):
     """Models with every written setting active in this scope."""
     if scope not in session.active:
         return []
-    return [m for m in models(session.case, scope) if set(FIELDS[m]) <= set(session.active[scope])]
+    return [m for m in models(session.case, scope) if set(written(session.case, scope, m)) <= set(session.active[scope])]
+
+
+def written(case, scope, model):
+    return fluid_models.written(case, scope, model) if model in ('CONSTANT_DENSITY', 'BOUSSINESQ') else FIELDS[model]
 
 
 def _conflicts(case, scope, model, pressure):
@@ -351,7 +355,7 @@ def _conflicts(case, scope, model, pressure):
     get = lambda key: case.get(key, scope).value
     operating = get('INIT_OPTION_INC') == 'OPERATING_PRESSURE'
     if model == 'BOUSSINESQ' and get('BODY_FORCE'):
-        return 'SU2 8.6.0 does not accept BODY_FORCE with the Boussinesq model.'
+        return 'The solver does not accept BODY_FORCE with the Boussinesq model.'
     if model in ('CONSTANT_DENSITY', 'BOUSSINESQ') and operating:
         return 'A constant-density fluid needs INIT_OPTION_INC = DENSITY_INIT.'
     if model in STATE and operating and not math.isclose(float(get('THERMODYNAMIC_PRESSURE')), pressure, rel_tol=.01):
@@ -365,16 +369,17 @@ def _written(value):
     return format(value, '.17g')
 
 
-def apply(session, material, composition, pressure, model, minimum, maximum, tolerance, scope='master', confirm=False):
+def apply(session, material, composition, pressure, model, minimum, maximum, tolerance, scope='master', confirm=False, accept=False):
     if confirm is not True or type(tolerance) not in (int, float) or not 0 <= tolerance < 1:
         raise ValueError('Confirm this transfer and choose a fractional tolerance below one.')
     if model not in available(session, scope):
-        raise ValueError(f'Select an SI incompressible viscous case whose settings use {model} before importing.')
+        raise ValueError(f'Select an SI incompressible case whose settings use {model} before importing.')
     case = session.case
     temperature = float(case.get('INC_TEMPERATURE_INIT', scope).value or 0)
     if not minimum <= temperature <= maximum:
         raise ValueError('INC_TEMPERATURE_INIT is outside the reviewed interval.')
-    result = preview(material, composition, pressure, model, minimum, maximum, temperature)
+    result = fluid_models.limit(case, scope, preview(material, composition, pressure, model, minimum, maximum, temperature),
+                                written(case, scope, model))
     for field in result['fields']:
         current = case.get(field['key'], scope).value
         if not isinstance(field['value'], list) and isinstance(current, (list, tuple)) and len(current) > 1:
@@ -384,6 +389,8 @@ def apply(session, material, composition, pressure, model, minimum, maximum, tol
         raise ValueError(conflict)
     if model == 'INC_IDEAL_GAS_POLY':
         check_transfer(session, scope, _heat_capacity(result))
+    if accept and result['max_error'] > tolerance:
+        tolerance = fluid_models.accepted(result['max_error'])
     if result['max_error'] > tolerance:
         raise ValueError(f"The largest error is {100*result['max_error']:.3g}%, above the selected tolerance.")
     kept = [r for r in _rows(case, scope)[0] if group(r[0]) != group(model)]
@@ -427,7 +434,7 @@ def _written_in(case, scope, fit):
 def _same(case, scope, *arguments):
     """True when the case holds the values that the corrected library gives."""
     try:
-        return _written_in(case, scope, preview(*arguments))
+        return _written_in(case, scope, fluid_models.limit(case, scope, preview(*arguments), written(case, scope, arguments[3])))
     except ValueError:
         return False
 
@@ -438,7 +445,7 @@ def saved(case, scope='master'):
     if scope != 'master':
         own = {group(r[0]) for r in rows}
         rows = rows+[r for r in _rows(case, 'master')[0] if group(r[0]) not in own
-                     and all(case.get(k, scope).inherited_from == 'master' for k in FIELDS[r[0]])]
+                     and all(case.get(k, scope).inherited_from == 'master' for k in written(case, scope, r[0]))]
     result = []
     for model, material, composition, pressure, low, high, temperature, tolerance in rows:
         try:
@@ -448,7 +455,8 @@ def saved(case, scope='master'):
             if fixed and not _same(case, scope, material, composition, pressure, model, low, high, temperature):
                 reason = fixed
             fit = preview(material, composition, pressure, model, low, high, temperature, raw=bool(reason))
-            if type(tolerance) not in (int, float) or not fit['max_error'] <= tolerance < 1:
+            fit = fluid_models.limit(case, scope, fit, written(case, scope, model))
+            if type(tolerance) not in (int, float) or not fit['max_error'] <= tolerance < math.inf:
                 raise ValueError
             if not _written_in(case, scope, fit):
                 raise ValueError

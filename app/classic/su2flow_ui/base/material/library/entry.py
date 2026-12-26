@@ -399,7 +399,7 @@ def _pairs_to_table(rows) -> Table1D:
 
 # ----------------------------------------------------------------------------- classification
 def classify(category: str, subcategory: str | None, phases: Iterable[str], flags: dict | None,
-             source_tool: str | None = None) -> dict:
+             source_tool: str | None = None, name: str | None = None) -> dict:
     """Browser placement of one index record.
 
     Returns ``{'category', 'phases', 'labels', 'group'}``. The 81 ht entries
@@ -411,6 +411,8 @@ def classify(category: str, subcategory: str | None, phases: Iterable[str], flag
     """
     flags = flags or {}
     phases = list(phases or [])
+    if category == 'fluid/incompressible' and name == 'Air':
+        phases = ['gas']                    # the library record says liquid
     labels: list[str] = []
     if category == 'solid' and flags.get('not_a_solid'):
         reason = str(flags.get('not_a_solid_reason') or '').lower()
@@ -429,7 +431,7 @@ def classify(category: str, subcategory: str | None, phases: Iterable[str], flag
 
 GROUP_PURE = 'Pure fluids'
 GROUP_MIXTURES = 'Mixtures and refrigerant blends'
-GROUP_INCOMP = 'Incompressible liquids'
+GROUP_INCOMP = 'Incompressible fluids'
 GROUP_SOLUTIONS = 'Solutions (brines, glycols)'
 GROUP_HUMID_AIR = 'Humid air'
 GROUP_GENERIC_FLUIDS = 'Generic handbook fluids'
@@ -516,7 +518,7 @@ class MaterialEntry:
         if placement is None:
             phases = data.get('phases') or _infer_phases(data)
             placement = classify(data.get('category'), data.get('subcategory'), phases, flags,
-                                 (data.get('source') or {}).get('tool'))
+                                 (data.get('source') or {}).get('tool'), data.get('name'))
         self._placement = placement
         self._solid_entry = is_solid
 

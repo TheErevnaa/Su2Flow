@@ -53,7 +53,7 @@ def _case():
     from su2flow_ui.case_io.file_system import FileSystem
     project, case = _location()
     if case != project / FileSystem.CASE_DIRECTORY_NAME:
-        raise ValueError("Select the open project's main case for SU2 comparison data.")
+        raise ValueError("Select the open project's main case for comparison data.")
     return project, case
 
 
@@ -61,17 +61,17 @@ def _path(project, case, ref):
     expected = project.resolve(strict=True) / case.name / ref
     path = case / ref
     if case.resolve() != expected.parent.parent or path.parent.resolve() != expected.parent or path.resolve() != expected:
-        raise ValueError("SU2 comparison data cannot be redirected outside its project.")
+        raise ValueError("Comparison data cannot be redirected outside its project.")
     return path
 
 
 def _read(project, case, ref):
     path = _path(project, case, ref)
     if not path.is_file():
-        raise ValueError("The saved SU2 comparison data is missing. Import the columns again.")
+        raise ValueError("The saved comparison data is missing. Import the columns again.")
     raw = path.read_bytes()
     if sha256(raw).hexdigest() != path.stem:
-        raise ValueError("The saved SU2 comparison data has changed. Import the columns again.")
+        raise ValueError("The saved comparison data has changed. Import the columns again.")
     return json.loads(raw.split(b"\n", 1)[0][2:]), raw
 
 
@@ -93,7 +93,7 @@ def _select(editor, path, data):
     from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel)
     dialog = QDialog(editor)
     dialog.setObjectName("su2.experiment.columns")
-    dialog.setWindowTitle("Compare SU2 columns")
+    dialog.setWindowTitle("Compare columns")
     layout = QFormLayout(dialog)
     layout.addRow(QLabel(path.name))
     x, y = QComboBox(), QComboBox()
@@ -129,9 +129,9 @@ def _run_table(window, name):
     run = getattr(window.su2_job, "folder", None)
     base = project.resolve() / "SU2Runs"
     if not run or Path(run).resolve().parent != base or base.resolve() != base:
-        raise ValueError("Select a saved SU2 run from the open project.")
+        raise ValueError("Select a saved run from the open project.")
     if not isinstance(name, str) or name not in csv_tables(run):
-        raise ValueError("Select a CSV listed in the current SU2 run.")
+        raise ValueError("Select a CSV listed in the current run.")
     return read(run, name)
 
 
@@ -179,11 +179,11 @@ def install():
                 return _select(editor, Path(path), columns(path))
             return path
         except (ValueError, OSError, csv.Error) as exc:
-            QMessageBox.warning(editor, "SU2 comparison", shown(exc))
+            QMessageBox.warning(editor, "Comparison", shown(exc))
             return ""
 
     def hint(editor, text=""):
-        action = editor.tr("Right-click to import a different file or choose new SU2 columns.")
+        action = editor.tr("Right-click to import a different file or choose new columns.")
         editor._experiment.setToolTip((text + "\n" if text else "") + action)
 
     @wraps(init)
@@ -225,7 +225,7 @@ def install():
                 editor._experiment.setText(shown(exc))
             else:
                 editor._experiment.setText(f"{meta['name']} · {meta['y']} vs {meta['x']}")
-                hint(editor, "Saved SU2 comparison in recorded units.")
+                hint(editor, "Saved comparison in recorded units.")
 
     @wraps(reader)
     def read(path):
@@ -236,7 +236,7 @@ def install():
         import pandas as pd
         project, case = _case()
         if Path(path) not in (ref, case / ref):
-            raise ValueError("The SU2 comparison belongs to another project.")
+            raise ValueError("The comparison belongs to another project.")
         meta, raw = _read(project, case, ref)
         values = np.loadtxt(io.BytesIO(raw), delimiter=",", ndmin=2)
         return pd.DataFrame({meta["y"]:values[:, 1]}, index=pd.Index(values[:, 0], name=meta["x"]))

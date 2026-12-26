@@ -5,7 +5,7 @@ from math import isfinite
 from zipfile import ZipFile
 import numpy as np
 from numpy.polynomial import Polynomial
-from . import library_corrections, library_notes, library_points
+from . import library_corrections, library_notes, library_points, material_units
 from .materials import LIBRARY
 
 MODELS={'CONSTANT_VISCOSITY':('MU_CONSTANT',),
@@ -135,15 +135,19 @@ def _polynomial_origin(row, prop):
     return origin,note
 
 
-def preview(material,phase,pressure,model,minimum,maximum,stored=False):
-    return _preview(material,phase,pressure,model,minimum,maximum,stored)
+def preview(material,phase,pressure,model,minimum,maximum,stored=False,temperature=None):
+    """A constant is taken at `temperature`, or at the middle of the interval when it is not given."""
+    return _preview(material,phase,pressure,model,minimum,maximum,stored,temperature=temperature)
 
 
-def _preview(material,phase,pressure,model,minimum,maximum,stored=False,raw=False):
+def _preview(material,phase,pressure,model,minimum,maximum,stored=False,raw=False,temperature=None):
     if model not in MODELS or type(stored)!=bool:
         raise ValueError('Select a transport model and a boolean stored flag')
     if not all(type(v) in (int,float) and isfinite(v) and v>0 for v in (pressure,minimum,maximum)):
         raise ValueError('Use positive finite temperatures in K and pressure in Pa')
+    if temperature is not None and (not model.startswith('CONSTANT_') or type(temperature) not in (int,float)
+                                    or not minimum<=temperature<=maximum):
+        raise ValueError('Only a constant is taken at one temperature, which lies inside the interval')
     prop='kappa' if model.endswith('_CONDUCTIVITY') else 'mu'
     x,y,row,original=samples(material,phase,pressure,prop,raw)
     if not x[0]<=minimum<maximum<=x[-1]:
@@ -154,7 +158,7 @@ def _preview(material,phase,pressure,model,minimum,maximum,stored=False,raw=Fals
         raise ValueError(' '.join(filter(None,('Select one continuous interval of valid property data.',
             library_corrections.reason(material,phase,pressure,(prop,),minimum,maximum)))))
     points=x[(x>=minimum)&(x<=maximum)]
-    if len(points)<6:
+    if len(points)<6 and not model.startswith('CONSTANT_'):
         raise ValueError('Include at least six source temperatures')
     t=np.unique(np.concatenate([points,np.linspace(minimum,maximum,513)]))
     ref=np.interp(t,x,y)
@@ -182,7 +186,7 @@ def _preview(material,phase,pressure,model,minimum,maximum,stored=False,raw=Fals
         fields=dict(MU_REF=str(mu),MU_T_REF=str(tref),SUTHERLAND_CONSTANT=str(shift))
         pred=mu*(t/tref)**1.5*(tref+shift)/(t+shift)
     elif model.startswith('CONSTANT_'):
-        midpoint=(minimum+maximum)/2
+        midpoint=(minimum+maximum)/2 if temperature is None else temperature
         value=float(np.interp(midpoint,x,y))
         fields={MODELS[model][0]:str(value)}
         pred=np.full_like(t,value)
@@ -204,10 +208,12 @@ def _preview(material,phase,pressure,model,minimum,maximum,stored=False,raw=Fals
         samples=len(t),source_points=len(points),max_sample_relative_error=float(error[i]),
         worst_temperature=float(t[i]),curve=[[float(t[j]),float(ref[j]),float(pred[j])] for j in idx],
         limitation=(f'Constant evaluated at {midpoint:g} K. ' if model.startswith('CONSTANT_') else '')+
-                   'One phase and pressure. Error sampled against interpolated CoolProp data. SU2 does not enforce the temperature interval. Only the displayed transport fields change.')
+                   'One phase and pressure. Error sampled against interpolated CoolProp data. The solver does not enforce the temperature interval. Only the displayed transport fields change.')
+    if model.startswith('CONSTANT_'):
+        result['temperature']=midpoint
     if model.startswith('POLYNOMIAL_'):
         result['provenance'],note=_polynomial_origin(row,prop)
-        result['limitation']=note+' Error uses interpolated samples at one phase and pressure. SU2 can extrapolate beyond this range.'
+        result['limitation']=note+' Error uses interpolated samples at one phase and pressure. The solver can extrapolate beyond this range.'
     warnings=library_notes.notes(material,phase,pressure,{'T':x,prop:y},(prop,),minimum,maximum)
     if warnings:
         result['limitation']=' '.join([*warnings,result['limitation']])
@@ -217,31 +223,35 @@ def _preview(material,phase,pressure,model,minimum,maximum,stored=False,raw=Fals
 def applicable(session,scope,model):
     case=session.case
     get=lambda k:case.get(k,scope).value
-    if model not in MODELS or get('SYSTEM_MEASUREMENTS')!='SI':
-        return False
     inc=get('SOLVER') in ('INC_NAVIER_STOKES','INC_RANS')
+    if model not in MODELS or inc and get('SYSTEM_MEASUREMENTS')!='SI':
+        return False
     if not inc and (get('SOLVER') not in ('NAVIER_STOKES','RANS') or model.startswith('POLYNOMIAL_')):
         return False
-    if get('FLUID_MODEL')=='FLUID_MIXTURE':
+    from .fluid_models import effective
+    fluid=effective(case,scope)
+    if fluid=='FLUID_MIXTURE':
         return False
-    if inc and model=='SUTHERLAND' and (get('FLUID_MODEL') not in ('INC_IDEAL_GAS','INC_IDEAL_GAS_POLY')
+    if inc and model=='SUTHERLAND' and (fluid not in ('INC_IDEAL_GAS','INC_IDEAL_GAS_POLY')
                                       or get('INC_DENSITY_MODEL')!='VARIABLE'):
         return False
     selector='CONDUCTIVITY_MODEL' if model.endswith('_CONDUCTIVITY') else 'VISCOSITY_MODEL'
     return get(selector)==model and set(MODELS[model])<=session.active[scope]
 
 
-def apply(session,material,phase,pressure,model,minimum,maximum,tolerance,stored=False,scope='master',confirm=False):
+def apply(session,material,phase,pressure,model,minimum,maximum,tolerance,stored=False,scope='master',confirm=False,temperature=None,accept=False):
     if confirm is not True or type(tolerance) not in (int,float) or not 0<=tolerance<1:
         raise ValueError('Confirm the transfer and set a relative tolerance from zero to below one')
     if not applicable(session,scope,model):
-        raise ValueError('Choose a compatible SI viscous flow case and the matching transport model')
-    result=preview(material,phase,pressure,model,minimum,maximum,stored)
+        raise ValueError('Choose a compatible viscous flow case and the matching transport model')
+    result=preview(material,phase,pressure,model,minimum,maximum,stored,temperature)
+    if accept and result['max_sample_relative_error']>tolerance:
+        from .fluid_models import accepted
+        tolerance=accepted(result['max_sample_relative_error'])
     if result['max_sample_relative_error']>tolerance:
         raise ValueError('The sampled error exceeds the selected tolerance')
     case=session.case
-    inc=case.get('SOLVER',scope).value.startswith('INC_')
-    initial=case.get('INC_TEMPERATURE_INIT' if inc else 'FREESTREAM_TEMPERATURE',scope).value
+    initial=material_units.state(case,scope)
     if initial is None or not minimum<=float(initial)<=maximum:
         raise ValueError('Initial or freestream temperature is outside the reviewed interval')
     if not model.startswith('POLYNOMIAL_'):
@@ -249,7 +259,8 @@ def apply(session,material,phase,pressure,model,minimum,maximum,tolerance,stored
             v=case.get(k,scope).value
             if isinstance(v,(tuple,list)) and len(v)>1:
                 raise ValueError('Review species-specific transport entries before importing')
-    fields=[dict(key=k,value=v,raw=True,scope=scope) for k,v in result['fields'].items()]
+    fields=[dict(key=k,value=v if v.startswith('(') else str(material_units.to_case(case,scope,k,v)),raw=True,scope=scope)
+            for k,v in result['fields'].items()]
     from .material_review import write_values
     from .transport_review import _prefix,remember
     write_values(session,scope,fields,_prefix(MODELS[model][0]),lambda draft: remember(draft,scope,result,tolerance))

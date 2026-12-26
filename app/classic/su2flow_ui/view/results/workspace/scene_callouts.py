@@ -136,6 +136,7 @@ def apply(sceneManager, data) -> list:
         return []
     _followBackground(sceneManager, renderer, not font['color'])
     made = []
+    from su2flow import note_places
     for a in data.get('arrows', []) or []:
         try:
             p, q = _pair(f"{a['from'][0]},{a['from'][1]}"), _pair(f"{a['to'][0]},{a['to'][1]}")
@@ -144,21 +145,40 @@ def apply(sceneManager, data) -> list:
         if p is None or q is None:
             continue
         leader = vtkLeaderActor2D()
-        leader.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
-        leader.GetPositionCoordinate().SetValue(p[0], p[1])
-        leader.GetPosition2Coordinate().SetCoordinateSystemToNormalizedViewport()
-        leader.GetPosition2Coordinate().SetValue(q[0], q[1])
+        points = a.get('points')
+        for end, part, point in zip(('GetPositionCoordinate', 'GetPosition2Coordinate'), (p, q),
+                                    points or (None, None)):
+            coordinate = getattr(leader, end)()
+            if point is not None:           # a dimension line stays on the model
+                coordinate.SetCoordinateSystemToWorld()
+                coordinate.SetValue(*point)
+            elif a.get('free'):
+                note_places.place_end(leader, part, end)
+            else:
+                coordinate.SetCoordinateSystemToNormalizedViewport()
+                coordinate.SetValue(*part)
         leader.SetArrowPlacementToPoint2()
         leader.SetArrowStyleToFilled()
         leader.GetProperty().SetColor(*_rgb(font['color']))
         leader.GetProperty().SetLineWidth(2)
         renderer.AddViewProp(leader)
         made.append(leader)
-        if a.get('text'):
+        shown = str(a.get('text') or '')
+        if points:
+            length = note_places.length_text(points)
+            shown = f'{shown}: {length}' if shown else length
+        if shown:
             label = vtkTextActor()
-            label.SetInput(str(a['text']))
-            label.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
-            label.SetPosition(p[0], p[1])
+            label.SetInput(shown)
+            anchor = label.GetPositionCoordinate()
+            if points:
+                anchor.SetCoordinateSystemToWorld()
+                anchor.SetValue(*[(u + v) / 2 for u, v in zip(*points)])
+            elif a.get('free'):
+                note_places.place_end(label, p)
+            else:
+                anchor.SetCoordinateSystemToNormalizedViewport()
+                anchor.SetValue(p[0], p[1])
             prop = label.GetTextProperty()
             prop.SetFontSize(16)
             styleText(prop, font)

@@ -22,7 +22,7 @@ VISCOUS = {
 }
 DATA = {
     "EXTRAPOLATION": "Extrapolation · density or energy outside the model range",
-    "FLUIDMODEL_NEWTONITER": "nIter_Newton · local fluid-model Newton iteration count",
+    "FLUIDMODEL_NEWTONITER": "Iterations of the fluid model",
     "ENTROPY": "Entropy · confirm the model units and reference before comparison",
 }
 

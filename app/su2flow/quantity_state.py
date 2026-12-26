@@ -32,7 +32,7 @@ def compute(backend, window, settings, over_time):
     result = backend.compute(window, native, overTime=over_time)
     if not isinstance(unit, str) or unit not in _supported(result):
         raise qc.QuantityRefusal(
-            f"Display unit {unit!r} does not match this SU2 result. Choose Native and compute again."
+            f"Display unit {unit!r} does not match this result. Choose Native and compute again."
         )
     return qc.convertResult(result, unit)
 
@@ -66,17 +66,63 @@ def mark(page):
                 if page.result() is not None:
                     page._clearResult()
                     page.syncUnitCombo()
-                page._status.setText(page.tr(OUTDATED))
+                page._showStatus(page.tr(OUTDATED), top=True)
         elif shown and page._status.text() == page.tr(OUTDATED):
             page._status.setText("")
 
 
 def refresh(window):
-    """Called after another solution, zone or time is shown."""
+    """Called after another solution, zone or time is shown, and at the end of a run."""
     from su2flow_ui.view.results.workspace.quantities_page import QuantitiesPage
 
     for page in window.findChildren(QuantitiesPage):
         mark(page)
+        _renew(page, window)
+
+
+def _offers(window):
+    """The boundaries and times that the force form offers."""
+    from . import quantity_force
+
+    found = []
+    for part in (quantity_force.boundary_choices, quantity_force.seconds):
+        try:
+            found.append(part(window))
+        except ValueError:
+            found.append(None)
+    return found
+
+
+def _renew(page, window):
+    """The force form shows the run of the loaded result. Its entries stay."""
+    form = page._form
+    if form is None or form._kind != "force" or not _active("force"):
+        return
+    if _offers(window) != getattr(form, "su2_offers", None):
+        page._select(page._current)
+    else:
+        form.refresh()
+
+
+def _run_told(page, status, *_):
+    """A run that ends brings a new history to the force form."""
+    from shiboken6 import isValid
+    from su2flow_ui.app import app
+    from su2flow_ui.solver_status import SolverStatus
+
+    if status != SolverStatus.RUNNING and isValid(page) and _active("force"):
+        mark(page)
+        _renew(page, app.window)
+
+
+def _listen(page):
+    """Listen to the open project. Another project is another object."""
+    from su2flow_ui.coredb.project import Project
+
+    project = Project.instance() if Project.loaded() else None
+    if project is not None and getattr(page, "su2_project", None) is not project:
+        page.su2_project = project
+        project.solverStatusChanged.connect(page.su2RunTold)
 
 
 def _active(kind):
@@ -162,6 +208,7 @@ def install():
     def refreshed(page, *args, **kwargs):
         listed(page, *args, **kwargs)
         mark(page)
+        _listen(page)
 
     @wraps(host_state)
     def command_state(host):
@@ -206,6 +253,9 @@ def install():
         if not _bound(page) or page._form is None:
             return out
         form = page._form
+        if entry.kind == "force":
+            from su2flow_ui.app import app
+            form.su2_offers = _offers(app.window)
         previous = inputs(entry.options, "displayUnit")
 
         def changed(key):
@@ -222,7 +272,7 @@ def install():
             if (entry.options.get("lastValue") or entry.options.get("lastTime")
                     or entry.name in page._results_by_name or entry.name in page._lastValues):
                 _invalidate(page)
-                page._status.setText(page.tr("Definition changed. Compute again to update the result."))
+                page._showStatus(page.tr("Definition changed. Compute again to update the result."), top=True)
 
             if entry.kind == "surface" and key == "region":
                 # The classic marker checkboxes capture their choices at construction.
@@ -267,6 +317,7 @@ def install():
     QuantityForm._trange = time_row
     QuantitiesPage._select = select
     QuantitiesPage.refresh = refreshed
+    QuantitiesPage.su2RunTold = _run_told
     QuantitiesCommandHost.state = command_state
     QuantitiesPage.syncUnitCombo = sync_units
     for suffix in ("", "Local"):

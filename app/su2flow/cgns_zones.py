@@ -276,13 +276,13 @@ def separate(data, cancelled=None):
         marked = {frozenset(f) for rows in boundaries.values() for f in rows}
         bare = sum(n == 1 and f not in marked for f, n in faces.items())
         if bare:
-            notes.append(f'{zone["name"]} · {bare} exterior faces have no boundary. Add them before running SU2')
+            notes.append(f'{zone["name"]} · {bare} exterior faces have no boundary. Add them before running the solver')
         raw = _write(zone['dim'], cells, zone['points'], boundaries, check)
         _, reports = parse(raw)
         reports[0].update(cgns_zone=zone['name'], cgns_zone_type=zone['kind'])
         result.append((zone['name'], raw, reports[0]))
     links = [f'{z["name"]}/{p[0]} → {p[1]}' for z in zones for p in z['pairs']]
-    return result, notes + [f'{text} · set the SU2 interface or periodic boundaries' for text in links + skipped]
+    return result, notes + [f'{text} · set the interface or periodic boundaries' for text in links + skipped]
 
 
 def join(data, cancelled=None):
@@ -291,9 +291,9 @@ def join(data, cancelled=None):
     zones, notes, skipped, check = _read(data, cancelled)
     if skipped:
         raise ValueError('These CGNS interfaces cannot be joined: ' + ', '.join(skipped)
-                         + '. Use one linked SU2 configuration per zone.')
+                         + '. Use one linked case settings per zone.')
     if not any(z['pairs'] for z in zones):
-        raise ValueError('The CGNS zones declare no one-to-one connectivity. Use one linked SU2 configuration per '
+        raise ValueError('The CGNS zones declare no one-to-one connectivity. Use one linked case settings per '
                          f'zone. Zones: {", ".join(z["name"] for z in zones)}.')
     start = np.r_[0, np.cumsum([len(z['points']) for z in zones])]
     points = np.concatenate([z['points'] for z in zones])
@@ -324,7 +324,7 @@ def join(data, cancelled=None):
             old, new = groups_of[i], groups_of[j]
             groups_of = [new if g == old else g for g in groups_of]
     if len(set(groups_of)) != 1:
-        raise ValueError('Some CGNS zones are not connected to the others. Use one linked SU2 configuration per zone.')
+        raise ValueError('Some CGNS zones are not connected to the others. Use one linked case settings per zone.')
     root = np.array([union.find(i) for i in range(len(points))])
     kept, number = np.unique(root, return_inverse=True)
     owner = np.searchsorted(start, np.arange(len(points)), side='right') - 1

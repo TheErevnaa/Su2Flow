@@ -69,7 +69,7 @@ def refresh_editor(editor):
             edit.completer().model().setStringList(names)
 
 
-NO_SET = ('SU2 meshes hold no cell sets. Choose a box, '
+NO_SET = ('The solver meshes hold no cell sets. Choose a box, '
           'a field expression or a verified CGNS section.')
 
 
@@ -116,7 +116,7 @@ def _install_regions():
         section = _section(window, record.zoneName.strip())
         volume = volume_block(app.window, mBlock).GetBlock(0)
         if volume is None or not volume.IsA('vtkUnstructuredGrid'):
-            raise ValueError('Select one SU2 internal mesh for the CGNS section.')
+            raise ValueError('Select one internal mesh for the CGNS section.')
         moving = bool(getattr(getattr(window, 'su2_solution', None), 'moving', False))
         return await vtk_run_in_thread(_section_surface, record, volume,
                                        grid(window.su2_geometry[1]), moving, section)
@@ -226,13 +226,13 @@ def install():
         if editor.method() == 'face':
             patch = editor.edit('fpatch').currentData()
             if not patch:
-                raise se.FormError('Choose a boundary in the displayed SU2 zone.')
+                raise se.FormError('Choose a boundary in the displayed zone.')
             which = editor.edit('which').currentData()
             options.update(target='patch_face', patch=patch, which=which)
             if which != 'nearest':
                 field = editor.edit('ffield').currentData()
                 if field is None:
-                    raise se.FormError('Select a field in the displayed SU2 zone.')
+                    raise se.FormError('Select a field in the displayed zone.')
                 options['field'] = field.name
         else:
             target = editor.edit('snap').currentData()
@@ -280,7 +280,7 @@ def install():
                     _, component = selection(editor)
                     record = replace(record, params=json.dumps(dict(record.paramDict(), component=component)))
                 if editor._kind == 'streamline' and editor.edit('vfield').currentData() is None:
-                    raise ValueError('Choose an available SU2 vector field.')
+                    raise ValueError('Choose an available vector field.')
                 check_links(editor._kind, record.uuid, selected, record.paramDict(),
                             ScaffoldsDB().findScaffold)
             except (ValueError, OverflowError) as exc:

@@ -1,7 +1,8 @@
 """Structured numeric fields in the original SU2 settings groups."""
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QWidget,QLineEdit,QLabel,QPushButton,QVBoxLayout,QHBoxLayout
-from .boundary_names import shown
+from PySide6.QtWidgets import QWidget,QLineEdit,QLabel,QPushButton,QVBoxLayout,QBoxLayout
+from su2flow_ui.view.widgets.flow_layout import FlowLayout
+from .box_need import BOX_WIDTH
 from .box_captions import BoxGrid,vector
 from .numeric_fields import FIXED,NumericDraft,components,caption
 
@@ -26,27 +27,37 @@ class NumericEditor(QWidget):
         self.unit=self.shared_unit(len(item.parts or ()))
         self.grid=BoxGrid()
         self.grid.setContentsMargins(0,0,0,0)
-        layout.addLayout(self.grid)
+        self.flat=False                     # one value: its name holds the unit, see one_line
+        self.line=QBoxLayout(QBoxLayout.TopToBottom)
+        self.line.addLayout(self.grid,1)
+        layout.addLayout(self.line)
+        values=source.entries if isinstance(source,NumericDraft) else components(source)
+        from .heat_guidance import single
+        self.reason=single(session.case,scope,key)
+        count=1 if self.reason else len(item.parts) if item.parts and not item.repeat else 0
+        if count and self.variable:          # SU2 reads a known number of values: no buttons for them
+            self.variable=len(values)>count  # extra entries stay, with a line, and can be taken away
+            self.reason=self.reason or f'The solver reads {count} values here.'
         if self.variable:
-            actions=QHBoxLayout()
-            layout.addLayout(actions)
+            actions=FlowLayout()                 # in a narrow column the second button goes below the first
+            self.line.addLayout(actions)
             self.add=QPushButton('Add')
             self.remove=QPushButton('Remove last')
             self.add.clicked.connect(self.append)
             self.remove.clicked.connect(self.drop)
             actions.addWidget(self.add)
             actions.addWidget(self.remove)
-            actions.addStretch()
         self.error=QLabel(wordWrap=True)
         self.error.hide()
         layout.addWidget(self.error)
-        values=source.entries if isinstance(source,NumericDraft) else components(source)
         if not self.variable:
-            minimum=self.limit or len(item.parts)
+            minimum=self.limit or count or len(item.parts)
         elif source and not values and self.allow_empty:
             minimum=0
         else:
             minimum=self.step
+        if key in ('SPECIES_CLIPPING_MIN','SPECIES_CLIPPING_MAX'):   # one limit for each transported species
+            minimum=max(minimum,len(session.case.get('SPECIES_INIT',scope).value or ()))
         values=list(values)+['']*max(0,minimum-len(values))
         self.build(values)
         if isinstance(source,NumericDraft):
@@ -68,40 +79,63 @@ class NumericEditor(QWidget):
             field.setObjectName(f'su2_{self.key}_{index}')
             field.setAccessibleName(label)
             field.setToolTip(label)
-            field.setMinimumWidth(52)
+            field.setMinimumWidth(BOX_WIDTH)
             from .generator_overlay import grey
             field.setPlaceholderText(grey(self.session.case,self.scope,self.key,index,
                                           self.example[index] if index<len(self.example) else ''))
+            field.setProperty('su2_checked',True)       # validate asks again on every edit
             field.textEdited.connect(self.edited)
             field.returnPressed.connect(self.accepted.emit)
             self.fields.append(field)
         self.grid.place(self.fields,labels)
         if self.variable:
             self.remove.setEnabled(len(values)>(0 if self.allow_empty else self.step))
-            from .heat_guidance import single
-            reason=single(self.session.case,self.scope,self.key)
-            self.add.setEnabled(not reason)
-            self.add.setToolTip(reason)
-            if reason and len(values)<=1:       # stored extra entries can still be removed
-                self.remove.setEnabled(False)
-            self.remove.setToolTip(reason if not self.remove.isEnabled() else '')
+            self.add.setVisible(not self.reason)
+            if self.reason:
+                self.remove.setEnabled(len(values)>1)
+                self.error.setText(self.reason+' The other entries are kept until you remove them.')
+                self.error.show()
+        self.arrange()
+
+    def one_line(self,label):
+        """A single value has no caption above it. `label`, the name on the left, takes the unit."""
+        self.flat,self.label,self.name=True,label,label.text()
+        self.arrange()
+
+    def arrange(self):
+        if not self.flat:
+            return
+        single=len(self.fields)==1
+        for text in self.grid.captions:
+            text.setVisible(not single)
+        found=self.fields[0].accessibleName() if single else ''
+        unit=found[found.index(' ('):] if ' (' in found else ''
+        if unit in self.name:
+            unit=''
+        if self.label.text()!=self.name+unit:
+            self.label.setText(self.name+unit)
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        self.arrange()
 
     def draft(self):
         return NumericDraft(tuple(f.text() for f in self.fields))
 
     def validate(self):
-        from .field_errors import mark,problem
+        from .field_errors import mark,plain,problem
         integer=self.session.case.table.get(self.key).value_type in ('int_array','int_list')
         first=mark(self.fields,[problem(f.accessibleName(),f.text(),integer=integer) for f in self.fields])
         from .value_ranges import mark_boxes
         first=mark_boxes(self.fields,self.session.case,self.key,self.scope,integer) or first
         try:
-            self.draft().serialize(self.session,self.key,self.scope)
-            self.error.setText(first)
-            self.error.setVisible(bool(first))
+            if not self.draft().blank:                  # all boxes empty: the SU2 default
+                self.draft().serialize(self.session,self.key,self.scope)
+            text=''
         except ValueError as exc:
-            self.error.setText(shown(first or str(exc)))
-            self.error.show()
+            text=plain(exc)
+        self.error.setText('' if first else text)       # a wrong box has its own line
+        self.error.setVisible(bool(self.error.text()))
 
     def edited(self):
         self.changed.emit(self.draft())

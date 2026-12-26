@@ -63,9 +63,9 @@ def audit(case, scope):
         errors.append('Use three nonnegative whole numbers for RAMP_MUSCL_COEFF.')
     else:
         if schedule[1] == 0:
-            errors.append('Set the RAMP_MUSCL_COEFF update interval above zero. SU2 uses it as a divisor.')
+            errors.append('Set the RAMP_MUSCL_COEFF update interval above zero. The solver uses it as a divisor.')
         if schedule[2] == 0:
-            errors.append('Set the RAMP_MUSCL_COEFF ramp length above zero. SU2 divides by this duration.')
+            errors.append('Set the RAMP_MUSCL_COEFF ramp length above zero. The solver divides by this duration.')
     if not case.get('MUSCL_FLOW', scope).value:
         notes.append('RAMP_MUSCL can report updates while MUSCL_FLOW is off. '
                      'Enable MUSCL reconstruction with a compatible flow scheme to use the ramp.')

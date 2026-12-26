@@ -11,20 +11,24 @@ def draft(compressible, transient, turbulence):
     models={'inviscid':('EULER','NONE'), 'laminar':('NAVIER_STOKES','NONE'),
             'SpalartAllmaras':('RANS','SA'), 'kOmegaSST':('RANS','SST')}
     if turbulence not in models:
-        raise ValueError(f'{turbulence} has no verified SU2 mapping. No draft was generated.')
+        raise ValueError(f'{turbulence} has no verified mapping. No draft was generated.')
     solver,model=models[turbulence]
     session=Session()
+    from su2flow.operating import note_start,start_edits
+    solver=('' if compressible else 'INC_')+solver
+    start=start_edits(session.case,solver)
     session.apply_fields([dict(key=k,value=v,raw=True) for k,v in (
-        ('SOLVER',('' if compressible else 'INC_')+solver),
+        ('SOLVER',solver),
         ('KIND_TURB_MODEL',model),('TIME_DOMAIN','YES' if transient else 'NO'),
-        *((('TIME_MARCHING','DUAL_TIME_STEPPING-2ND_ORDER'),) if transient else ()))])
+        *((('TIME_MARCHING','DUAL_TIME_STEPPING-2ND_ORDER'),) if transient else ()))]+start)
+    note_start(session.case,start)
     return session
 
 def selected_model():
     model=TurbulenceModelsDB.getModel().value
     key=model if model in ('laminar','inviscid') else TurbulenceModelsDB.getModelKey()
     if key=='laminar' and model!='laminar':
-        raise ValueError(f'Cannot identify a verified SU2 equivalent for {model}.')
+        raise ValueError(f'Cannot identify a verified equivalent for {model}.')
     return key
 
 def current():
@@ -36,7 +40,7 @@ def action(fn):
         try:
             fn(owner,current())
         except Exception as error:
-            QMessageBox.warning(owner,'SU2 configuration',str(error))
+            QMessageBox.warning(owner,'Case settings',str(error))
     return run
 
 @action
@@ -47,8 +51,8 @@ def preview(owner,session):
 @action
 def validate(owner,session):
     from su2flow_ui.app import app
-    from su2flow.setup_check import report
-    QMessageBox.information(owner,'Check SU2 settings',report(session,app.window))
+    from su2flow import check_list
+    check_list.show(app.window,session)
 
 def generate(owner,*_):
     from su2flow_ui.app import app
@@ -68,7 +72,7 @@ def status(owner):
     label=owner.su2_run_label=QLabel(f'● SU2 8.6.0 · {PLATFORM} · {owner.su2_job.phase}')
     label.setProperty('tone','warning')
     label.mousePressEvent=lambda _:offline(owner)
-    owner.statusBar().insertWidget(0,label)
+    owner.statusBar().insertPermanentWidget(0,label)
     owner._statusWidgets.install(owner.statusBar())
 
 def install():

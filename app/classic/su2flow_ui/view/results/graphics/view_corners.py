@@ -23,7 +23,13 @@ ANCHORS = {'top-left': (0.02, 0.97, 'Left', 'Top'), 'top-right': (0.98, 0.97, 'R
 _placed = weakref.WeakKeyDictionary()       # text actor -> (corner, slot, step)
 _axesSide = [0.0]                           # width of the origin axes at the bottom left, part of the view
 _legends = [()]                             # (left, bottom, right, top) of the legends drawn, parts of the view
+wholeListeners = []                         # called with True when a picture is begun, with False afterwards
 _whole = [False]                            # while a picture is written the panels do not count
+followers = []                              # called when the texts are placed again
+
+
+def legendBoxes() -> tuple:
+    return _legends[0]
 
 
 def freeArea() -> tuple:
@@ -34,7 +40,10 @@ def freeArea() -> tuple:
 def panelFreeArea(legends: bool = False):
     """The part of the view the panels leave free, also while a picture is written (the legends keep their place
     in it); None when nothing is over the view. `legends`: the area for them, see `setClearProvider`."""
-    rects = viewport_framing.clearRects(legends)
+    return _fractions(viewport_framing.clearRects(legends))
+
+
+def _fractions(rects):
     if rects is None or rects[1].w <= 0 or rects[1].h <= 0:
         return None
     clear, view = rects
@@ -45,8 +54,9 @@ def panelFreeArea(legends: bool = False):
 
 def _filmArea():
     """What a film shows, see base/render/capture_area.py: the free part, with what lies under open options."""
-    rects, area = viewport_framing.clearRects(True), panelFreeArea(True)
-    return None if rects is None or area is None else (*area, rects[1].w / rects[1].h)
+    rects = viewport_framing.wholeRects(True)
+    area = _fractions(rects)
+    return None if area is None else (*area, rects[1].w / rects[1].h)
 
 
 capture_area.setProvider(_filmArea)
@@ -100,6 +110,8 @@ def place(actor, corner: str, slot: int = 0, step: float = 0.05) -> None:
 def replaceAll() -> None:
     for actor, where in list(_placed.items()):
         _put(actor, *where)
+    for follow in followers:
+        follow()
 
 
 def axesViewport(width: float, height: float, side: float = 0.16) -> tuple:
@@ -126,11 +138,15 @@ def setAxesSide(part: float) -> None:
 def wholeView():
     """While a picture is written the whole view is free: the texts stand in its corners."""
     before, _whole[0] = _whole[0], True
+    for listener in list(wholeListeners):
+        listener(True)
     replaceAll()
     try:
         yield
     finally:
         _whole[0] = before
+        for listener in list(wholeListeners):
+            listener(before)
         replaceAll()
 
 

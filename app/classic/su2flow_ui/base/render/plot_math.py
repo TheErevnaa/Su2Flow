@@ -63,7 +63,9 @@ def cumulativeAlong(x: Sequence[float], values: Sequence[float]
     x = np.asarray(x, dtype=float)
     v = np.asarray(values, dtype=float)
     order = np.argsort(x)
-    return x[order], np.cumsum(v[order])
+    v = v[order]
+    empty = np.isnan(v)      # a point outside the model adds nothing and stays empty
+    return x[order], np.where(empty, np.nan, np.cumsum(np.where(empty, 0.0, v)))
 
 
 def arcLength(points: np.ndarray) -> np.ndarray:

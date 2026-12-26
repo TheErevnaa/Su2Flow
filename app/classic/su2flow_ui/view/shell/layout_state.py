@@ -34,6 +34,15 @@ FIRST_LAUNCH_PRESET = 'setup'
 # and, once chosen again, is kept (the saved dict then carries MODERN_KEY).
 STANDARD_PRESET = 'setup'
 MODERN_KEY = 'modernStandard'
+# Set in every layout saved since switching with the section starts off; an older one has it on from the start.
+SWITCH_KEY = 'switchChosen'
+# Set in every layout saved since the tool bars are pinned from the start. An older one that still has
+# the pins its layout opened with then was never changed by the user: it gets the new pins once.
+PINS_KEY = 'barsPinned'
+_OLD_PINS = {'setup': {'top': True, 'bot': False, 'right': False, 'disp': False},
+             'run': {'top': True, 'bot': False, 'right': False, 'disp': False},
+             'results': {'top': False, 'bot': False, 'right': False, 'disp': False},
+             'focus': {'top': False, 'bot': False, 'right': False, 'disp': False}}
 
 PIN_KEYS = ('top', 'bot', 'right', 'disp')
 RES_TREES = ('proposed', 'today')
@@ -79,24 +88,24 @@ _PRESET_KEYS = {
                     split=1, dispPin=False, outMode='classic'),
     'setup': dict(nav='tree', sheet='docked', side='left', con=True,
                   shown={'top': True, 'bot': True, 'right': True},
-                  pins={'top': True, 'bot': False, 'right': False, 'disp': False},
+                  pins={'top': True, 'bot': False, 'right': True, 'disp': False},
                   split=1, dispPin=False, outMode='tabs'),
     'run': dict(nav='rail', sheet='docked', side='left', con=True,
                 shown={'top': True, 'bot': True, 'right': True},
-                pins={'top': True, 'bot': False, 'right': False, 'disp': False},
+                pins={'top': True, 'bot': False, 'right': True, 'disp': False},
                 split=1, dispPin=False, outMode='split'),
     'results': dict(nav='rail', sheet='float', side='left', con=False,
                     shown={'top': True, 'bot': True, 'right': True},
-                    pins={'top': False, 'bot': False, 'right': False, 'disp': False},
+                    pins={'top': True, 'bot': False, 'right': True, 'disp': False},
                     split=1, dispPin=False, outMode='tiles'),
     'focus': dict(nav='hidden', sheet='min', side='left', con=False,
                   shown={'top': True, 'bot': True, 'right': True},
-                  pins={'top': False, 'bot': False, 'right': False, 'disp': False},
+                  pins={'top': True, 'bot': False, 'right': True, 'disp': False},
                   split=1, dispPin=False, outMode='tabs'),
 }
 
 # Non-preset defaults (mockup BASE).
-_BASE = dict(autoSwitch=True, autoOpen=True, legend=True, triad=True,
+_BASE = dict(autoSwitch=False, autoOpen=True, legend=True, triad=True,
              cube=False, showClear=False, newMarks=True, resTree='proposed',
              conTab=DOCK_CONSOLE, legendPos=None,
              cfx=40, cfy=40)
@@ -148,7 +157,7 @@ class LayoutState:
     split: int = 1
     dispPin: bool = False
     legendPos: Optional[list] = None
-    autoSwitch: bool = True
+    autoSwitch: bool = False
     autoOpen: bool = True
     legend: bool = True
     triad: bool = True
@@ -451,6 +460,17 @@ def load(windowWidth: int = 1920) -> LayoutState:
     if raw is not None:
         state = LayoutState.fromDict(raw, windowWidth)
         state.windowWidth = windowWidth
+        if isinstance(raw, dict) and not raw.get(SWITCH_KEY):
+            # saved while "switch layout with the section" was on from the start: off once
+            state.autoSwitch = False
+            if state.focusSnapshot is not None:
+                state.focusSnapshot['autoSwitch'] = False
+        if isinstance(raw, dict) and not raw.get(PINS_KEY):
+            if state.pins == _OLD_PINS.get(state.preset):
+                state.pins = dict(_PRESET_KEYS[state.preset]['pins'])
+            snap = state.focusSnapshot
+            if snap is not None and snap['pins'] == _OLD_PINS.get(snap['preset']):
+                snap['pins'] = dict(_PRESET_KEYS[snap['preset']]['pins'])
         if (state.preset == 'classic' and not state.fellBack and isinstance(raw, dict)
                 and not raw.get(MODERN_KEY)):
             # a Classic saved before Setup became the standard: once, Setup
@@ -481,7 +501,7 @@ def save(state: LayoutState) -> None:
         from su2flow_ui.coredb.app_settings import AppSettings, SettingKey
         settings = AppSettings._load()
         settings[SettingKey.VIEWPORT_LAYOUT.value] = json.dumps(
-            dict(state.toDict(), **{MODERN_KEY: 1}), sort_keys=True)
+            dict(state.toDict(), **{MODERN_KEY: 1, SWITCH_KEY: 1, PINS_KEY: 1}), sort_keys=True)
         settings[SettingKey.VIEWPORT_LAYOUT_PRESET.value] = str(state.preset or '')
         AppSettings._save(settings)
     except Exception:

@@ -10,7 +10,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QToolButton
 
-from su2flow_ui.view.theming import status_colors as sc
+from su2flow_ui.view.theming import status_colors as sc, themeManager
 from su2flow_ui.view.main_window.menu.mesh import check_mesh_parser as cmp
 
 from su2flow_ui.view.main_window.menu.mesh.mesh_quality_dialog import counted
@@ -47,11 +47,17 @@ class MeshStrip(QFrame):
 
         self._counts = {}
         self._texts = ('', '')            # the text of the quality chip, and the one of a narrow bar
+        self._zones, self._mesh = {}, None    # the check result of each zone of the checked mesh
         self.setUnits('m')
         self.setSelection(''); self._selection.hide()  # noqa: E702 FA-A15-10
         self.setCounts(None, None, None)
         self.setResult(cmp.lastResult())
         cmp.subscribe(self.setResult)
+        themeManager.themeChanged.connect(self._recolour)
+
+    def _recolour(self, *_):
+        """The chip's sheet holds a colour of the theme."""
+        self._showChip(self._chip.text())
 
     # ---- V-02: a narrow bar shortens the strip instead of widening the window ----------
     def _itemWidth(self, widgets):
@@ -74,7 +80,7 @@ class MeshStrip(QFrame):
         """UI-B-020: its own sheet, as the chrome's 14 px min-width beats setMinimumWidth."""
         self._chip.setText(text)
         self._chip.setStyleSheet('QToolButton { color: %s;%s min-width: %dpx; }' % (
-            self._colour, ' font-weight: bold;' if self._chip.property('strong') else '', self._textWidth(text) + 16))
+            self._tone(), ' font-weight: bold;' if self._chip.property('strong') else '', self._textWidth(text) + 16))
 
     def sizeHint(self):
         """The whole strip, whatever is hidden now (so the status bar's fit is stable)."""
@@ -136,23 +142,46 @@ class MeshStrip(QFrame):
 
     def setResult(self, res):
         """Show the quality result (None clears the chip to 'mesh not checked')."""
+        import su2_results
+        from su2flow_ui.app import app
+        res, note = self._worstZone(res)
         q = res.quality if res is not None else 'unknown'
         text = res.summaryText() if res is not None else ''
         checked = text not in ('', 'not checked')
         text = text if checked else self.tr('mesh not checked')
-        if res is not None and res.cells:
+        if su2_results.active(getattr(app, 'window', None)):
+            self.refreshFromCase()      # a check may cover one zone only: the totals are those of the mesh
+        elif res is not None and res.cells:
             self.setCounts(res.cells, res.patches or self._counts.get('patches'),
                            res.is2D if res.is2D is not None else self._counts.get('is2D'))
-        color = {'ok': sc.success, 'warn': sc.warning, 'failed': sc.danger}.get(q, sc.muted)()
         self._chip.setProperty('quality', q)
         self._chip.setProperty('strong', q in ('ok', 'warn', 'failed'))
-        self._colour, self._texts = color, (text, text if checked else self.tr('not checked'))
+        self._tone = {'ok': sc.success, 'warn': sc.warning, 'failed': sc.danger}.get(q, sc.primary)
+        self._texts = (text, text if checked else self.tr('not checked'))
         self._showChip(text)
         self._chip.setToolTip(self.tr('Result of the last mesh check. Click for the table.') if checked else
                               self.tr('The quality of the mesh was not checked. Click to check it. '
                                       'Validate checks the settings only.'))
+        if note:
+            self._chip.setToolTip(note + '\n' + self._chip.toolTip())
         if self.isVisible():              # measured earlier, the chip would miss the style of the window
             self._compact(self.width())
+
+    def _worstZone(self, res):
+        """A mesh with several zones is checked zone by zone: the worst of the checked ones, and which it is."""
+        zone = getattr(res, 'zone', None)
+        if zone is None:
+            self._zones, self._mesh = {}, None
+            return res, ''
+        mesh, index, count = zone
+        if mesh is not self._mesh:
+            self._zones, self._mesh = {}, mesh
+        self._zones[index] = res
+        if count < 2:
+            return res, ''
+        rank = {'failed': 3, 'warn': 2, 'ok': 0}
+        index, worst = max(sorted(self._zones.items()), key=lambda found: rank.get(found[1].quality, 1))
+        return worst, self.tr('Worst of {0} checked zones out of {1}: zone {2}.').format(len(self._zones), count, index + 1)
 
     def quality(self):
         return self._chip.property('quality')

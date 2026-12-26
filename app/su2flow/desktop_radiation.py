@@ -9,6 +9,8 @@ from su2flow_ui.view.widgets.layout_sizing import (ResponsiveGridWidget,VScrollA
     configure_responsive_tabs)
 from su2flow_ui.view.widgets.resizable_dialog import ResizableDialog
 from .boundary_names import shown
+from .field_errors import plain,refused,summary,watch
+from .value_ranges import box_problem
 from .desktop_model_checks import ModelChecks
 from .desktop_energy import document
 from .radiation import COEFFS,EMISSION,SOLVERS,audit,check_number,markers
@@ -100,7 +102,7 @@ class P1Dialog(ResizableDialog):
         column.addStretch()
         for title,tip,widget,scroll in (
                 ('Model','Radiation model and properties',columns,True),
-                ('Boundaries','Wall emissivity',self._boundariesTable,False),
+                ('Boundaries','Wall emissivity',self._walls(),False),
                 ('Numerics','Radiation numerics',numerics,True),
                 ('Checks','Checks and the configuration',self._diagnosticsPanel,False)):
             page=QWidget()
@@ -119,6 +121,24 @@ class P1Dialog(ResizableDialog):
         self._buttons.rejected.connect(self.reject)
         outer.addWidget(self._buttons)
 
+    def _walls(self):
+        page=QWidget()
+        column=QVBoxLayout(page)
+        column.setContentsMargins(0,0,0,0)
+        self.noWall=QLabel()
+        self.noWall.setObjectName('radiationNoWall')
+        self.noWall.setWordWrap(True)
+        self.noWall.linkActivated.connect(self.toBoundaries)
+        self.noWall.hide()
+        column.addWidget(self.noWall)
+        column.addWidget(self._boundariesTable)
+        return page
+
+    def toBoundaries(self,_=None):
+        window=document().window
+        self.reject()
+        window.navigateToMenu('MENU_SETUP_BOUNDARY_CONDITIONS')
+
     def _load(self):
         doc=document()
         self.original=None
@@ -132,7 +152,7 @@ class P1Dialog(ResizableDialog):
         for key in ('RADIATION_MODEL','P1_INITIALIZATION',*COEFFS,EMISSION,'HEAT_SOURCE',*KEYS):
             decoded=case.get(key)
             if decoded.read_only or (decoded.value is None and (key!=EMISSION or case.is_set(key))):
-                self.error.setText(shown('Review '+key+' in SU2 settings before editing Radiation.'))
+                self.error.setText(shown('Review '+key+' under More settings before editing Radiation.'))
                 self.tabs.setEnabled(False)
                 return
         self.original=case
@@ -141,6 +161,7 @@ class P1Dialog(ResizableDialog):
         from .desktop_heat import HeatGroup
         self.heat=HeatGroup(doc)
         self._right.insertWidget(1,self.heat)
+        self.heat.edited.connect(self.error.clear)
         form=self._absorptionPanel.layout()
         self.init=QComboBox()
         self.init.addItem('Initial temperature','TEMPERATURE_INIT')
@@ -154,7 +175,8 @@ class P1Dialog(ResizableDialog):
         for key,label in zip(COEFFS,('Absorption ('+units+')','Scattering ('+units+')','Radiation CFL')):
             box=self.boxes[key]=QLineEdit(str(float(get(key))))
             box.setObjectName(key)
-            box.setToolTip(key)
+            box.setAccessibleName(label.split(' (')[0])
+            self.watched(key,box,key)
             (nf if key==COEFFS[-1] else form).addRow(label,box)
         table=self._boundariesTable
         table.setColumnCount(3)
@@ -164,16 +186,25 @@ class P1Dialog(ResizableDialog):
         entries=[(row.marker,str(float(row.values[0]))) for row in get(EMISSION) or ()]
         assigned={name for name,_ in entries}
         entries.extend((name,'') for name in kinds if name not in assigned)
+        listed=assigned|set(kinds)
+        entries.extend((name,'') for name in case.mesh_markers() or () if name not in listed)
+        if not kinds:
+            self.noWall.setText('No wall has a condition yet. Set it under <a href="walls">Boundary Conditions</a>.')
+        self.noWall.setVisible(not kinds)
         table.setRowCount(len(entries))
         self.walls=[]
         for i,(name,value) in enumerate(entries):
-            for j,text in enumerate((name,kinds.get(name,'Imported'))):
+            kind=kinds.get(name,'Imported' if name in assigned else 'Not set')
+            for j,text in enumerate((name,kind)):
                 item=QTableWidgetItem(text)
+                if kind=='Not set':
+                    item.setToolTip('This boundary has no condition yet. Set it under Boundary Conditions.')
                 item.setFlags(item.flags() & ~Qt.ItemIsEditable)
                 table.setItem(i,j,item)
             box=QLineEdit(value)
             box.setPlaceholderText('Default 0')
             box.setAccessibleName(name+' emissivity')
+            self.watched(EMISSION,box,'')
             table.setCellWidget(i,2,box)
             self.walls.append((name,box))
         solver=get('SOLVER')
@@ -205,32 +236,38 @@ class P1Dialog(ResizableDialog):
         if self._p1Radio.isChecked():
             put('P1_INITIALIZATION',self.init.currentData())
             put('HEAT_SOURCE',self.heat.switch.isChecked())
+            pages=[(box,self.MODEL) for boxes in self.heat.fields.values() for box in boxes] if self.heat.switch.isChecked() else []
+            pages+=[(box,self.NUMERICS if key==COEFFS[-1] else self.MODEL) for key,box in self.boxes.items()]
+            pages+=[(box,self.BOUNDARIES) for _,box in self.walls if box.text().strip()]
+            wrong=refused([box for box,_ in pages])
+            if wrong:
+                self.tabs.setCurrentIndex(dict(pages)[wrong[0]])
+                wrong[0].setFocus()
+                wrong[0].selectAll()
+                raise ValueError(summary(wrong))
             if self.heat.switch.isChecked():
-                try:
-                    values=self.heat.read()
-                except ValueError:
-                    self.tabs.setCurrentIndex(self.MODEL)
-                    self.heat.invalid.setFocus()
-                    self.heat.invalid.selectAll()
-                    raise
-                for key,value in values.items():
+                for key,value in self.heat.read().items():
                     put(key,tuple(value) if isinstance(value,list) else value)
-            def number(key,box,index):
-                try:
-                    return check_number(key,box.text())
-                except ValueError:
-                    self.tabs.setCurrentIndex(index)
-                    box.setFocus()
-                    box.selectAll()
-                    raise
             for key,box in self.boxes.items():
-                put(key,number(key,box,self.NUMERICS if key==COEFFS[-1] else self.MODEL))
-            rows=[dict(marker=name,values=[number(EMISSION,box,self.BOUNDARIES)])
+                put(key,check_number(key,box.text()))
+            rows=[dict(marker=name,values=[check_number(EMISSION,box.text())])
                   for name,box in self.walls if box.text().strip()]
             old=[dict(marker=r.marker,values=[float(r.values[0])]) for r in case.get(EMISSION).value or ()]
             if rows!=old:
                 edits.append(dict(key=EMISSION,value=rows))
         return edits
+
+    def watched(self,key,box,help_text):
+        """Check a box on every edit. The line beside OK goes with the first one."""
+        def limits(text):
+            error,warning=box_problem(self.original,key,'master',0,text)
+            try:
+                check_number(key,text)
+            except ValueError as exc:
+                error=error or plain(exc)
+            return error,warning
+        watch(box,help_text,limits=limits)
+        box.textEdited.connect(lambda _:self.error.clear())
 
     def preview(self,index):
         if index!=self.CHECKS or self.original is None:

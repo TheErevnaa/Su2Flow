@@ -12,7 +12,7 @@ ALLOWED=frozenset({
     'inlet.formulas','inlet.preview','inlet.apply',
     'thermal.formulas','thermal.preview','thermal.apply',
     'catalogue.get','fields.get','fields.components','fields.apply','fields.set','fields.unset',
-    'design.variables.schema','design.targets.schema','zones.list','zones.add','zones.remove','objects.list','objects.put',
+    'design.variables.schema','design.variables.series','design.variables.import','design.boxes.mesh','design.boxes.around','design.targets.schema','zones.list','zones.add','zones.remove','objects.list','objects.put',
     'objects.delete','objects.reorder','config.preview','config.validate',
     'changes.list','history.capacity','history.undo','history.redo','materials.list',
     'materials.liquid.list','materials.liquid.preview','materials.liquid.apply','materials.liquid.review',
@@ -55,7 +55,7 @@ class Commands:
         from .result_contracts import describe
         given={k:dict(required=p.default is p.empty,default=None if p.default is p.empty else p.default)
                for k,p in signature(wall).parameters.items()}
-        wall._su2_contract=dict(marker=dict(type='string',nullable=False,description='SU2 marker name.'),
+        wall._su2_contract=dict(marker=dict(type='string',nullable=False,description='Boundary name.'),
                                 **describe('results.wall',{k:v for k,v in given.items() if k!='marker'}))
         self.ops['results.wall']=wall
         from . import desktop_console
@@ -151,7 +151,8 @@ class Commands:
         self.ops.update(surface_output.commands(window))
         from . import desktop_graphic_api
         self.ops.update(desktop_graphic_api.commands(window))
-        self.ops.update({'viewport.inspect':self.inspect_id,'viewport.surface_point':self.surface_point,'mesh.measure':self.measure})
+        self.ops.update({'viewport.inspect':self.inspect_id,'viewport.surface_point':self.surface_point,'mesh.measure':self.measure,
+                         'design.boxes.around':self.box_around})
 
         self.ops.update({'viewport.snapshot':self.snapshot,'viewport.select_polygon':self.select_polygon,
                          'viewport.selection.clear':self.clear_selection,
@@ -174,6 +175,8 @@ class Commands:
         self.ops.update(run_control.commands(window))
         from . import input_folder
         self.ops.update(input_folder.commands(window))
+        from . import check_list
+        self.ops.update(check_list.commands(window))
         from . import import_cancel
         self.ops.update(import_cancel.commands(window))
         # Commands of the base shell last, and never over an existing operation.
@@ -204,6 +207,8 @@ class Commands:
         from . import original_setup
         for op,fn in original_setup.commands(window).items():
             self.ops.setdefault(op,fn)
+        from .optimization_mark import with_kind
+        self.ops['models.summary']=with_kind(window,self.ops['models.summary'])
         from . import original_boundary
         for op,fn in original_boundary.commands(window).items():
             self.ops.setdefault(op,fn)
@@ -214,8 +219,10 @@ class Commands:
             if old in self.ops:
                 self.ops[new]=self.ops.pop(old)
 
-    async def load_latest(self):
-        if await self.w.su2_job.import_result() is None:
+    async def load_latest(self,replace=False):
+        if type(replace) is not bool:
+            raise ValueError('Use a boolean for replace.')
+        if await self.w.su2_job.import_result(**(dict(replace=True) if replace else {})) is None:
             raise ValueError('The import was cancelled. The current result is unchanged.')
         from .desktop_zone_results import info
         from .run_volumes import left_out
@@ -226,7 +233,7 @@ class Commands:
     def mesh_export(self,offset=0,limit=1048576,zone=None):
         import su2_results,base64,hashlib
         if not su2_results.active(self.w):
-            raise ValueError('Load an SU2 mesh first.')
+            raise ValueError('Load a mesh first.')
         raw=self.w.su2_raw_mesh
         if zone is not None:
             from .zone_meshes import unpack
@@ -272,6 +279,17 @@ class Commands:
         from .desktop_viewport import surface_point
         return surface_point(self.w,x,y)
 
+    def box_around(self,marker,margin=0.0,planar=False):
+        from math import isfinite
+        from .ffd_preview import around,boundary_points
+        try:
+            size=float(margin)
+        except (TypeError,ValueError):
+            size=float('nan')
+        if isinstance(margin,bool) or not isfinite(size):
+            raise ValueError('Enter one finite number for the margin.')
+        return dict(coords=around(boundary_points(self.w,marker),size,planar))
+
     def measure(self,points):
         from .desktop_viewport import measure
         return measure(self.w,points)
@@ -295,7 +313,7 @@ class Commands:
     def check(self):
         import su2_mesh,su2_results
         if not su2_results.active(self.w):
-            raise ValueError('Load an SU2 mesh first.')
+            raise ValueError('Load a mesh first.')
         return su2_mesh.check(self.w)
 
     async def info(self):
@@ -354,7 +372,7 @@ class Commands:
         if marker is not None and not any(m['name']==marker for m in report['markers']):
             raise ValueError('Unknown boundary marker.')
         if cells is not None and (marker is not None or cells not in ('flip','inconsistent','flat')):
-            raise ValueError('Select a boundary marker or a cell test (flip, inconsistent or flat).')
+            raise ValueError('Select a boundary or a cell test (flip, inconsistent or flat).')
         if highlight is True and cells is not None:
             from .desktop_quality import geometry
             name,_=geometry(self.w,region)
@@ -368,26 +386,27 @@ class Commands:
             report['highlighted']=0
         return report
 
-    def start_run(self, mode='direct', ranks=None, gradient='DISCRETE_ADJOINT', optimizer='SLSQP', extras=None, confirm=False,
-                  launch=None):
+    def start_run(self, mode='direct', ranks=None, gradient=None, optimizer='SLSQP', extras=None, confirm=False,
+                  launch=None, start_from=None):
         """Write a new run folder and start SU2 on this computer. Follow it with run.status."""
         if confirm is not True:
-            raise ValueError('Set confirm=true to start a local SU2 run.')
+            raise ValueError('Set confirm=true to start a local run.')
         if reason:=project_busy(self.w):
             raise ValueError(reason)
         job=self.w.su2_job
-        job.start(mode=mode,ranks=ranks,gradient=gradient,optimizer=optimizer,extras=extras,launch=launch)
+        job.start(mode=mode,ranks=ranks,gradient=gradient,optimizer=optimizer,extras=extras,launch=launch,
+                  **({} if start_from is None else dict(start_from=start_from)))
         return job.status()
 
     def continue_run(self, confirm=False):
         """Continue a verified transient checkpoint in an isolated local run."""
         if confirm is not True:
-            raise ValueError('Set confirm=true to continue the local SU2 run.')
+            raise ValueError('Set confirm=true to continue the local run.')
         if reason:=project_busy(self.w):
             raise ValueError(reason)
         job=self.w.su2_job
         if job.active:
-            raise ValueError('An SU2 job is already active.')
+            raise ValueError('A run is already active.')
         if self.doc.pending:
             raise ValueError('Apply or revert pending desktop edits first.')
         if not self.doc.current().case.get('TIME_DOMAIN').value:
@@ -398,7 +417,7 @@ class Commands:
     def cancel_run(self, confirm=False):
         """Request local cancellation and retain completed output files."""
         if confirm is not True:
-            raise ValueError('Set confirm=true to request cancellation of the active local SU2 job.')
+            raise ValueError('Set confirm=true to request cancellation of the active local run.')
         job=self.w.su2_job
         requested=job.stop()
         if requested and job.folder and not (job.folder/'cancel.request').exists():
@@ -464,12 +483,13 @@ class Commands:
         import su2_results
         if not su2_results.active(self.w) or not getattr(self.w,'su2_handoff',None):
             raise ValueError('Load a FoamMesh project first.')
+        from .mesh_handoff import grade
         info=self.w.su2_handoff
         m=info['manifest']
         return dict(case_id=info['provenance']['caseId'],revision=m['mesh']['revision'],
                     filename=info['filename'],producer=m['producer'],regions=m['regions'],
                     patches=m['patches'],relations=m.get('relations',[]),roles=info['roles'],
-                    applied=info['written'],notes=info['notes'],validation=m['validation'],
+                    applied=info['written'],notes=info['notes'],validation=m['validation'],mesh_grade=grade(m),
                     transform=getattr(self.w,'su2_transform',None),revision_review=info.get('revision_review'),
                     unsupported=m.get('unsupported',[]),setup=m.get('setup',{}))
 
@@ -477,7 +497,7 @@ class Commands:
         from .pressure_monitors import configure
         import su2_results
         if not su2_results.active(self.w) or len(self.w.su2_geometry[1].zones)!=1:
-            raise ValueError('Load a single-zone SU2 mesh first.')
+            raise ValueError('Load a single-zone mesh first.')
         return configure(self.session,self.w.su2_geometry[1].zones[0].ndime,probes,stride,apply)
 
     def nearest_point(self,coordinates):
@@ -543,7 +563,7 @@ class Commands:
     def show(self,key=None):
         from su2_results import show_field
         if key is not None and key not in self.fields():
-            raise ValueError('Unknown SU2 point field.')
+            raise ValueError('Unknown point field.')
         show_field(self.w,key)
         return key
 
@@ -598,7 +618,7 @@ class Commands:
         from .companion_files import FILE_ONLY as COMPANIONS
         if op in LIBRARY_ONLY or op in FILE_ONLY or op in COMPANIONS:
             return fn(**params)
-        if op in MATERIAL_READS or op.startswith(('results.files.','mesh.from_','reports.quantity.','reports.case.','results.reports.case_report_template','images.','viewport.','mesh.transform.','mesh.replace.','mesh.cgns.')) or op in ('mesh.export','design.variables.schema','design.targets.schema') or op in ('mesh.measure','catalogue.get','expressions.check','materials.list','materials.properties',
+        if op in MATERIAL_READS or op.startswith(('results.files.','mesh.from_','reports.quantity.','reports.case.','results.reports.case_report_template','images.','viewport.','mesh.transform.','mesh.replace.','mesh.cgns.')) or op in ('mesh.export','design.variables.schema','design.variables.series','design.variables.import','design.boxes.mesh','design.boxes.around','design.targets.schema') or op in ('mesh.measure','catalogue.get','expressions.check','materials.list','materials.properties',
                   'materials.liquid.list','materials.liquid.preview','materials.liquid.review',
                   'materials.transport.list','materials.transport.review','materials.transport.preview','materials.solids.preview','materials.solids.list','materials.preview','mesh.check','mesh.info','mesh.quality','mesh.quality_zones','mesh.interfaces','mesh.periodic','mesh.orientation','mesh.quality_fields','results.show_cell_field','run.acoustics','run.fft','run.tables','run.table','run.comparison','run.convergence','run.stations','run.sensitivity','run.ffd','run.status','run.console','run.batch.status','batch.stop','mesh.handoff','mesh.nearest_point','results.element_samples','results.probe','results.graphics.probe','results.experiment.import','results.fft','results.pressure_spectrum','results.wall','results.path','results.scatter','results.histogram','results.times','results.select_time','results.fields','results.show_field','results.zones','results.fit_zone','results.relative_velocity','results.corotating_view','results.load_latest','results.load_series','results.load_zone_series','results.load_zones','results.select_zone','viewport.fit','results.surface_files.list','results.surface_files.inspect','results.surface_files.compare','results.surface_files.values'):
             return fn(**params)
@@ -723,7 +743,7 @@ def stop(window):
             window.su2_api=None
             api.stop()
         window.su2_stop.setEnabled(False)
-        window.su2_start.setText('Start SU2 document API…')
+        window.su2_start.setText('Start program interface (API)…')
 
 def start(window):
     if window.su2_api is None:
@@ -732,21 +752,23 @@ def start(window):
         hold(window).listen()       # Settings > Local API made it
     if not window.su2_stop.isEnabled():
         window.su2_stop.setEnabled(True)
-        window.su2_start.setText('SU2 document API details…')
+        window.su2_start.setText('Program interface details…')
     return window.su2_api
 
 def details(window):
     api=start(window)
     box=QMessageBox(window)
-    box.setWindowTitle('SU2 document API')
+    box.setWindowTitle('Program interface (API)')
     known='' if api.trust is not None and api.trust.keys else 'This build trusts no program yet, so every command is refused. '
     box.setText('Only a program that this build trusts can use the API. It proves itself with a signed key. '+known+
-                'A trusted program can edit the SU2 document, control its viewport, start, continue, cancel or force-stop SU2 runs on this computer, delete the output files of finished runs in this project, and create, open, save or close projects in any folder you can use. Runs, deletions and project changes need confirm=true in the request. The program can send that itself, so this window does not ask you again. The token in the details only starts the key check. It opens no command.')
+                'A trusted program can edit the document, control its viewport, start, continue, cancel or force-stop runs on this computer, delete the output files of finished runs in this project, and create, open, save or close projects in any folder you can use. Runs, deletions and project changes need confirm=true in the request. The program can send that itself, so this window does not ask you again. The token in the details only starts the key check. It opens no command.')
     box.setInformativeText(f'http://127.0.0.1:{api.port}/v1/handshake')
     box.setDetailedText('Authorization: Bearer '+api.token)
     box.exec()
 
 def install(cls):
+    from . import optimization_mark
+    optimization_mark.install(cls)
     from . import desktop_scene_tools
     desktop_scene_tools.install()
     from . import scene_annotations
@@ -778,8 +800,8 @@ def install(cls):
         CDockManager.setFloatingContainersTitle('SU2Flow')
         window.su2_api=None
         menu=window._ui.menuSetting
-        window.su2_start=menu.addAction('Start SU2 document API…',lambda:details(window))
-        window.su2_stop=menu.addAction('Stop SU2 document API',lambda:stop(window))
+        window.su2_start=menu.addAction('Start program interface (API)…',lambda:details(window))
+        window.su2_stop=menu.addAction('Stop program interface (API)',lambda:stop(window))
         window.su2_stop.setEnabled(False)
         QApplication.instance().aboutToQuit.connect(lambda:stop(window))
     cls.__init__=setup

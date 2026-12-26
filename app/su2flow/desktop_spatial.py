@@ -19,7 +19,7 @@ def ready(window):
 
 def source(window,time=None,region=''):
     if not ready(window):
-        raise ValueError('Load an SU2 point solution first.')
+        raise ValueError('Load a point solution first.')
     if time is None:
         blocks=window.su2_blocks
     else:
@@ -30,10 +30,10 @@ def source(window,time=None,region=''):
         else:
             blocks=window.su2_blocks if requested==0 else None
         if blocks is None:
-            raise ValueError(f'No loaded SU2 frame at {time}.')
+            raise ValueError(f'No loaded frame at {time}.')
     key=region or su2_results.region(window)
     if key not in blocks:
-        raise ValueError(f'No loaded SU2 zone {key!r} at this time. Choose a loaded zone.')
+        raise ValueError(f'No loaded zone {key!r} at this time. Choose a loaded zone.')
     return blocks[key]
 
 def grid(window,time=None,region=''):
@@ -47,7 +47,7 @@ def _dimension(window,region):
     for zone in zones:
         if key==f'zone{zone.zone_id}':
             return zone.ndime
-    raise ValueError(f'No loaded SU2 zone {key!r}.')
+    raise ValueError(f'No loaded zone {key!r}.')
 
 def quantities(dataset):
     data=dataset.GetPointData()
@@ -92,7 +92,7 @@ def histogram(window,field,bins=32,weight='measure',time=None,region=''):
 def scatter(window,x,y,time=None,region=''):
     frame=builder.scatterFrame(cell_data(grid(window,time,region),x,y),x,y)
     if frame is None:
-        raise ValueError('Choose two available SU2 quantities.')
+        raise ValueError('Choose two available quantities.')
     return frame
 
 def chain(poly):

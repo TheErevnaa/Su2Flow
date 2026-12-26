@@ -44,7 +44,7 @@ def guidance(case, scope, key):
     return (
         "\nFor DG element pressure, include RESTART in Output Files, turn off Compact "
         "Restart Files (WRT_RESTART_COMPACT= NO) and include PRESSURE or PRIMITIVE "
-        "in Volume Output Fields. Keep COORDINATES and SOLUTION. "
+        "in Fields in the Result Files. Keep COORDINATES and SOLUTION. "
         "Rerun to record pressure at each element corner."
     )
 

@@ -117,7 +117,7 @@ def plan(window, record, blocks):
     from su2flow_ui.case_io.expression_resolver import expression_field_name
     field = expression_field_name(record)
     if field in reserved():
-        raise ValueError(f'{field} is the name of an SU2 quantity. Give the expression another field name.')
+        raise ValueError(f'{field} is the name of a quantity. Give the expression another field name.')
     if record.region and record.region not in blocks:
         raise ValueError(f'Region {record.region} is not in the loaded solution.')
     frame, found, problem, vector = _Frame(window, blocks=blocks), [], None, False
@@ -138,7 +138,7 @@ def plan(window, record, blocks):
         found.append((region, place, program))
         vector = checked.result_type.name == 'VECTOR'
     if not found:
-        raise ValueError(problem or 'Load an SU2 solution first.')
+        raise ValueError(problem or 'Load a result first.')
     return Plan(str(record.uuid), record.name, field, tuple(found), vector)
 
 
@@ -222,13 +222,13 @@ def _redraw(window):
     if window.__dict__.get('su2_cell_field') and not data.GetCellData().HasArray(window.su2_cell_field):
         window.su2_cell_field = None
     su2_results.fields(window, data)
-    ResultsService.instance().invalidate('SU2 expression fields')
+    ResultsService.instance().invalidate('Expression fields')
 
 
 def _ready(window):
     import su2_results
     if not su2_results.active(window) or getattr(window, 'su2_solution', None) is None:
-        raise ValueError('Load an SU2 solution first.')
+        raise ValueError('Load a result first.')
 
 
 def _change(window, ids):
@@ -480,7 +480,7 @@ _ROW = dict(type='object', properties=dict(
     expression_id={'type': 'string'}, name={'type': 'string'}, field={'type': ['string', 'null']},
     regions={'type': 'array', 'items': {'type': 'string'}}, association={'enum': ['point', 'cell', None]},
     result_type={'enum': ['scalar', 'vector', None]},
-    units={'type': 'null', 'description': 'Always null. SU2 states no unit for a computed field.'},
+    units={'type': 'null', 'description': 'Always null. The solver states no unit for a computed field.'},
     problem={'type': ['string', 'null'], 'description': 'Why the loaded solution cannot supply the field.'}))
 _ROWS = dict(type='array', items=_ROW, description='Expressions shown as fields. Nothing is written to a file.')
 NAMES = ('results.expressions.fields', 'results.expressions.show_field', 'results.expressions.hide_field')

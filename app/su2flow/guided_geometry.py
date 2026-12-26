@@ -7,23 +7,26 @@ _RULES = {
     "GEO_WATERLINE_LOCATION": (_BODY, "FUSELAGE"),
     "MARKER_DEFORM_MESH_INTERNAL": (_METHOD, "RBF"),
 }
-_TWO_DIMENSIONS = " In 2D, SU2 uses AIRFOIL regardless of the saved body selection."
+_TWO_DIMENSIONS = " In 2D, the solver uses AIRFOIL regardless of the saved body selection."
 GUIDANCE = {
     "GEO_NACELLE_LOCATION": (
-        "SU2 8.6.0 uses this location for NACELLE. Enter highlight coordinates X, Y, Z in the unit of the mesh "
+        "The solver uses this location for NACELLE. Enter highlight coordinates X, Y, Z in the unit of the mesh "
         "(m in SI, in for US), then tilt and toe angles in degrees." + _TWO_DIMENSIONS
     ),
     "GEO_WATERLINE_LOCATION": (
-        "SU2 8.6.0 uses this Z coordinate for FUSELAGE waterline width, in the unit of the mesh (m in SI, in for US)." + _TWO_DIMENSIONS
+        "The solver uses this Z coordinate for FUSELAGE waterline width, in the unit of the mesh (m in SI, in for US)." + _TWO_DIMENSIONS
     ),
     "MARKER_DEFORM_MESH_INTERNAL": (
-        "SU2 8.6.0 uses these internal boundaries for radial basis function "
+        "The solver uses these internal boundaries for radial basis function "
         "mesh deformation (DEFORM_KIND = RBF)."
     ),
 }
 
 
 def show_row(case, scope, key, pending):
+    from .generator_overlay import IDLE
+    if key in IDLE:         # the file keeps a setting that the solver ignores
+        return False
     if key not in _RULES or (scope, key) in pending or case.is_set(key, scope):
         return True
     (selector, known), required = _RULES[key]

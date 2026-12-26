@@ -614,7 +614,7 @@ def install(se):
             return []
         first = Path(written[0]) if written else None
         self._exportStatus.setText(
-            self.tr('Wrote {0} file(s): {1}').format(len(written), first.name if first else ''))
+            self.tr('Wrote {0} file(s) to {2}: {1}').format(len(written), first.name if first else '', first.parent if first else ''))
         return written
 
     def _saveExportPrefs(self):

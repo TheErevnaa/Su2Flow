@@ -12,10 +12,10 @@ RESTART_LIMITS = {'RESTARTED_FGMRES': 1000, 'FGCRODR': 200}
 
 def guidance(key):
     if key == FREQUENCY:
-        return ('\nSelect RESTARTED_FGMRES or FGCRODR. SU2 caps the restart interval at the '
+        return ('\nSelect RESTARTED_FGMRES or FGCRODR. The solver caps the restart interval at the '
                 'iteration budget. The resulting size must be 1–1000 or 1–200 respectively.')
     if key == DEFLATION:
-        return ('\nSelect FGCRODR or Newton–Krylov deflation. SU2 keeps at most one fewer '
+        return ('\nSelect FGCRODR or Newton–Krylov deflation. The solver keeps at most one fewer '
                 'vector than the effective restart size.')
     if key == RELAXATION:
         return '\nSelect SMOOTHER as the linear solver or inner solver.'
@@ -103,10 +103,10 @@ def audit(case, scope):
         if isinstance(requested, int):
             effective = min(requested, size - 1)
             if requested > effective:
-                notes.append(f'SU2 caps {DEFLATION} at {effective} for restart size {size}.')
+                notes.append(f'The solver caps {DEFLATION} at {effective} for restart size {size}.')
             if (get('SOLVER') == 'EULER' and budget == 5 and size == 3 and effective == 2
                     and get('LINEAR_SOLVER_PREC') == 'JACOBI' and get('LINEAR_SOLVER_INNER') == 'NONE'):
-                notes.append('The tested SU2 8.6.0 Euler case stopped abnormally with FGCRODR, '
+                notes.append('The tested Euler case stopped abnormally with FGCRODR, '
                              'Jacobi, 5 iterations, restart 3 and 2 effective deflation vectors. '
                              'One deflation vector succeeded in that case.')
     return errors, notes

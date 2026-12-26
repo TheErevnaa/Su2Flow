@@ -124,7 +124,7 @@ def _checked(window, kind, settings, creating):
         options['oilflow.on'] = 'true'
     if creating and kind == 'zone':
         if not zones:
-            raise ValueError('Zone surfaces need a multizone SU2 mesh.')
+            raise ValueError('Zone surfaces need a multizone mesh.')
         options.setdefault('zones.visible', ','.join(zones))
     return options
 
@@ -181,7 +181,7 @@ def commands(window):
             raise ValueError('Choose a new graphic name.')
         graphic, _times = custom.newCustomGraphic(page, kind)
         if graphic is None:
-            raise ValueError('Load recorded SU2 results first.')
+            raise ValueError('Load recorded results first.')
         graphic.name = name or graphic.name
         graphic.renderOptions.update(options)
         before, made = custom._viewState(page), False

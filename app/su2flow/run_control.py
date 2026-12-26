@@ -56,7 +56,7 @@ def environment():
     project = Project.instance()
     return dict(np=int(project.np), mode='serial' if project.np == 1 else 'local_mpi',
                 project_np=int(project.storedNp), max_cores=AppSettings.getMaxCores(),
-                max_cores_note=coreLimitLabel(), decomposition='SU2 partitions the mesh with ParMETIS at the start.')
+                max_cores_note=coreLimitLabel(), decomposition='The solver partitions the mesh with ParMETIS at the start.')
 
 
 def checked_count(np):
@@ -73,7 +73,7 @@ def store_count(window, np):
     from su2flow_core.mpi import ParallelEnvironment, ParallelType
     count = checked_count(np)
     if window.su2_job.active:
-        raise ValueError('An SU2 job is active. Change the process count after it ends.')
+        raise ValueError('A run is active. Change the process count after it ends.')
     environment()       # refuses without a project
     Project.instance().setParallelEnvironment(ParallelEnvironment(count, ParallelType.LOCAL_MACHINE, ''))
     return environment()
@@ -89,7 +89,7 @@ async def apply_dialog(window):
         dialog.showMessage(shown(exc))
         QMessageBox.warning(dialog, 'Parallel environment', shown(exc))
         return
-    dialog.showMessage(f"Stored. SU2 runs use {count} {'process' if count == 1 else 'MPI processes'}.")
+    dialog.showMessage(f"Stored. The solver runs use {count} {'process' if count == 1 else 'MPI processes'}.")
 
 
 # ------------------------------------------------------------------ runs of the open project
@@ -131,7 +131,7 @@ def idle(window):
     if reason := project_busy(window):
         raise ValueError(reason)
     if window.su2_job.active:
-        raise ValueError('An SU2 job is already active.')
+        raise ValueError('A run is already active.')
     if getattr(window, 'su2_transform_busy', False):
         raise ValueError('Finish the current mesh edit first.')
 
@@ -144,7 +144,7 @@ class PreparedRun:
         report = self.report or {}
         if (report.get('version') != '8.6.0' or report.get('target') != 'Linux' or not report.get('mode')
                 or not isinstance(report.get('sha256'), dict) or 'case.cfg' not in report['sha256']):
-            raise ValueError('That folder has no complete SU2 8.6.0 run manifest.')
+            raise ValueError('That folder has no complete run manifest.')
         self.mesh = report.get('mesh', '')
         self.restart = report.get('restart', '')
         self.unused()
@@ -178,28 +178,19 @@ class PreparedRun:
 def frozen(window, ranks=None, mode='direct', remember=True, launch=None):
     """The files Start would write for the current document. The rules are those of Job.start."""
     import su2_results
-    from core.su2model.package import mesh_file_name
     from .job_files import freeze
-    from .zone_meshes import combined
+    from .mesh_choice import for_run
     session = window.su2_document.current()
     case = session.case
     source = Path(case.path).resolve().parent if case.path else None
     raw = None
+    from .input_folder import note
+    note(window, case)
     if su2_results.active(window):
         path = window.su2_geometry[2]
         if source is None and path.is_file():
             source = path.parent
-        expected = case.get('MESH_FILENAME').value
-        if (combined(window.su2_raw_mesh) or getattr(window, 'su2_transform', None)
-                or getattr(window, 'su2_replacement', None)
-                or getattr(window.su2_geometry[1].zones[0], 'su2_fem', None)):
-            from .desktop_transform import solver_mesh
-            raw = solver_mesh(window, case, source)
-        elif (path.name in (expected, Path(mesh_file_name(expected, case.get('MESH_FORMAT').value)).name)
-              or not case.is_set('MESH_FILENAME', 'master')):
-            raw = window.su2_raw_mesh
-        elif source is None or not (source/expected).is_file():
-            raise ValueError(f'The configured mesh {expected} differs from {path.name}. Review MESH_FILENAME.')
+        raw = for_run(window, case, source)
     return freeze(session, Project.instance().path, source, raw, None, mode=mode, remember=remember,
                   ranks=project_ranks() if ranks is None else ranks, launch=launch)
 
@@ -247,7 +238,7 @@ async def force_stop(window, wait):
     job = window.su2_job
     task = job.task
     if not job.active or job._solver_ended():
-        raise ValueError('No SU2 solver of this window is running.')
+        raise ValueError('No solver of this window is running.')
 
     def running():
         return window.su2_job is job and job.task is task and job.active and not job._solver_ended()
@@ -341,7 +332,7 @@ def jobs(window):
 
 def commands(window):
     np = dict(type='integer', nullable=False, schema=dict(minimum=1),
-              description='Solver processes. 1 is serial. SU2 partitions the mesh itself.')
+              description='Solver processes. 1 is serial. The solver partitions the mesh itself.')
 
     @described('object', 'Stored process count, core limit and who partitions the mesh.')
     def get():
@@ -364,17 +355,17 @@ def commands(window):
                'counts MPI processes of this run that were still seen afterwards.')
 
     @described('object', stopped, confirm=dict(CONFIRM, description=(
-        'Set true to end the active run. It asks first, waits 7 seconds and then ends the solver, also while SU2 '
-        'writes. The restart file can then be damaged. run.cancel lets SU2 finish its files.')))
+        'Set true to end the active run. It asks first, waits 7 seconds and then ends the solver, also while '
+        'writes. The restart file can then be damaged. run.cancel lets finish its files.')))
     async def force(confirm=False):
-        confirmed(confirm, 'end the active SU2 run by force')
+        confirmed(confirm, 'end the active run by force')
         return await force_stop(window, STOP_WAIT)
 
     @described('object', stopped, confirm=dict(CONFIRM, description=(
         'Set true to end the active run at once. It asks first and waits only 1 second. The restart file can be '
         'damaged.')))
     async def kill(confirm=False):
-        confirmed(confirm, 'end the active SU2 run at once')
+        confirmed(confirm, 'end the active run at once')
         return await force_stop(window, KILL_WAIT)
 
     @described('boolean', 'True when Continue has a restart to use. Continue checks the files again.')
@@ -407,9 +398,9 @@ def commands(window):
     @described('object', 'Run status, as run.status returns it.',
                run=dict(type='string', nullable=False, description='Folder name from workflow.generate. Not yet started.'),
                launch=dict(LAUNCH, description=LAUNCH['description']+' Omit to use the options of workflow.generate.'),
-               confirm=dict(CONFIRM, description='Set true to start SU2 with the files as they are in that folder.'))
+               confirm=dict(CONFIRM, description='Set true to start the solver with the files as they are in that folder.'))
     def existing(run, confirm=False, launch=None):
-        confirmed(confirm, 'start a local SU2 run')
+        confirmed(confirm, 'start a local run')
         idle(window)
         folder = run_folder(run)
         prepared = PreparedRun(folder, launch)

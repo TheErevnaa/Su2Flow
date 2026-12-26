@@ -24,7 +24,7 @@
   "params": [
    {
     "default": null,
-    "description": "values to check instead of the stored ones (not stored)",
+    "description": "values to check instead of the stored ones",
     "name": "values",
     "nullable": true,
     "required": false,

@@ -20,13 +20,19 @@ class Monitor:
         self._chart.setMinimumWidth(200)
         self._chart.setMaximumWidth(500)
         self._chart.setTitle(title)
-        self._chart.setToolTip('SU2 history values in solver units. Latest sample per iteration.')
+        self._chart.setToolTip('History values in solver units. Latest sample per iteration.')
         self._source = None
+        if hasattr(self._chart, 'setChartKey'):         # the same chart has the same id in every run
+            from su2flow_ui.base.plot import chart_ids
+            self._chart.setChartKey(chart_ids.monitor_key(title))
 
     def update(self, frame):
         self._chart.dataUpdated(frame)
         self._chart.fitChart()
         self._chart._chart.getPlotItem().getAxis('bottom').setLabel(frame.index.name)
+        self.register()
+
+    def register(self):
         shell = getattr(self.window, '_shell', None)
         host = shell.outputHost() if shell else None
         if host and host.cardGrid() is not None and self._source is None:

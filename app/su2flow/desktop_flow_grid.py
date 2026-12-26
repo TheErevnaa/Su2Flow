@@ -43,7 +43,7 @@ def stored(params):
     check_stream(params)
     chosen = next((f for f in vectors() if f.name == params.get('field')), None)
     if chosen is None:
-        raise ValueError('Choose an available SU2 vector field in the selected region.')
+        raise ValueError('Choose an available vector field in the selected region.')
     return dict(params, field=dict(category=chosen.category.value, codeName=chosen.codeName))
 
 

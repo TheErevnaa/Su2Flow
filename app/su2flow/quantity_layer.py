@@ -29,7 +29,7 @@ def availability(window):
         _, blocks = quantity_times.frames(window, {"timeMode": "latest"})[0]
         grid = blocks[region]["internalMesh"].dataSet
         if not grid.GetNumberOfCells() or not field_choices(grid):
-            raise ValueError("Load a volume mesh and at least one interior SU2 field.")
+            raise ValueError("Load a volume mesh and at least one interior field.")
     except _ERRORS as exc:
         return {_KEY: str(exc)}
     return {}
@@ -49,7 +49,7 @@ def _settings(window, options):
         raise ValueError("Choose the latest frame or all recorded times for layer profiles.")
     fields = qc.words(options.get("fields"))
     if not fields or len(set(fields)) != len(fields):
-        raise ValueError("Select distinct SU2 fields.")
+        raise ValueError("Select distinct fields.")
     raw = options.get("layerCount", 1)
     if type(raw) not in (str, int) or not str(raw).isdecimal() or not 1 <= int(raw) <= 10000:
         raise ValueError("Choose a whole layer count between 1 and 10000.")
@@ -134,7 +134,7 @@ def _pieces(grid, direction, axis):
         center = (xyz.sum(axis=1) + weighted) / 4
     totals = np.bincount(parent, size, minlength=len(measure))
     if np.any(size <= 0) or not np.allclose(totals, measure, rtol=1e-6, atol=0):
-        raise ValueError("Cannot verify volume conservation for the subdivided SU2 cells.")
+        raise ValueError("Cannot verify volume conservation for the subdivided cells.")
     centers = np.column_stack([np.bincount(parent, size * x) / totals for x in center.T])
     return parent, size, totals, centers, xyz @ direction, radius, basis
 
@@ -181,7 +181,7 @@ def _profile(grid, direction, count, tokens, axis):
         cell = token.startswith(("SU2Cell:", "su2:cell:"))
         array = quantity_point.resolve_field(grid, token, cell=cell)[0]
         if array.GetName().startswith(_EXCLUDED):
-            raise ValueError("Choose an interior SU2 field without boundary padding or IDs.")
+            raise ValueError("Choose an interior field without boundary padding or IDs.")
         values, name, _ = volume._sample(grid, token)
         if np.isnan(values).any():      # only the pressure level has empty values
             raise ValueError("The level is empty where p'p' is zero. Choose p'p' for layer averages.")
@@ -241,7 +241,7 @@ def compute(window, options, *, overTime=False):
         if overTime:
             result.seriesHeaders = ["Time", *headers]
             result.seriesUnits = ["s", *result.units]
-            result.series = series
+            result.series = quantity_field_units.scaled(result, series, profile=True)
         return result
     except _ERRORS as exc:
         raise qc.QuantityRefusal(str(exc)) from exc

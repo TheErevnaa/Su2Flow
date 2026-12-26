@@ -1,13 +1,9 @@
-"""Plain names for SU2's boundary settings in texts of the window.
+"""Plain names for SU2's settings in texts of the window.
 
 Messages are raised with the names of the settings, because the API and the log pass them on as they are.
 The window shows them through ``shown``: 'Use MARKER_FAR.' reads 'Use Far-field.' there.
 """
 from functools import lru_cache
-import re
-
-# A name before '=' is a line of a file and stays.
-KEY=re.compile(r'\b(?:MARKER_[A-Z][A-Z_]*|DV_MARKER|GEO_MARKER)\b(?!\s*=)')
 
 
 @lru_cache(maxsize=None)
@@ -26,5 +22,5 @@ def label(key):
 
 def shown(text):
     """``text`` or an exception as the window shows it."""
-    text=str(text)
-    return KEY.sub(lambda m:label(m[0]),text) if 'MARKER' in text else text
+    from .message_names import words
+    return words(str(text),label)

@@ -11,6 +11,8 @@ import functools
 
 from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
 
+from .file_places import placed, shown
+
 STATIC = {
     QMessageBox: ('question', 'information', 'warning', 'critical', 'about'),
     QFileDialog: ('getOpenFileName', 'getOpenFileNames', 'getSaveFileName', 'getExistingDirectory'),
@@ -43,6 +45,8 @@ def install():
     for kind in (QDialog, QMessageBox, QFileDialog, QInputDialog):
         if kind is QDialog or 'exec' in vars(kind):
             kind.exec = aside(kind.exec)
+    QFileDialog.open = shown(QFileDialog.open)
     for kind, names in STATIC.items():
         for name in names:
-            setattr(kind, name, staticmethod(aside(getattr(kind, name))))
+            call = getattr(kind, name)
+            setattr(kind, name, staticmethod(aside(placed(call, name) if kind is QFileDialog else call)))

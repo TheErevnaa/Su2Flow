@@ -93,7 +93,7 @@ class _RemoveBinding(QObject):
                 for c in range(view.columnCount()):
                     cell = view.itemWidget(item, c)
                     if cell is not None and (cell is widget or cell.isAncestorOf(widget)):
-                        return view.indexFromItem(item)
+                        return view.indexFromItem(item, c)     # its own column, or the focus jumps to the first box
         return None
 
     def _focusChanged(self, old, new):

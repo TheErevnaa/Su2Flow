@@ -26,7 +26,7 @@ class Context(ResultsContext):
 
     def resolve(self,time,region=None):
         if region and region not in app.window.su2_blocks:
-            raise TimeUnavailable(f'Unknown SU2 region {region}')
+            raise TimeUnavailable(f'Unknown region {region}')
         return super().resolve(time)
 
 def times(window):
@@ -45,7 +45,7 @@ def resolve(window,key):
     try:
         return frames.select(key)
     except FrameError as exc:
-        window.appendConsole(shown(f'SU2 solution time not shown · {exc}\n'))
+        window.appendConsole(shown(f'Result time not shown · {exc}\n'))
         raise
 
 WORKER_ABOVE=4*1024**2      # bytes of the files of one time. Smaller ones are read at once.
@@ -143,7 +143,7 @@ def choose(window,time):
             return select(window,time)
         except Exception as exc:
             ticks()
-            QMessageBox.warning(window,'SU2 times',shown(exc))
+            QMessageBox.warning(window,'Times',shown(exc))
     choice=window._su2_time_choice=object()     # the last choice wins
     try:
         asyncio.get_running_loop()
@@ -209,11 +209,11 @@ def ordered_series(window,rows,selected,moving):
     if type(moving) is not bool:
         raise ValueError('Use a boolean for moving geometry.')
     if moving and (not results.active(window) or len(window.su2_geometry[1].zones)!=1):
-        raise ValueError('Open a matching single-zone SU2 mesh first.')
+        raise ValueError('Open a matching single-zone mesh first.')
     if not results.active(window):
-        raise ValueError('Open a matching SU2 mesh first.')
+        raise ValueError('Open a matching mesh first.')
     if len(window.su2_geometry[1].zones)!=1:
-        raise ValueError('Use Load SU2 point solution to assign one file per zone.')
+        raise ValueError('Use Load point solution to assign one file per zone.')
     ordered=timeline(rows)
     if selected is None:
         return ordered,ordered[-1][0]
@@ -281,12 +281,14 @@ async def import_series(window,rows,selected=None,*,moving=False,volume_checks=N
         host.keep(frames)
         return frames,solution
     try:
-        frames,solution=await import_worker.run(window,'SU2 time series',f'Reading {len(ordered)} solutions…',work,stop)
+        frames,solution=await import_worker.run(window,'Time series',f'Reading {len(ordered)} solutions…',work,stop)
     except source_store.Cancelled:
-        return import_worker.cancelled(window,'the SU2 time series')
+        return import_worker.cancelled(window,'the time series')
     import_worker.realize(frames.resident().values())
     with import_worker.publishing(window):
         publish_series(window,frames,selected,solution,False)
+    from .plot_histories import loaded
+    loaded(window,ordered[0][1])
     return times(window)
 
 
@@ -321,13 +323,13 @@ def publish_series(window,frames,selected,solution,restore):
     results.CaseReader()._needsSetup=True
     time_menu(window)
     select(window,selected,restore)
-    ResultsService.instance().invalidate('SU2 time series loaded')
+    ResultsService.instance().invalidate('Time series loaded')
     if not restore:
         from . import time_sync
         time_sync.selected(window)
     if not restore:     # the pages of Setup do not change, so say it where every page shows it
         say_loaded(window,frames)
-    window.appendConsole(f'Loaded {len(frames)} SU2 solutions from {next(iter(frames))} to {next(reversed(frames))} s.\n')
+    window.appendConsole(f'Loaded {len(frames)} results from {next(iter(frames))} to {next(reversed(frames))} s.\n')
     if hasattr(frames,'states'):
         from .frame_series import note
         window.appendConsole(note(frames))
@@ -376,7 +378,7 @@ def browse(window):
         from .desktop_zone_series import browse as browse_zones
         browse_zones(window)
         return
-    paths,_=QFileDialog.getOpenFileNames(window,'Load SU2 time series',start_folder(window),'SU2 (*.dat *.csv *.vtk *.vtu *.pvtu *.szplt *.vtm *.cgns *.pvd *.series)')
+    paths,_=QFileDialog.getOpenFileNames(window,'Load time series',start_folder(window),'Result files (*.dat *.csv *.vtk *.vtu *.pvtu *.szplt *.vtm *.cgns *.pvd *.series)')
     if not paths:
         return
     paths=list(paths)
@@ -386,7 +388,7 @@ def browse(window):
         try:
             listed=[(time,str(zones[0])) for time,zones in index_rows(paths,1)]
         except (ArithmeticError,OSError,ValueError) as exc:
-            QMessageBox.warning(window,'SU2 series',shown(exc))
+            QMessageBox.warning(window,'Series',shown(exc))
             return
         paths=[path for _,path in listed]
     else:
@@ -395,11 +397,11 @@ def browse(window):
             paths=sorted(paths,key=iteration)       # a file dialog may return them in the order of the clicks
         except ValueError:
             pass            # names without an iteration stay as chosen
-    from .external_volume import suggested_time
+    from .run_times import interval,suggested
     from .import_dialog import ImportDialog,show as open_dialog
     dialog=ImportDialog(window)
     geometry=window.su2_geometry if results.active(window) else None
-    dialog.setWindowTitle('SU2 solution times')
+    dialog.setWindowTitle('Result times')
     layout=QVBoxLayout(dialog)
     layout.addWidget(QLabel('Enter seconds per file or fill a regular interval. Frames load on demand within a memory budget.'))
     if listed:
@@ -425,7 +427,8 @@ def browse(window):
             table.setItem(i,0,item)
             table.setItem(i,1,QTableWidgetItem(time))
         table.resizeColumnsToContents()
-    show(listed or [(suggested_time(path),path) for path in paths])
+    step.setText('' if listed else interval(paths[0]))
+    show(listed or [(suggested(path),path) for path in paths])
     table.horizontalHeader().setStretchLastSection(True)
     layout.addWidget(table)
     from .desktop_zone_results import motion_option
@@ -442,9 +445,9 @@ def browse(window):
             for i in range(len(paths)):
                 table.item(i,1).setText(str(first+dt*i))
         except ArithmeticError:
-            QMessageBox.warning(dialog,'SU2 times','Invalid time range.')
+            QMessageBox.warning(dialog,'Times','Invalid time range.')
         except ValueError as exc:
-            QMessageBox.warning(dialog,'SU2 times',shown(exc))
+            QMessageBox.warning(dialog,'Times',shown(exc))
     def join_runs():
         from .desktop_restart_series import RestartedRuns
         runs=RestartedRuns(dialog,paths,step.text())
@@ -455,7 +458,7 @@ def browse(window):
         notes[:]=[*runs.joined.notes,*(f'Not used: {path}' for path in runs.joined.replaced)]
     def warn(text):
         # After the import task has ended, so the message box can run its own event loop.
-        QTimer.singleShot(0,lambda:QMessageBox.warning(dialog,'SU2 series',text))
+        QTimer.singleShot(0,lambda:QMessageBox.warning(dialog,'Series',text))
     def accept():
         async def work(stop):
             if geometry is not None and getattr(window,'su2_geometry',None) is not geometry:
@@ -505,6 +508,8 @@ def strip_text(text,values):
 def install(cls):
     from . import desktop_motion
     desktop_motion.install(results)
+    from .view_entries import install as view_entries_install
+    view_entries_install()
     from su2flow_ui.view.results.workspace.results_workspace_page import ResultsWorkspacePage
     status=ResultsWorkspacePage._updateStatusStrip
 
@@ -524,7 +529,7 @@ def install(cls):
             time=series['selected']+' s'
             summary=f"{len(series['seconds'])}, latest {series['seconds'][-1]} s"
         elif getattr(window,'su2_solution',None) is not None:
-            time,summary='snapshot','1'
+            time,summary='steady','1'
         else:
             time,summary='mesh only','0'
         values=[('Case time',time),('Times',summary)]
@@ -532,8 +537,12 @@ def install(cls):
             from .desktop_quality_fields import label
             key=getattr(window,'su2_field',None) or label(getattr(window,'su2_cell_field',None))
             cells=blocks[zone]['internalMesh'].dataSet.GetNumberOfCells()
-            values+=[('Active','SU2' if zone==DEFAULT_REGION_NAME else zone),
+            values+=[('Active','Whole case' if zone==DEFAULT_REGION_NAME else zone),
                      ('Field',key or '-'),('Cells',f'{cells:,}')]
+        from .run_result_card import on_screen,run_label,update_line
+        if run:=on_screen(window):
+            values.append(('Run',run_label(run)))
+        update_line(page)
         text=strip_text(text,values)
         strip.setText(text)
         strip.setToolTip(text)
@@ -542,8 +551,17 @@ def install(cls):
     init=cls.__init__
     def setup(window):
         init(window)
-        window.su2_times=window._ui.menuView.addMenu('SU2 solution time')
-        window._ui.menuFile.addAction('Load SU2 time series…',lambda:browse(window))
+        window.su2_times=window._ui.menuView.addMenu('Result time')
+        from .button_state import action_state
+        from . import view_entries
+        def times_state():
+            view_entries.view_menu(window)
+            action_state(window.su2_times.menuAction(),
+                         '' if window.su2_times.actions() else 'No result with several times is loaded.')
+        window._ui.menuView.aboutToShow.connect(times_state)
+        times_state()
+        from . import file_menu
+        file_menu.add(window,'Load time series…',lambda:browse(window))
     cls.__init__=setup
     original=ResultsService.context
     refresh=ResultsService.refresh_context
@@ -585,7 +603,7 @@ def install(cls):
             active=overlay(page._backend)
             page._noChips.setWordWrap(True)
             page._noChips.setTextFormat(Qt.PlainText)
-            page._noChips.setText('SU2 field · '+label(active) if active else page.tr('No Graphics objects yet'))
+            page._noChips.setText('Field · '+label(active) if active else page.tr('No Graphics objects yet'))
 
     from su2flow_ui.view.results.workspace import scene_montage
     original_stamp=WorkspaceBackend.stampText
@@ -670,7 +688,7 @@ def install(cls):
                 if list(map(float,controller.times()))!=available(backend):
                     controller.refreshAvailableTimes()
                 if list(map(float,controller.times()))!=available(backend):
-                    raise ValueError('The Results clock is out of sync with the SU2 series.')
+                    raise ValueError('The Results clock is out of sync with the series.')
             if waiting(app.window,key) is None:
                 select(app.window,key)
                 if controller is None and overlay(backend):
@@ -682,7 +700,7 @@ def install(cls):
         """The same frame after a worker has read its time."""
         frames=app.window.su2_frames
         if not await ready(app.window,key) or getattr(app.window,'su2_frames',None) is not frames:
-            raise ValueError('The SU2 series changed during the export.')
+            raise ValueError('The series changed during the export.')
         select(app.window,key)
         if controller is None and overlay(backend):
             return

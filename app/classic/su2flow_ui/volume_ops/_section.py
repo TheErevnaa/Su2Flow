@@ -217,6 +217,43 @@ class _Cutter:
         return _copy_out(_to_polydata(self._cutter_out()))
 
 
+def liesIn(mesh, plane) -> bool:
+    """True when every point of ``mesh`` is on ``plane``: a flat model in the plane itself, whose cut is the whole
+    sheet. The saved plane (scaffold.plane) and the live cut use this one rule. A mesh in single precision has its
+    0.2 at 0.200000003."""
+    if not mesh.GetNumberOfPoints():
+        return False
+    b = mesh.GetBounds()
+    size = max(b[1] - b[0], b[3] - b[2], b[5] - b[4])
+    return all(abs(plane.EvaluateFunction(x, y, z)) <= 1e-6 * size for x in b[:2] for y in b[2:4] for z in b[4:])
+
+
+class _Sheet:
+    """The whole flat model instead of a cut, with the same box clip."""
+
+    def __init__(self, data):
+        from vtkmodules.vtkFiltersGeometry import vtkGeometryFilter
+        self._surface = vtkGeometryFilter()
+        self._surface.SetInputData(data)
+
+    def run(self, bmin, bmax) -> vtkPolyData:
+        self._surface.Update()
+        out = self._surface.GetOutput()
+        if bmin is not None and bmax is not None:
+            b = out.GetBounds()
+            if any(b[2*i] < bmin[i] or b[2*i+1] > bmax[i] for i in range(3)):
+                for axis in range(3):
+                    for value, sign in ((bmin[axis], 1.0), (bmax[axis], -1.0)):
+                        half, clip = vtkPlane(), vtkClipPolyData()
+                        half.SetOrigin(*[value if i == axis else 0.0 for i in range(3)])
+                        half.SetNormal(*[sign if i == axis else 0.0 for i in range(3)])
+                        clip.SetInputData(out)
+                        clip.SetClipFunction(half)
+                        clip.Update()
+                        out = clip.GetOutput()
+        return _copy_out(out)
+
+
 class LiveSectionCut:
     """Persistent plane cut of one mesh, with a coarse fallback while dragging."""
 
@@ -241,6 +278,22 @@ class LiveSectionCut:
         self._exact.set_bounds(self._bmin, self._bmax)
         self._reduced_data = None
         self._reduced = None
+        b = self._data.GetBounds()
+        spans = [b[2 * i + 1] - b[2 * i] for i in range(3)]
+        self._flat = min(spans) <= 1e-9 * max(spans)
+        self._sheet = None
+
+    def _run(self, origin, normal) -> vtkPolyData:
+        """The exact cut; for a flat model in the plane itself its whole sheet."""
+        if self._flat:
+            plane = vtkPlane()
+            plane.SetOrigin(*[float(v) for v in origin])
+            plane.SetNormal(*[float(v) for v in normal])
+            if liesIn(self._data, plane):
+                if self._sheet is None:
+                    self._sheet = _Sheet(self._data)
+                return self._sheet.run(self._bmin, self._bmax)
+        return self._exact.run(origin, normal)
 
     @property
     def merged_mesh(self):
@@ -264,7 +317,7 @@ class LiveSectionCut:
     # -- cuts ------------------------------------------------------------
     def cut(self, origin, normal) -> vtkPolyData:
         t0 = time.perf_counter()
-        out = self._exact.run(origin, normal)
+        out = self._run(origin, normal)
         self.last_ms = (time.perf_counter() - t0) * 1000.0
         return out
 
@@ -288,23 +341,23 @@ class LiveSectionCut:
 
     def build_reduced(self) -> None:
         """Build the coarse image used while dragging (worker or GUI thread)."""
-        if self._reduced is None:
+        if self._reduced is None and not self._flat:
             self._build_reduced()
 
     @property
     def reduced_ready(self) -> bool:
-        return self._reduced is not None
+        return self._flat or self._reduced is not None
 
     def preview_reduced(self, origin, normal) -> vtkPolyData:
         """Cut of the reduced image only (it must be built)."""
         t0 = time.perf_counter()
-        out = self._reduced.run(origin, normal)
+        out = self._run(origin, normal) if self._flat else self._reduced.run(origin, normal)
         self.last_ms = (time.perf_counter() - t0) * 1000.0
         return out
 
     def preview(self, origin, normal, budget_ms: float = 50.0):
         """Return ``(polydata, exact)``; see the module notes on the latch."""
-        if not self.over_budget:
+        if self._flat or not self.over_budget:      # a flat model has no coarse image: it is a sheet itself
             out = self.cut(origin, normal)
             if self.last_ms > budget_ms:
                 self.over_budget = True

@@ -27,12 +27,12 @@ def setup(case, scope='master'):
         raise ValueError('FLUID_MIXTURE needs INC_DENSITY_MODEL = VARIABLE and KIND_SCALAR_MODEL = SPECIES_TRANSPORT.')
     viscosity, conductivity = get('VISCOSITY_MODEL'), get('CONDUCTIVITY_MODEL')
     if viscosity not in VISCOSITY or conductivity not in CONDUCTIVITY:
-        raise ValueError('SU2 8.6.0 mixtures take constant or Sutherland viscosity, and constant conductivity or a constant Prandtl number.')
+        raise ValueError('Mixtures take constant or Sutherland viscosity, and constant conductivity or a constant Prandtl number.')
     transported = get('SPECIES_INIT') or ()
     if not transported:
         raise ValueError('Set SPECIES_INIT first. It fixes the number and order of transported species.')
     if len(transported)+1 > LIMIT:
-        raise ValueError(f'SU2 8.6.0 mixtures hold {LIMIT} species at most, including the remainder. SPECIES_INIT gives {len(transported)+1}.')
+        raise ValueError(f'Mixtures hold {LIMIT} species at most, including the remainder. SPECIES_INIT gives {len(transported)+1}.')
     # CConfig.cpp 4422-4430 counts PRANDTL_TURB for a constant Prandtl number even in laminar flow.
     # The reset for laminar solvers comes later, at 5761-5767.
     laminar = (get('SOLVER') == 'INC_NAVIER_STOKES' and conductivity == 'CONSTANT_PRANDTL'
@@ -58,7 +58,7 @@ def _species(item, need, minimum, maximum, temperature, raw=False):
     if not isinstance(item, dict) or set(item) != {'material', 'phase', 'pressure'}:
         raise ValueError('Each species needs a material, phase and pressure.')
     if item['phase'] == 'liquid':
-        raise ValueError(f"{item['material']} is liquid here. SU2 mixes species as ideal gases.")
+        raise ValueError(f"{item['material']} is liquid here. The solver mixes species as ideal gases.")
     args = item['material'], item['phase'], item['pressure']
     data, row, record = _data(*args, raw)
     keys = ('rho', 'cp', 'mu', 'kappa')
@@ -124,17 +124,17 @@ def preview(session, species, minimum, maximum, turbulent_prandtl=None, lewis=No
     if missing:
         raise ValueError('These settings are inactive for this case: '+', '.join(sorted(missing))+'.')
     notes = ['Every property is constant at INC_TEMPERATURE_INIT unless Sutherland viscosity is selected.',
-             'SU2 mixes Cp by mass fraction and measures sensible enthalpy from 298.15 K. Formation enthalpies are not used.',
+             'The solver mixes Cp by mass fraction and measures sensible enthalpy from 298.15 K. Formation enthalpies are not used.',
              'The library has no diffusion coefficients. Set diffusivity, Schmidt or Lewis numbers yourself.']
     for i, item in enumerate(species, 1):
         args = item['material'], item['phase'], item['pressure']
         notes += [f'Species {i} / {text}' for text in library_notes.notes(
             *args, _data(*args)[0], ('rho', 'cp', 'mu', 'kappa'), minimum, maximum)]
     if need['conductivity'] == 'CONSTANT_PRANDTL':
-        notes.append('SU2 divides mixture viscosity times mixture Cp by each species Prandtl number, then mixes the results. '
+        notes.append('The solver divides mixture viscosity times mixture Cp by each species Prandtl number, then mixes the results. '
                      'It does not mix the pure species conductivities, so the listed Prandtl errors do not bound the mixture conductivity error.')
     if need['turbulent_off']:
-        notes.append('Applying also sets TURBULENT_CONDUCTIVITY_MODEL = NONE. Otherwise SU2 8.6.0 asks for PRANDTL_TURB in laminar flow.')
+        notes.append('Applying also sets TURBULENT_CONDUCTIVITY_MODEL = NONE. Otherwise asks for PRANDTL_TURB in laminar flow.')
     return dict(species=rows, fields=fields, interval=[minimum, maximum], temperature=need['temperature'],
                 max_error=max(max(r['errors'].values()) for r in rows), notes=notes)
 
@@ -197,7 +197,7 @@ def audit(case, scope='master'):
     if need['turbulent_off']:
         value = case.get('PRANDTL_TURB', scope).value
         if (len(value) if isinstance(value, (list, tuple)) else int(value is not None)) != need['species']:
-            errors.append('SU2 8.6.0 stops here in laminar flow. Set TURBULENT_CONDUCTIVITY_MODEL = NONE, '
+            errors.append('The solver stops here in laminar flow. Set TURBULENT_CONDUCTIVITY_MODEL = NONE, '
                           f"or give PRANDTL_TURB {need['species']} entries.")
     review, note = saved(case, scope)
     if note:

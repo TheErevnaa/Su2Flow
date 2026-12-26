@@ -26,6 +26,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QCheckBox, QFormLayout, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea,
                                QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
+from su2flow.unit_label import with_unit
 
 logger = logging.getLogger(__name__)
 
@@ -364,6 +365,16 @@ class OptionsBar(QObject):
     def page(self):
         return self._page
 
+    _eyeShut = False        # the graphic of the panel is switched off
+
+    def eyeChanged(self, graphic) -> None:
+        shown = self.graphic()
+        if shown is None or getattr(shown, 'uuid', None) != graphic.uuid:
+            return
+        viewport = getattr(self._page, '_viewport', None)
+        self._eyeShut = viewport is not None and not viewport.graphicShown(graphic.uuid)
+        self._sync()
+
     def attachPage(self, page) -> bool:
         """Take the option rows of ``page``'s side panel (once per page)."""
         side = getattr(getattr(page, '_propertyHost', None), '_graphicObject', None)
@@ -465,10 +476,9 @@ class OptionsBar(QObject):
         self._opacity = QSpinBox()
         self._opacity.setObjectName('lookOpacity')
         self._opacity.setRange(0, 100)
-        self._opacity.setSuffix(' %')
         self._opacity.setKeyboardTracking(False)
         self._opacity.valueChanged.connect(lambda v: self._storeItems(opacity=v / 100.0))
-        form.addRow(self.tr('Opacity'), self._opacity)
+        form.addRow(with_unit(self.tr('Opacity'), '%'), self._opacity)
         self._oneColour = QCheckBox(self.tr('One colour'))
         self._oneColour.setObjectName('lookOneColour')
         self._oneColour.setToolTip(self.tr('Paint the surfaces in one colour instead of the field values'))
@@ -506,6 +516,11 @@ class OptionsBar(QObject):
         out = ()
         if self._ref is not None and self._categoryHasOptions():
             out = GROUPS_OF.get(self.kind(), tuple(k for k in _COLOURED if k != 'surfaces') + ('surfaces',))
+        payload = getattr(self._ref, 'payload', None)
+        if out and (getattr(payload, 'renderOptions', None) or {}).get('custom.kind') == 'zone':
+            out = ()            # zone surfaces have one plain colour each: no levels, colours or range
+            if self._section is None:
+                return ('all',) if self._categoryHasOptions() else ()
         if self._section is not None:
             out = (*out, 'section')
         if self._ref is not None and out and self._categoryHasOptions():
@@ -513,14 +528,14 @@ class OptionsBar(QObject):
         return out
 
     def _categoryHasOptions(self) -> bool:
-        """The bar belongs to the graphics and surfaces lists; plots, reports, ... have no options of a graphic."""
+        """The bar belongs to the graphics list; surfaces, plots, ... have no options of a graphic."""
         from .results_object import ResultsCategory
         category = self._page.activeCategory() if hasattr(self._page, 'activeCategory') else None
-        return category in (None, ResultsCategory.GRAPHICS, ResultsCategory.SURFACES)
+        return category in (None, ResultsCategory.GRAPHICS)
 
     def wanted(self) -> bool:
         """The bar has something to show on this page."""
-        return self._pageShown and bool(self.keys())
+        return self._pageShown and not self._eyeShut and bool(self.keys())
 
     def groupOpen(self) -> bool:
         return self.wanted() and self._openKey is not None
@@ -535,6 +550,8 @@ class OptionsBar(QObject):
         if self._side is None:
             return
         newKind = ref.kind != self.kind()
+        if ref.payload is not self.graphic():
+            self._eyeShut = False
         self._ref = ref
         side = self._side
         for box in _BOXES:
@@ -577,10 +594,10 @@ class OptionsBar(QObject):
         side._colormap.setCurrentIndex(max(0, side._colormap.findData(
             getattr(graphic, 'colorScheme', DEFAULT_COLORMAP))))
         options = getattr(graphic, 'renderOptions', None) or {}
-        side._legendTitle.setText(str(options.get('colormap.title',
-                                                  getattr(graphic, 'fieldDisplayName', '') or '')))
+        from su2flow_ui.base.graphic import legend_title
+        legend_title.fill(side._legendTitle, graphic)
         side._legendLabels.setValue(side._propInt(options, 'colormap.labels', 5))
-        side._legendFormat.setText(str(options.get('colormap.format', '%-#6.5g')))
+        side._legendFormat.setText(str(options.get('colormap.format', '%-#6.4g')))
         from su2flow_ui.view.results.graphics import legend_units
         side._legendNumberRow.setLegend(lambda: legend_units.legendNumbers(graphic))
         side._legendOrientation.setCurrentIndex(max(0, side._legendOrientation.findData(
@@ -606,6 +623,10 @@ class OptionsBar(QObject):
         self._colour.setEnabled(first is not None and solid)
         self._faces.setChecked(bool(getattr(first, 'faces', True)))
         self._frontHidden.setChecked(bool(getattr(first, 'frontFaceCulling', False)))
+        flat = _flatCase()
+        self._frontHidden.setEnabled(first is not None and not flat)
+        self._frontHidden.setToolTip(self.tr('A flat model has no near side') if flat else
+                                     self.tr('See the inside of a closed surface'))
 
     def _bindSurfaces(self, graphic) -> None:
         try:
@@ -614,6 +635,8 @@ class OptionsBar(QObject):
         except Exception:   # noqa: BLE001 - no project open
             scaffolds = {}
         shown = getattr(graphic, 'displayItems', None) or {}
+        from su2flow import side_bar
+        side_bar.follow(self)
         self._surfaceList.clear()
         for uid, scaffold in sorted(scaffolds.items(), key=lambda kv: str(kv[1].name).lower()):
             row = QListWidgetItem(scaffold.name, self._surfaceList)
@@ -767,10 +790,10 @@ class OptionsBar(QObject):
         if side is None or graphic is None or self._loading:
             return
         scheme = side._colormap.currentData()
-        title = side._legendTitle.text().strip()
-        options = {'colormap.title': title if title not in ('', getattr(graphic, 'fieldDisplayName', '')) else None,
+        from su2flow_ui.base.graphic import legend_title
+        options = {'colormap.title': legend_title.boxText(side._legendTitle, graphic) or None,
                    'colormap.labels': str(side._legendLabels.value()),
-                   'colormap.format': side._legendFormat.text().strip() or '%-#6.5g',
+                   'colormap.format': side._legendFormat.text().strip() or '%-#6.4g',
                    'colormap.orientation': side._legendOrientation.currentData()}
         manual = bool(side._useRange.isChecked())
         patch = {'useCustomRange': manual, 'clipToRange': bool(side._clip.isChecked())}
@@ -855,14 +878,14 @@ class OptionsBar(QObject):
         def copyNow():
             chosen = dialog.chosen()
             if chosen:
-                self._spawn(self._copyTo(graphic, chosen))
+                self._spawn(self._copyTo(graphic, chosen, dialog.parts()))
         dialog.accepted.connect(copyNow)
         dialog.open()
 
-    async def _copyTo(self, graphic, targets) -> None:
+    async def _copyTo(self, graphic, targets, parts=None) -> None:
         from su2flow_ui.commands.results_graphics import client
         try:
-            await client.copy_settings(graphic, targets)
+            await client.copy_settings(graphic, targets, parts)
         except Exception as exc:   # noqa: BLE001
             self._notStored(graphic, exc)
 
@@ -874,6 +897,9 @@ class OptionsBar(QObject):
         patch, options, item = resetValues(graphic, self.kind(), key)
         items = {str(uid): item for uid in graphic.displayItems} if item else None
         self._store(patch=patch or None, render_options=options or None, items=items)
+        rows = getattr(self._side, 'su2_levels', None)
+        if key == 'contour' and rows is not None:
+            rows.restore('')            # a level row that was not stored yet goes too
         try:
             asyncio.get_running_loop()
         except RuntimeError:
@@ -906,6 +932,15 @@ class OptionsBar(QObject):
     def _rebind(self) -> None:
         if self._side is not None and self._ref is not None and self._ref.payload is not None:
             self._side.bind(self._ref)
+
+
+def _flatCase() -> bool:
+    """The open case is a 2D mesh."""
+    try:
+        from su2flow.planar_view import flat_case
+        return flat_case()
+    except Exception:   # noqa: BLE001 - no window or no mesh
+        return False
 
 
 def resetValues(graphic, kind: str, key: str) -> tuple:

@@ -28,7 +28,7 @@ def arg(kind, description, nullable=False, **extra):
 
 SCOPE = arg('string', 'Existing configuration scope: master or a zone name.')
 CONFIRM = arg('boolean', 'Set true to change the configuration. Undo restores it in one step.', required_for_action=True)
-PROFILE = arg('string', 'Profile file in the project folder, such as inlet.dat. SU2 opens .dat names only.')
+PROFILE = arg('string', 'Profile file in the project folder, such as inlet.dat. The solver opens .dat names only.')
 SPECIES = arg('string', 'Id of a gas in the material library that has NASA-9 data, such as N2.')
 END = 'reference is formation_298, sensible_298, sensible_0K or zero_at for enthalpy, and third_law or zero_at for entropy. ' \
       'zero_at also takes temperature in K, and pressure in Pa for entropy.'
@@ -69,7 +69,7 @@ def commands(window):
 
     def profile_path(path, existing):
         if not isinstance(path, str) or not path.endswith('.dat') or any(c.isspace() for c in path):
-            raise ValueError('Use a name that ends with .dat and has no spaces. SU2 replaces other endings with .dat.')
+            raise ValueError('Use a name that ends with .dat and has no spaces. The solver replaces other endings with .dat.')
         return inside(window, path, existing=existing)
 
     def checked(path, case, scope, zone, items):
@@ -81,7 +81,7 @@ def commands(window):
 
     def composition_notes(case, scope, items):
         missing = profiles.missing_rows(case, scope, [r.marker for r in items])
-        return [f"Add MARKER_INLET_SPECIES values for {', '.join(missing)}. SU2 reads that list for every inlet even with a "
+        return [f"Add MARKER_INLET_SPECIES values for {', '.join(missing)}. The solver reads that list for every inlet even with a "
                 'profile, and reads outside it otherwise (CConfig.cpp 9715).'] if missing else []
 
     # ------------------------------------------------------------------ inlet profiles
@@ -148,7 +148,7 @@ def commands(window):
         return transport.convert(quantity, value, density, viscosity, conductivity, heat_capacity)
 
     @command('materials.species_diffusion.apply', CHANGED,
-             model=arg('string', 'SU2 diffusion model.', choices=list(transport.MODELS)),
+             model=arg('string', 'Diffusion model.', choices=list(transport.MODELS)),
              values=arg('array', 'Your values: one diffusivity in m²/s, one Schmidt number, one Lewis number per species with the '
                                  'remaining species last, or an empty list for UNITY_LEWIS.', schema={'items': NUMBER}),
              turbulent=arg('number', 'Turbulent Schmidt number for RANS. Null keeps the present one.', True), scope=SCOPE, confirm=CONFIRM)

@@ -166,7 +166,7 @@ def remap(source, base, moving=False):
     result.CopyStructure(base)
     arrays = _fields(pdata, len(points))
     if not arrays:
-        raise ValueError('Expected point fields in the SU2 volume.')
+        raise ValueError('Expected point fields in the volume.')
     for name, array in arrays.items():
         _agree(name, vtk_to_numpy(array)[keep], first, owner)
         _copy(array, name, keep[first], result.GetPointData())

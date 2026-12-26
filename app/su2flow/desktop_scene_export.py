@@ -64,10 +64,26 @@ def describe(op, params):
             item = dict(type="boolean")
             if key == "confirm":
                 item["description"] = "Required to clear the current montage."
+        elif key == "name":
+            item = dict(type="string", schema={"maxLength": 120})
         else:
             continue
         specs[key] = dict(item, nullable=not binding["required"] and binding["default"] is None)
     return specs
+
+
+RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"{port}{n}" for port in ("COM", "LPT") for n in range(1, 10))}
+
+
+def _file_name(text):
+    """The text of the box File name as one plain file name. Commands write in the media folder of the project only."""
+    if not isinstance(text, str) or len(text) > 120:
+        raise _Refused("Enter a file name of up to 120 characters.")
+    text = text.strip()
+    if text and (text.strip(".") == "" or text[-1] == "." or any(c in '<>:"/\\|?*' or ord(c) < 32 for c in text)
+                 or Path(text).stem.upper() in RESERVED):
+        raise _Refused("Enter a plain file name without a folder.")
+    return text
 
 
 def _validate(op, args, confirm):
@@ -84,6 +100,8 @@ def _validate(op, args, confirm):
         if name == "format":
             if not isinstance(value, str) or value not in FORMATS:
                 raise _Refused("Choose .png, .jpg or .tiff.")
+        elif name == "name":
+            _file_name(value)
         elif name in RANGES:
             low, high = RANGES[name]
             if type(value) is not int or not low <= value <= high:
@@ -121,25 +139,35 @@ def _save(window, page, op, args):
     from PIL import Image
     from su2flow_ui.commands import session
     from su2flow_ui.services.results.media_service import MediaService, mediaUids
-    from su2flow_ui.view.results.graphics.scene_tools import nextScreenshotPath
+    from su2flow_ui.view.results.graphics.scene_tools import nextScreenshotPath, withEnding
     from .desktop_images import media_folder
 
     folder = media_folder(window).resolve()
     folder.mkdir(parents=True, exist_ok=True)
     doc = window.su2_document
     media = MediaService()
-    old_folder = page._shotFolder.text()
+    old_folder, old_name = page._shotFolder.text(), page._shotName.text()
+    wanted, given = "", args.get("name")
+    if op == SHOT:
+        wanted = _file_name(old_name if args["name"] is None else args["name"])
+        args = {k: v for k, v in args.items() if k != "name"}
     suffix = (args["format"] or page._shotSuffix()) if op == SHOT else ".png"
     stem = "screenshot" if op == SHOT else "montage"
+    if wanted:
+        wanted = Path(withEnding(wanted, suffix)).name
+        if (folder / wanted).exists():
+            raise _Refused("A file of that name exists already. Choose another name.")
     # The original provider announces the path it was handed. Only announce
     # the final library item after the private staging area has been removed.
     with tempfile.TemporaryDirectory(dir=folder, prefix=".scene-") as tmp:
         try:
             with QSignalBlocker(media):
+                page._shotName.setText("")
                 page._shotFolder.setText(tmp)
                 reply = session().call(op, args)
         finally:
             page._shotFolder.setText(old_folder)
+            page._shotName.setText(old_name if op == MONTAGE or given is None else given)
         source = Path(tmp) / f"{stem}-0001{suffix}"
         if (reply.get("path") != str(source) or source.resolve(strict=True) != source
                 or source.is_symlink() or source.stat().st_nlink != 1):
@@ -151,14 +179,15 @@ def _save(window, page, op, args):
             image.verify()
         if window.su2_document is not doc or media_folder(window).resolve(strict=True) != folder:
             raise _Refused("The active project changed during export.")
-        name = nextScreenshotPath(folder, suffix, stem).name
+        name = wanted or nextScreenshotPath(folder, suffix, stem).name
         path = _publish(source, folder, name)
     uid = mediaUids(folder, [name])[name]
     media.announce(path)
     page._updateShotFile()
     message = page.tr("Saved {0}").format(path.as_posix())
     if op == MONTAGE:
-        page._montageCount.setText(message)
+        from su2flow_ui.view.widgets.narrow_widgets import say
+        say(page._montageCount, message, path)
     elif hasattr(window, "statusBar"):
         window.statusBar().showMessage(message, 8000)
     result = dict(action="save", id=str(uid), name=name, dimensions=list(size), bytes=path.stat().st_size)
@@ -178,7 +207,7 @@ def _run(window, op, args, confirm=False):
     try:
         provider = host.attached("results_scenes")
         if provider is None or not su2_results.active(window):
-            raise _Refused("Open Scenes with a loaded SU2 mesh.")
+            raise _Refused("Open Scenes with a loaded mesh.")
         page = provider.page()
         if page.window() is not window or not page.isVisibleTo(window) or page.currentTab() != "shot":
             raise _Refused("Open the Screenshot tab in Scenes.")
@@ -215,10 +244,10 @@ def _run(window, op, args, confirm=False):
 
 def commands(window):
     def shot(action, format=None, scale=None, quality=None, dpi=None, samples=None,
-             transparent=None, white_paper=None, legend=None, annotations=None):
+             transparent=None, white_paper=None, legend=None, annotations=None, name=None):
         return _run(window, SHOT, dict(action=action, format=format, scale=scale, quality=quality,
                     dpi=dpi, samples=samples, transparent=transparent, white_paper=white_paper,
-                    legend=legend, annotations=annotations))
+                    legend=legend, annotations=annotations, name=name))
 
     def montage(action, columns=None, captions=None, confirm=False):
         return _run(window, MONTAGE, dict(action=action, columns=columns, captions=captions), confirm)

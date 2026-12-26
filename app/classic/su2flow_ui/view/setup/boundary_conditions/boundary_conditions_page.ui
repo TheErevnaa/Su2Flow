@@ -103,16 +103,6 @@ QTreeView::indicator:checked {image: url(:/icons/eye.svg);}</string>
         </widget>
        </item>
        <item>
-        <widget class="QPushButton" name="customBC">
-         <property name="enabled">
-          <bool>false</bool>
-         </property>
-         <property name="text">
-          <string>Python BC...</string>
-         </property>
-        </widget>
-       </item>
-       <item>
         <widget class="QPushButton" name="changeType">
          <property name="enabled">
           <bool>false</bool>

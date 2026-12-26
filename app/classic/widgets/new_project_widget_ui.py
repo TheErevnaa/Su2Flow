@@ -51,7 +51,6 @@ class Ui_NewProjectWidget(object):
         self.horizontalLayout.setObjectName(u"horizontalLayout")
         self.projectLocation = QLineEdit(self.project)
         self.projectLocation.setObjectName(u"projectLocation")
-        self.projectLocation.setEnabled(False)
 
         self.horizontalLayout.addWidget(self.projectLocation)
 

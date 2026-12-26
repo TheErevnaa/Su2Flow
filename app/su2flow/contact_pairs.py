@@ -21,7 +21,7 @@ def problem(case,scope,count):
     size=count if count>1 else 2*len(pairs(case,'MARKER_CHT_INTERFACE',scope))
     for a,b,place in places(case,scope) if count else ():
         if place>=size:
-            return (f'SU2 takes the contact resistance of {a}, {b} from place {place+1} of its list, the place of this pair in '
+            return (f'The solver takes the contact resistance of {a}, {b} from place {place+1} of its list, the place of this pair in '
                     f'MARKER_ZONE_INTERFACE. The list has {size} places. Put the CHT pairs first in MARKER_ZONE_INTERFACE.')
     return ''
 

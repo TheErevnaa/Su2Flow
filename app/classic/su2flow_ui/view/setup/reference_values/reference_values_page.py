@@ -8,3 +8,8 @@ from su2flow.task_page import TaskPage
 
 class ReferenceValuesPage(TaskPage):
     TITLE = 'Reference Values'
+
+    def build(self, layout):
+        from su2flow.desktop_scaled import box
+        layout.addWidget(box(self))
+        super().build(layout)

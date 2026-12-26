@@ -2,7 +2,7 @@
 """The Display list on Setup pages (mockup `renderDisp`, `isRes()` false).
 
 On Setup pages the DISP pill lists the boundary patches of the mesh on the
-canvas, one eye each, coloured by kind as the mockup's PATCHES are. The eyes
+canvas, one eye each. The eyes
 drive the same mesh actors the Boundary Conditions page's eye column does
 (`MeshModel.showActor` / `hideActor`); nothing here holds configuration.
 
@@ -18,24 +18,6 @@ from typing import Any, Callable, Optional
 from PySide6.QtCore import QObject, Signal
 
 logger = logging.getLogger(__name__)
-
-#: mockup PATCHES colours: inlet, outlet, wall, everything else
-INLET = '#4a90e2'
-OUTLET = '#3fb27f'
-WALL = '#e8a24a'
-OTHER = '#a3acb7'
-
-
-def patchColour(bctype: Any) -> str:
-    name = str(getattr(bctype, 'name', bctype) or '').upper()
-    if 'INLET' in name:
-        return INLET
-    if 'OUTLET' in name or 'OUTFLOW' in name:
-        return OUTLET
-    if 'WALL' in name:
-        return WALL
-    return OTHER
-
 
 @dataclass(frozen=True)
 class BoundaryRef:
@@ -121,6 +103,13 @@ class SetupVisibility(QObject):
         info = mesh.actorInfo(ref.bcid) if mesh is not None else None
         return bool(info is not None and info.visibility)
 
+    def hiddenBy(self, ref: Any) -> str:
+        """'Model' while the switch of all surfaces keeps a boundary out of the view."""
+        if not isinstance(ref, BoundaryRef):
+            return ''
+        switches = self._switches(ViewRef('model'))
+        return 'Model' if switches is not None and not switches[0]() else ''
+
     def setVisible(self, ref: Any, on: bool) -> None:
         if isinstance(ref, ViewRef):
             switches = self._switches(ref)
@@ -172,8 +161,8 @@ def _boundaries() -> list:
 def setupGroups() -> list:
     from su2flow_ui.view.results.workspace.display_list import DispGroup, DispItem
     group = DispGroup('Boundaries', 'Surfaces', boundary=True)
-    group.items = [DispItem(ref=BoundaryRef(bcid), name=name, colour=patchColour(t))
-                   for bcid, name, t in _boundaries()]
+    group.items = [DispItem(ref=BoundaryRef(bcid), name=name)
+                   for bcid, name, _t in _boundaries()]
     return [group] if group.items else []
 
 
@@ -227,6 +216,9 @@ class RoutedVisibility(QObject):
         if isinstance(ref, ContextRef):
             return self._context
         return self._setup if isinstance(ref, (BoundaryRef, ViewRef)) else self._results()
+
+    def hiddenBy(self, ref: Any) -> str:
+        return self._setup.hiddenBy(ref)
 
     def isVisible(self, ref: Any) -> bool:
         m = self._route(ref)
@@ -332,8 +324,13 @@ def setSetupMeshContext(onResults: bool, baseActors=()) -> bool:
         actor.GetProperty().SetEdgeVisibility(not edgesOff)   # the base mesh draws its edges
         actor.GetProperty().SetOpacity(min(opacity, RESULTS_CONTEXT_OPACITY)); _behindGraphics(actor, onResults)
     domain_outline.outline().sync(frames and not hide, [*actors, *(baseActors or ())])
+    from su2flow_ui.view.results.graphics import view_mode
+    view_mode.syncMeshLines(frames and not hide and not edgesOff, [*actors, *(baseActors or ())], opacity)
     changed = (hide, edgesOff, opacity) != (_APPLIED['hidden'], _APPLIED['edgesOff'], _APPLIED.get('opacity'))
     _APPLIED.update(hidden=hide, edgesOff=edgesOff, opacity=opacity, onResults=bool(onResults))
+    canvas = domain_outline._service().canvas
+    if canvas is not None and hasattr(canvas, '_controls'):
+        view_mode.syncList(canvas=canvas)
     return changed
 
 
@@ -371,4 +368,7 @@ def _behindGraphics(actor, on: bool) -> None:
     if on:
         mapper.SetResolveCoincidentTopologyToPolygonOffset()
     shift = 4.0 if on else 0.0
+    if getattr(actor, '_su2Sheet', False):      # the cells of a 2D mesh always lie behind their boundary lines
+        mapper.SetRelativeCoincidentTopologyPolygonOffsetParameters(shift, shift + 4.0)
+        return
     mapper.SetRelativeCoincidentTopologyPolygonOffsetParameters(shift, shift)

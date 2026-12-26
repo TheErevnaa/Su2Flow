@@ -1115,7 +1115,7 @@ class GraphicsAPI(SubAPI):
         out['vectors'] = base if not base[0] or vectors else (False, vwhy)
         out['pathlines'] = out['vectors']
         has_mesh = self._mesh_loaded()
-        out['mesh'] = (True, '') if has_mesh else (False, 'no SU2 mesh is loaded')
+        out['mesh'] = (True, '') if has_mesh else (False, 'no mesh is loaded')
         out['custom'] = base
         out['custom:vortex'] = base
         try:

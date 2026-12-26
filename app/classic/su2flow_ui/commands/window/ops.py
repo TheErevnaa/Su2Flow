@@ -18,6 +18,9 @@ PAGES = (
     'MENU_SOLUTION_NUMERICAL_CONDITIONS', 'MENU_SOLUTION_MONITORS', 'MENU_SOLUTION_FUNCTION_OBJECTS',
     'MENU_SOLUTION_EXPRESSIONS', 'MENU_SOLUTION_INITIALIZATION', 'MENU_SOLUTION_RUN_CONDITIONS',
     'MENU_SOLUTION_RUN',
+    'MENU_OPTIMIZATION_OBJECTIVES', 'MENU_OPTIMIZATION_CONSTRAINTS', 'MENU_OPTIMIZATION_DESIGN_VARIABLES',
+    'MENU_OPTIMIZATION_FFD_BOXES', 'MENU_OPTIMIZATION_ADJOINT', 'MENU_OPTIMIZATION_SETTINGS',
+    'MENU_OPTIMIZATION_RUN', 'MENU_OPTIMIZATION_HISTORY',
     'MENU_RESULTS_SCAFFOLDS', 'MENU_RESULTS_GRAPHICS', 'MENU_RESULTS_SCENES', 'MENU_RESULTS_IMAGES',
     'MENU_RESULTS_REPORTS', 'MENU_RESULTS_PLOTS', 'MENU_RESULTS_DISPLAY_STATES', 'MENU_RESULTS_VIEW_SETTINGS',
     'MENU_RESULTS_ANIMATIONS',
@@ -105,13 +108,13 @@ def operations() -> list:
                   (Param('location', 'string', kind='path', description='the folder the project goes into'),
                    Param('name', 'string', description='the project name (the folder is name + .su2flow)')),
                   result='object', result_schema=_STARTED, errors=_SWITCH_ERRORS, needs_case=False, writes=True,
-                  description='File > Save Project As: the project (with results) saved under a new folder, '
+                  description='File > Copy Project With Results: the project (with results) saved under a new folder, '
                   'which the window then works in',
                   source='view.main_window.main_window.MainWindow._saveProjectAsAction'),
         Operation('window.project.save_copy', FAMILY, _call('project_save_copy'),
                   (Param('path', 'string', kind='path_out', description='the folder of the copy'),),
                   result='object', result_schema=_STARTED, errors=_SWITCH_ERRORS, needs_case=False, writes=True,
-                  description='File > Save As: configuration and mesh copied to a new project folder (results '
+                  description='File > Save Setup As New Project: configuration and mesh copied to a new project folder (results '
                   'are not copied); refused while a solver or batch runs',
                   source='view.main_window.main_window.MainWindow._saveAsDirectorySelected'),
         Operation('window.page.list', FAMILY, _call('pages'), (), result='object', result_schema=_PAGES, **common,

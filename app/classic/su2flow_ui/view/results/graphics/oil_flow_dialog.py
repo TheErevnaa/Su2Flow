@@ -32,14 +32,14 @@ class OilFlowError(RuntimeError):
 class OilFlowDialog(QDialog):
     def __init__(self, parent, graphic, sceneManager):
         super().__init__(parent)
-        self.setWindowTitle(self.tr('Oil-flow (wall) pathlines'))
+        self.setWindowTitle(self.tr('Oil-flow lines on a wall'))
         self._graphic = graphic
         self._scene = sceneManager
         props = graphic.renderOptions
 
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(self.tr(
-            'Traces wall-limited streamlines along the SU2 skin friction\n'
+            'Traces wall-limited streamlines along the skin friction\n'
             'vector (Skin_Friction_Coefficient) at the time of the graphic.')))
         form = QFormLayout()
         self._patch = QComboBox()
@@ -92,7 +92,7 @@ class OilFlowDialog(QDialog):
         _gfx.save(self._graphic)
 
         progressDialog = ProgressDialog(self, self.tr('Oil-flow'), openDelay=500)
-        progressDialog.setLabelText(self.tr('Tracing SU2 skin friction lines...'))
+        progressDialog.setLabelText(self.tr('Tracing skin friction lines...'))
         progressDialog.open()
         try:
             polyData = await buildOilFlow(self._graphic, self._patch.currentData(),
@@ -111,7 +111,7 @@ async def buildOilFlow(graphic, patchBcid, seeds: int, maxSteps: int):
     """The oil-flow lines on ``patchBcid`` at ``graphic.time``.
 
     ``su2flow.results_ops_oil.install`` puts the tracer here."""
-    raise OilFlowError('Load an SU2 solution to draw oil-flow lines.')
+    raise OilFlowError('Load a result to draw oil-flow lines.')
 
 
 def _show(graphic, sceneManager, polyData):

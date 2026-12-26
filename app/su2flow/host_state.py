@@ -24,7 +24,7 @@ DURING = 2.                 # s between two writes during a run
 ALIVE = 8.                  # s until a run without news is confirmed
 RESULTS = {'.dat', '.csv', '.vtk', '.vtu', '.vtm', '.szplt', '.plt', '.cgns', '.su2', '.stl'}
 KINDS = dict(check='other', deformation='mesh')
-WORDS = dict(check='Configuration check', direct='SU2 run', adjoint='Adjoint run', optimization='Optimization',
+WORDS = dict(check='Configuration check', direct='Run', adjoint='Adjoint run', optimization='Optimization',
              deformation='Mesh deformation')
 
 
@@ -64,7 +64,7 @@ def not_a_number(lines):
 
 def outcome(job, report):
     """('finished' or 'failed', label) of a run that ended with 'Finished'."""
-    name = WORDS.get(report.get('mode'), 'SU2 run')
+    name = WORDS.get(report.get('mode'), 'Run')
     if report.get('mode') != 'check':
         if not_a_number(job.tail):
             return 'failed', name+' diverged'
@@ -89,7 +89,7 @@ class Run:
         if job is None:
             return work()
         report = getattr(job.files, 'report', None) or {}
-        name = WORDS.get(report.get('mode'), 'SU2 run')
+        name = WORDS.get(report.get('mode'), 'Run')
         about = dict(kind=KINDS.get(report.get('mode'), 'solve'), cores=report.get('ranks'), started=begun(job))
         if batch is not None and batch.active:
             self.latest = batch

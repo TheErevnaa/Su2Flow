@@ -92,7 +92,7 @@ def install(window_type):
     if isinstance(DataServerClient._instance, Su2DataServerClient):
         return
     if DataServerClient._instance is not None:
-        raise RuntimeError('Install the SU2 data server before the original one starts.')
+        raise RuntimeError('Install the data server before the original one starts.')
     client = DataServerClient._instance = Su2DataServerClient()
     install_fallback()
     if QCoreApplication.instance() is not None:

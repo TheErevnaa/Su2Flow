@@ -18,6 +18,7 @@ from su2flow_ui.view.widgets.chart_wigdet import LEGEND_CORNERS, LINE_STYLES, MA
 from su2flow_ui.view.widgets.collapsible_group import CollapsibleGroup
 from su2flow_ui.view.widgets.colour_field import ColourField
 from su2flow.own_style import setOwnStyle
+from su2flow.unit_label import with_unit
 
 PANEL_WIDTH = 280
 
@@ -97,9 +98,8 @@ class ChartPropertiesPanel(QScrollArea):
         self.width = QSpinBox()
         self.width.setObjectName('chartSeriesWidth')
         self.width.setRange(1, 12)
-        self.width.setSuffix(' px')
         self.width.valueChanged.connect(lambda v: self._setSeries(width=v))
-        form.addRow(self.tr('Line width'), self.width)
+        form.addRow(with_unit(self.tr('Line width'), 'px'), self.width)
         self.lineStyle = _fit(QComboBox())
         self.lineStyle.setObjectName('chartSeriesStyle')
         for key in LINE_STYLES:

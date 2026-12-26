@@ -130,7 +130,7 @@ def load(root,name,field='Surface_Sensitivity'):
         report,coords,faces,values=match(zones[0],data,field)
         report.update(mesh=mesh.relative_to(root).as_posix(),table=name)
         return report,coords,faces,values
-    raise ValueError('No SU2 mesh found for the selected design.')
+    raise ValueError('No mesh found for the selected design.')
 
 
 def select_marker(surface,marker):

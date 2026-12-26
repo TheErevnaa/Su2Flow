@@ -95,6 +95,7 @@ class ChartWidget(QWidget):
         self._panel = None
 
         self._data = None
+        self.setMinimumHeight(160)          # lower than this the tab scrolls instead of squeezing the chart
 
         self._chart = None
         self._title = None
@@ -452,7 +453,11 @@ class ChartWidget(QWidget):
 
         menu.exec(self._chart.mapToGlobal(position))
 
+    handZoom = False    # set by a zoom by hand; the owner of the chart then leaves the range alone
+
     def _updateChart(self, scale: float):
+        if scale != 1.0:      # the wheel, or the same through the API
+            self.handZoom = True
         if self._data is None or self._data.empty:
             return
 
@@ -542,6 +547,7 @@ class ChartWidget(QWidget):
 
         self._data = None
         self._lines = {}
+        self.handZoom = False
 
         bg = _chartColor('chart.bg')
         fg = _chartColor('chart.fg')
@@ -558,6 +564,8 @@ class ChartWidget(QWidget):
             'left': MajorOnlyAxisItem('left', textPen=fg, tickPen={'style': Qt.PenStyle.DashLine}),
             'bottom': MajorOnlyAxisItem('bottom', textPen=fg, tickPen={'style': Qt.PenStyle.DashLine})
         })
+        for name in ('left', 'bottom'):
+            plotItem.getAxis(name).enableAutoSIPrefix(False)        # plain numbers, as the large chart window
         font = QFont()
         font.setPointSize(chart_style.TICK_POINT_SIZE)
         plotItem.getAxis('left').setTickFont(font)

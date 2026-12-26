@@ -33,7 +33,7 @@ def _zone(window, region):
     for zone in zones:
         if f'zone{zone.zone_id}' == region:
             return zone
-    raise ValueError(f'No matching SU2 zone for {region}.')
+    raise ValueError(f'No matching zone for {region}.')
 
 
 def _owner(grid, ids):
@@ -63,9 +63,9 @@ def _normals(grid, zone, marker, axis):
         raise ValueError('Select a non-empty linear boundary.')
     xyz = vtk_to_numpy(grid.GetPoints().GetData()).astype(float, copy=False)
     if len(xyz) != len(zone.points):
-        raise ValueError('The selected grid and SU2 mesh have different point counts.')
+        raise ValueError('The selected grid and mesh have different point counts.')
     if axis and (zone.ndime != 2 or np.any(xyz[:, 1] < 0) or np.any(xyz[:, 2] != 0)):
-        raise ValueError('Axisymmetric SU2 results require nonnegative radius in the x-y plane.')
+        raise ValueError('Axisymmetric results require nonnegative radius in the x-y plane.')
     allowed = {3: 2} if zone.ndime == 2 else {5: 3, 9: 4}
     ids = np.asarray(sorted({i for cell in marker.cells for i in cell[1:]}), dtype=np.int64)
     index = {n: j for j, n in enumerate(ids)}
@@ -76,7 +76,7 @@ def _normals(grid, zone, marker, axis):
         face = tuple(sorted(nodes))
         if (len(nodes) != allowed.get(kind) or len(set(nodes)) != len(nodes) or
                 min(nodes) < 0 or max(nodes) >= len(xyz) or face in seen):
-            raise ValueError('Invalid or repeated SU2 boundary facet.')
+            raise ValueError('Invalid or repeated boundary facet.')
         seen.add(face)
         owner = _owner(grid, nodes)
         p = xyz[nodes]
@@ -84,7 +84,7 @@ def _normals(grid, zone, marker, axis):
         if kind == 3:
             dx, dy, dz = (p[1] - p[0]) / 2
             if dz:
-                raise ValueError('A 2D SU2 boundary must lie in the x-y plane.')
+                raise ValueError('A 2D boundary must lie in the x-y plane.')
             parts = np.array([[-dy, dx, 0.], [-dy, dx, 0.]])
             if axis:
                 for a, b in (nodes, nodes[::-1]):
@@ -155,18 +155,22 @@ def geometry(window, region, blocks, marker):
     return MarkerGeometry(ids, area, normal, mass, volume, basis)
 
 
-def _kind(window, options, region):
+def _kind(window, options, region, why=None):
+    """'mass' or 'volume'. ``why``: a list that takes the reason of the automatic choice."""
     field = str(options.get('field') or 'auto').strip()
     if field in ('mass', 'massFlowRate'):
         return 'mass'
     if field in ('volume', 'volumeFlowRate'):
         return 'volume'
-    if field not in ('auto', 'phi'):  # 'phi' is the choice older projects saved
-        raise ValueError('Choose mass or volume flow from the SU2 point solution.')
+    if field not in ('auto', 'phi', 'automatic'):  # the last two are what older projects saved
+        raise ValueError('Choose mass or volume flow from the point solution.')
     session = getattr(getattr(window, 'su2_document', None), 'session', None)
-    solver = ''
+    solver, density = '', 'CONSTANT'
     try:
-        solver = str(run_units.run_of(window, region).case.value('SOLVER'))
+        ran = run_units.run_of(window, region).case
+        solver = str(ran.value('SOLVER'))
+        if solver.startswith('INC_'):
+            density = str(ran.value('INC_DENSITY_MODEL'))
     except run_units.Unknown:
         pass    # An imported result. The open project says which flow SU2 solves.
     if not solver and session:
@@ -177,11 +181,19 @@ def _kind(window, options, region):
             scope = f'zone:{zone.zone_id}'
         if scope in case.scopes() and case.is_set('SOLVER', scope):
             solver = str(case.get('SOLVER', scope).value)
+            if solver.startswith('INC_'):
+                density = str(case.get('INC_DENSITY_MODEL', scope).value or 'CONSTANT')
+    why = [] if why is None else why
     if solver.startswith('INC_'):
+        if density != 'CONSTANT':
+            why.append('Automatic took mass flow: the density changes with temperature or mixture.')
+            return 'mass'
+        why.append('Automatic took volume flow: the density is constant.')
         return 'volume'
     if solver in ('EULER', 'NAVIER_STOKES', 'RANS', 'NEMO_EULER', 'NEMO_NAVIER_STOKES'):
+        why.append('Automatic took mass flow: the flow is compressible.')
         return 'mass'
-    raise ValueError('Choose mass or volume flow explicitly for this SU2 configuration.')
+    raise ValueError('Choose mass or volume flow explicitly for this case settings.')
 
 
 def _markers(zone, options, qc):
@@ -190,7 +202,7 @@ def _markers(zone, options, qc):
     for token in qc.words(options.get('patches')):
         name = token if token in available else unquote(token.removeprefix('boundary:'), errors='strict')
         if name not in available:
-            raise ValueError(f'No non-empty boundary named {name} in the selected SU2 zone.')
+            raise ValueError(f'No non-empty boundary named {name} in the selected zone.')
         if name in selected:
             raise ValueError('Choose distinct boundaries for the flux report.')
         selected.append(name)
@@ -203,9 +215,10 @@ def _markers(zone, options, qc):
 
 def _compute(window, options, over_time, qc):
     if str(options.get('displayUnit') or '').strip():
-        raise ValueError('Clear the display unit. SU2 flow units depend on the loaded solution.')
+        raise ValueError('Clear the display unit. Flow units depend on the loaded solution.')
     region = quantity_times.region(window, options)
-    kind = _kind(window, options, region)
+    why = []
+    kind = _kind(window, options, region, why)
     markers = _markers(_zone(window, region), options, qc)
     include_net = qc.flag(options.get('includeNet'), True)
     labels = markers + (['Net'] if include_net else [])
@@ -231,7 +244,7 @@ def _compute(window, options, over_time, qc):
         if stamp is not None:
             series.append([time, *values])
     title = f'{kind.capitalize()} flow'
-    notes = [f'{region} · Values as SU2 stores them, {geo.basis}. Positive flux enters the zone.',
+    notes = [*why, f'{region} · Values as the solver stores them, {geo.basis}. Positive flux enters the zone.',
              'Boundary vertex normals use the selected mesh coordinates and the loaded flow velocity.',
              *run_units.axis_note(window, region, _zone(window, region).ndime)]
     if getattr(window.su2_solution, 'moving', False):
@@ -257,7 +270,8 @@ def _compute(window, options, over_time, qc):
     if series and (over_time or result.computedOverTime):
         result.seriesHeaders = ['Time', *labels]
         result.seriesUnits = ['s'] + [unit]*len(labels)
-        result.series = series
+        from .quantity_field_units import scaled
+        result.series = scaled(result, series, uniform=True)
     return result
 
 

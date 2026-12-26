@@ -42,6 +42,9 @@ PAGES = (
     'MENU_SOLUTION_NUMERICAL_CONDITIONS', 'MENU_SOLUTION_MONITORS', 'MENU_SOLUTION_FUNCTION_OBJECTS',
     'MENU_SOLUTION_EXPRESSIONS', 'MENU_SOLUTION_INITIALIZATION', 'MENU_SOLUTION_RUN_CONDITIONS',
     'MENU_SOLUTION_RUN',
+    'MENU_OPTIMIZATION_OBJECTIVES', 'MENU_OPTIMIZATION_CONSTRAINTS', 'MENU_OPTIMIZATION_DESIGN_VARIABLES',
+    'MENU_OPTIMIZATION_FFD_BOXES', 'MENU_OPTIMIZATION_ADJOINT', 'MENU_OPTIMIZATION_SETTINGS',
+    'MENU_OPTIMIZATION_RUN', 'MENU_OPTIMIZATION_HISTORY',
     'MENU_RESULTS_SCAFFOLDS', 'MENU_RESULTS_GRAPHICS', 'MENU_RESULTS_SCENES', 'MENU_RESULTS_IMAGES',
     'MENU_RESULTS_REPORTS', 'MENU_RESULTS_PLOTS', 'MENU_RESULTS_DISPLAY_STATES', 'MENU_RESULTS_VIEW_SETTINGS',
     'MENU_RESULTS_ANIMATIONS',
@@ -128,7 +131,7 @@ class WindowCommandHost:
     def _idle(self, w):
         if self._state['state'] == 'running':
             raise Busy(f'{self._state["action"]} is running', reason='project_action')
-        if getattr(w, '_fileActionsDisabled', None):
+        if getattr(w, '_fileActionsDisabled', None) or getattr(w, '_closeRunning', False):
             raise Busy('a project switch is running', reason='project_switch')
         if self.loading():
             raise Busy(LOADING, reason='project_loading')
@@ -264,6 +267,9 @@ class WindowCommandHost:
             raise NotFound(f'{target.parent} is not a folder', reason='no_such_folder')
         if (problem := mw.projectPathError(target)) is not None:
             raise PreconditionFailed(problem, reason='bad_project_path')
+        from su2flow_ui.core_utils.project_path_check import insideProjectError
+        if (problem := insideProjectError(target)) is not None:
+            raise PreconditionFailed(problem, reason='inside_project')
         self._savedOrDiscarded(w, discard_unsaved)
 
         async def run():

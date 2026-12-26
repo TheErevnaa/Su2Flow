@@ -56,9 +56,22 @@ class AsyncMessageBox:
 
     def _finished(self, result: int):
         if not self._future.cancelled():
-            self._future.set_result(result)
+            self._future.set_result(result or escapeAnswer(self._mbox))
 
         self._messageBoxes.discard(self)
+
+
+def escapeAnswer(box):
+    """What the ✕ of the window and the Esc key mean: the only button, else Cancel, else No. Qt reports 0 for them,
+    which is none of the buttons that were offered."""
+    buttons = box.buttons()
+    if len(buttons) != 1:
+        for role in (QMessageBox.ButtonRole.RejectRole, QMessageBox.ButtonRole.NoRole):
+            found = [b for b in buttons if box.buttonRole(b) == role]
+            if len(found) == 1:
+                buttons = found
+                break
+    return box.standardButton(buttons[0]).value if len(buttons) == 1 else 0
 
 
 def showWarning(parent, title: str, text: str):

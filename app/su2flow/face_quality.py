@@ -10,7 +10,7 @@ BATCH = 16384
 
 ANGLE_NOTE = (
     'The internal face angle measures how far the line joining cell centres deviates '
-    'from the face normal. Ideally it is 0°. SU2 Orthogonality is an area-weighted '
+    'from the face normal. Ideally it is 0°. Orthogonality is an area-weighted '
     'angle on dual control volumes. Ideally it is 90°. The two angles need not add up to 90°.'
 )
 

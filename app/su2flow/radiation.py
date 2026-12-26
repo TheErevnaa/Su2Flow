@@ -46,13 +46,13 @@ def audit(case,scope='master'):
         try:
             v=check_number(key,get(key))
             if key=='ABSORPTION_COEFF' and v<.01:
-                notes.append('SU2 floors absorption at 0.01 in CRadSolver and 0.001 in radiation numerics.')
+                notes.append('The solver floors absorption at 0.01 in CRadSolver and 0.001 in radiation numerics.')
         except ValueError as exc:
             errors.append(str(exc))
     seen=set()
     for row in get(EMISSION) or ():
         if row.marker in seen:
-            errors.append(f'Duplicate emissivity for {row.marker}. SU2 uses the first entry.')
+            errors.append(f'Duplicate emissivity for {row.marker}. The solver uses the first entry.')
         seen.add(row.marker)
         try:
             check_number(EMISSION,row.values[0])

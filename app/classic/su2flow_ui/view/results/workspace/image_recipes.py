@@ -47,6 +47,7 @@ from su2flow_ui.base.render.image_recipes_store import (  # noqa: E402,F401
     cameraKey, fieldKey, nearestCamera, nextImageName, now, parseSize, planeOf, runAsync, sizeText,
     timePlaces)
 from su2flow_ui.base.render.image_recipes_store import resolveTime as _resolveTimeIn  # noqa: E402
+from su2flow.unit_label import with_unit
 
 # user presets ("Save as preset..."), same shape as images_page.PRESETS entries
 USER_PRESETS: dict = {}
@@ -147,7 +148,6 @@ class RecipeEditor(QGroupBox):
         self.offBox.setObjectName('results.images.recipe.off')
         self.offBox.setRange(-1.0e9, 1.0e9)
         self.offBox.setSingleStep(0.5)
-        self.offBox.setSuffix(' m')
         self.offAxis = QLabel()
         self.offAxis.setObjectName('results.images.recipe.offAxis')
         offRow = QWidget()
@@ -167,7 +167,7 @@ class RecipeEditor(QGroupBox):
         form.addRow('Graphic', self.graphicBox)
         form.addRow('Field', self.fieldBox)
         form.addRow('Plane', self.planeBox)
-        form.addRow('Position', offRow)
+        form.addRow(with_unit('Position', 'm'), offRow)
         form.addRow('Time', self.timeBox)
         form.addRow('Colour scale', self.cmapBox)
         form.addRow('Camera', self.viewBox)

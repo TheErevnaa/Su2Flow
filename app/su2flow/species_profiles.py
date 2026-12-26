@@ -51,7 +51,7 @@ def opened_name(case, scope='master'):
     zones = list(case.zone_scopes())
     if zones:
         if scope not in zones:
-            raise ValueError('Choose the zone that reads the profile. SU2 adds its number to the file name.')
+            raise ValueError('Choose the zone that reads the profile. The solver adds its number to the file name.')
         name += f'_{zones.index(scope)}'
     elif value('MULTIZONE') is True:        # one zone: CConfig.hpp 6056
         name += '_0'
@@ -68,7 +68,7 @@ def configured_name(case, scope, path):
         stem = stem[:-4] if stem.endswith(ending) else stem
     suffix = marks[len(stem):]+'.dat'
     if not path.endswith(suffix):
-        raise ValueError(f'SU2 adds {suffix} to the name in this case. Name the file so that it ends with {suffix}.')
+        raise ValueError(f'The solver adds {suffix} to the name in this case. Name the file so that it ends with {suffix}.')
     return path[:-len(suffix)]+'.dat'
 
 
@@ -78,13 +78,13 @@ def layouts(case, scope, ndim):
         return case.get(key, scope).value
     solver, model, scalars = value('SOLVER'), value('KIND_TURB_MODEL'), value('KIND_SCALAR_MODEL')
     if solver not in COMPRESSIBLE+INCOMPRESSIBLE:
-        raise ValueError(f'SU2 8.6.0 reads inlet profiles for finite-volume flow only, not SOLVER= {solver}.')
+        raise ValueError(f'The solver reads inlet profiles for finite-volume flow only, not SOLVER= {solver}.')
     if value('SYSTEM_MEASUREMENTS') != 'SI':
-        raise ValueError('Use SI units. The US template of SU2 mixes units between columns.')
+        raise ValueError('Use SI units. The US template of the solver mixes units between columns.')
     if ndim not in (2, 3):
         raise ValueError('The mesh needs two or three dimensions.')
     if value('INLET_INTERPOLATION_FUNCTION') != 'NONE':
-        raise ValueError('Set INLET_INTERPOLATION_FUNCTION= NONE. With interpolation SU2 8.6.0 drops the species columns '
+        raise ValueError('Set INLET_INTERPOLATION_FUNCTION= NONE. With interpolation drops the species columns '
                          '(CorrectedInletValues, C1DInterpolation.cpp 157), and this check covers matched nodes only.')
     if model not in TURBULENCE:
         raise ValueError(f'The profile columns of KIND_TURB_MODEL= {model} are not known.')
@@ -114,18 +114,18 @@ def layouts(case, scope, ndim):
     else:
         kinds = [value('INLET_TYPE')]*len(subsonic)
     if supersonic and solver.startswith('NEMO'):
-        raise ValueError('SU2 8.6.0 ignores profiles on NEMO supersonic inlets. It keeps the values of MARKER_SUPERSONIC_INLET '
+        raise ValueError('The solver ignores profiles on NEMO supersonic inlets. It keeps the values of MARKER_SUPERSONIC_INLET '
                          '(CNEMOEulerSolver.cpp, BC_Supersonic_Inlet).')
     result = []
     for record, kind in [*zip(subsonic, kinds), *((r, 'SUPERSONIC') for r in supersonic)]:
         if kind not in FLOW:
-            raise ValueError(f'SU2 8.6.0 has no profile columns for the inlet type {kind} on {record.marker}.')
+            raise ValueError(f'The solver has no profile columns for the inlet type {kind} on {record.marker}.')
         vector = 'VELOCITY' if kind == 'SUPERSONIC' else 'NORMAL'
         unit, rule = ('m/s', 'finite') if kind == 'SUPERSONIC' else ('direction', 'finite')
         result.append(Layout(record.marker, kind, (*(Column(*c) for c in FLOW[kind]),
                       *(Column(f'{vector}-{a}', unit, rule) for a in 'XYZ'[:ndim]), *extra)))
     if not result:
-        raise ValueError('Add an inlet to MARKER_INLET or MARKER_SUPERSONIC_INLET first. SU2 fills no other boundary from this file.')
+        raise ValueError('Add an inlet to MARKER_INLET or MARKER_SUPERSONIC_INLET first. The solver fills no other boundary from this file.')
     if len({r.marker for r in result}) != len(result):
         raise ValueError('An inlet is listed twice.')
     return result
@@ -146,12 +146,12 @@ def notes(case, scope):
     if value('INLET_USE_NORMAL') and _list(value('MARKER_INLET')):
         result.append('INLET_USE_NORMAL can replace the direction columns with the boundary normal.')
     if value('KIND_SCALAR_MODEL') == 'FLAMELET':
-        result.append('SU2 replaces the ENTHALPYTOT column on every inlet with one value per boundary '
+        result.append('The solver replaces the ENTHALPYTOT column on every inlet with one value per boundary '
                       '(CSpeciesFlameletSolver.cpp, BC_Inlet).')
     if value('KIND_SCALAR_MODEL') not in (None, 'NONE') and _list(value('MARKER_RIEMANN')):
         result.append('With a profile, Riemann inlets take the composition of SPECIES_INIT, not MARKER_INLET_SPECIES.')
     if value('KIND_TRANS_MODEL') not in (None, 'NONE'):
-        result.append('The file has no transition columns. SU2 keeps the freestream values and scales them as if they were read '
+        result.append('The file has no transition columns. The solver keeps the freestream values and scales them as if they were read '
                       'from the file (CTransLMSolver.cpp 431). Use a dimensional flow setup.')
     if str(value('SOLVER')).startswith('NEMO'):
         result.append('The file has no columns for the NEMO gas composition.')
@@ -225,7 +225,7 @@ def parse(text):
     if any(line.strip() for line in lines[at:]):
         raise ValueError(f'Line {at+1} and later hold data that no boundary counts. Check NMARK= and NROW=.')
     if len(titled) > 1:
-        raise ValueError('Give every boundary a "# COORD" line or none. SU2 keeps one setting for the whole file.')
+        raise ValueError('Give every boundary a "# COORD" line or none. The solver keeps one setting for the whole file.')
     return result
 
 
@@ -246,7 +246,7 @@ def check(items, data, ndim, zone, tolerance):
         raise ValueError('INLET_MATCHING_TOLERANCE must be positive.')
     absent = [r.marker for r in items if r.marker not in data]
     if absent:
-        raise ValueError(f"The file has no data for {', '.join(absent)}. SU2 leaves the flow values of a missing inlet at zero.")
+        raise ValueError(f"The file has no data for {', '.join(absent)}. The solver leaves the flow values of a missing inlet at zero.")
     result = []
     for layout in items:
         rows, width = data[layout.marker], ndim+len(layout.columns)

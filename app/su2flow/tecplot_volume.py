@@ -35,19 +35,19 @@ def recognized(path, raw):
 
 def _header(stream):
     if stream.readline(128).rstrip(b"\r\n") != TITLE:
-        raise ValueError("Expected the SU2 Tecplot ASCII visualization header.")
+        raise ValueError("Expected the Tecplot ASCII visualization header.")
     fields = stream.readline(1 << 20).rstrip(b"\r\n")
     zone = ZONE.fullmatch(stream.readline(1024).rstrip(b"\r\n"))
     if not VARIABLES.fullmatch(fields) or not zone:
-        raise ValueError("Expected an SU2 POINT-packed Tecplot ASCII volume with quoted variables.")
+        raise ValueError("Expected a POINT-packed Tecplot ASCII volume with quoted variables.")
     names = re.findall(r'"([^"]+)"', fields.decode("utf8"))
     if any(
         name.strip() != name or name.casefold() in {"pointid", "vtkghosttype"} for name in names
     ) or len(set(names)) != len(names):
-        raise ValueError("Duplicate or ambiguous SU2 Tecplot field names.")
+        raise ValueError("Duplicate or ambiguous Tecplot field names.")
     stamp = zone[1].decode("ascii") if zone[1] else None
     if stamp is not None and (not math.isfinite(float(stamp)) or format(float(stamp), ".6g") != stamp):
-        raise ValueError("Invalid SU2 Tecplot solution time.")
+        raise ValueError("Invalid Tecplot solution time.")
     return names, int(zone[2]), int(zone[3]), 2 if zone[4] == b"FEQUADRILATERAL" else 3, stamp
 
 
@@ -96,11 +96,11 @@ def _topology(stream, zone):
             raise ValueError("Tecplot connectivity differs from the active mesh.")
         kind = cell[0]
         if row != tuple(ids[j] for j in PADDING[kind]):
-            raise ValueError("Invalid SU2 Tecplot element padding or shape.")
+            raise ValueError("Invalid Tecplot element padding or shape.")
         if ids != tuple(cell[1:]) and _edges(kind, ids) != _edges(kind, cell[1:]):
             raise ValueError("Tecplot element edges differ from the active mesh.")
     if stream.read(1):
-        raise ValueError("Unexpected records after SU2 Tecplot volume connectivity.")
+        raise ValueError("Unexpected records after Tecplot volume connectivity.")
 
 
 def attached(raw, base, zone, solver=None):
@@ -113,14 +113,14 @@ def attached(raw, base, zone, solver=None):
     names, n, m, dim, _ = _header(stream)
     coords = list("xyz"[:dim])
     if dim != zone.ndime or names[:dim] != coords or "z" in names[dim:] or len(names) <= dim:
-        raise ValueError("Expected coordinates and point fields for the selected SU2 volume dimension.")
+        raise ValueError("Expected coordinates and point fields for the selected volume dimension.")
     if n != len(zone.points) or m != len(zone.elements) or n == 0 or m == 0:
         raise ValueError("Tecplot volume point or element count differs from the active mesh.")
     # The writer uses scientific notation with six fractional digits and a tab
     # after each field. Reject truncated data before allocating the value matrix.
     width = len(names)
     if len(raw) - stream.tell() < n * width * 13:
-        raise ValueError("Incomplete SU2 Tecplot point records.")
+        raise ValueError("Incomplete Tecplot point records.")
     values = np.empty((n, width), dtype=float)
     for i in range(n):
         tokens = stream.readline(24 * width + 4).split()
@@ -128,13 +128,13 @@ def attached(raw, base, zone, solver=None):
             raise ValueError(f"Invalid or incomplete Tecplot point record {i+1}.")
         values[i] = tokens
         if b"e-324" in b" ".join(tokens) and any(float(t) == 0 for t in tokens if t.endswith(b"e-324")):
-            raise ValueError("Underflow in SU2 Tecplot point data.")
+            raise ValueError("Underflow in Tecplot point data.")
     if not np.isfinite(values).all():
-        raise ValueError("Nonfinite SU2 Tecplot field value.")
+        raise ValueError("Nonfinite Tecplot field value.")
     points = values[:, :dim]
     reference = vtk_to_numpy(base.GetPoints().GetData())[:, :dim]
     if len(np.unique(points, axis=0)) != n:
-        raise ValueError("Ambiguous coordinates at SU2 Tecplot writer precision.")
+        raise ValueError("Ambiguous coordinates at Tecplot writer precision.")
     for i in range(dim):
         encoded = np.fromiter((float(format(x, ".6e")) for x in reference[:, i]), float, count=n)
         if not np.array_equal(points[:, i], encoded):

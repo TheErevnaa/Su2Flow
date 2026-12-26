@@ -11,6 +11,7 @@ from core.su2model.objects.boundary import COMPANIONS,KIND_BY_KEY,KIND_BY_NAME,K
 from . import boundary_form as form
 from .operating import FLOW,INC,energy
 
+ZONE_COPY_PAGES=('models','numerical_conditions','initialization')
 MOTION=('GRID_MOVEMENT','MOTION_ORIGIN','ROTATION_RATE','TRANSLATION_RATE')
 EDITORS={'advanced':'MGLEVEL','linear_solvers':'LINEAR_SOLVER','scheme_overrides':'CONV_NUM_METHOD_FLOW',
          'relaxation_overrides':'CFL_NUMBER'}
@@ -48,13 +49,13 @@ def mesh_zones(window,scope):
     """The mesh zones that one configuration describes."""
     import su2_results
     if not su2_results.active(window):
-        raise ValueError('Load an SU2 mesh in this project first.')
+        raise ValueError('Load a mesh in this project first.')
     zones=window.su2_geometry[1].zones
     scopes=list(window.su2_document.session.case.zone_scopes())
     if scope=='master':
         return list(zones)
     if len(scopes)!=len(zones):
-        raise ValueError('Link one SU2 configuration to each mesh zone in Manage SU2 zones first.')
+        raise ValueError('Link one case settings file to each mesh zone in Manage zones first.')
     return [zones[scopes.index(scope)]]
 
 
@@ -82,7 +83,7 @@ def copy_plan(session,scope,source,targets,names):
         raise ValueError('Name each target marker once.')
     owner,values=form.condition(session,scope,source)
     if not values or values['kind'] not in KIND_BY_NAME:
-        raise ValueError(f'Set an SU2 condition on {source} first.')
+        raise ValueError(f'Set a boundary condition on {source} first.')
     kind=KIND_BY_NAME[values['kind']]
     if kind.partner:
         raise ValueError(kind.label+' joins two markers and cannot be copied.')
@@ -148,7 +149,7 @@ def reset_type(session,scope,marker,handoff):
                          'boundary settings.' if paired else f'{marker} is not in the FoamMesh file.')
     key=roles[marker]
     if not key:
-        raise ValueError(f'The FoamMesh file gives {marker} no type that maps to one SU2 condition.')
+        raise ValueError(f'The FoamMesh file gives {marker} no type that maps to one boundary condition.')
     kind=KIND_BY_KEY[key]
     before=form.caption(session,scope,marker)
     _,held=form.condition(session,scope,marker)
@@ -166,9 +167,12 @@ def reset_type(session,scope,marker,handoff):
 
 # -------------------------------------------------------------------- zones
 def zone_keys(session):
+    """The settings pages of a zone. Materials, boundaries and file names are never copied."""
     pages={p.id:[e.key for panel in p.panels for g in panel.groups for e in g.items]
-           for section in session.nav.sections for p in section.pages if p.id in ('zone_conditions','materials')}
-    return list(dict.fromkeys((*pages['zone_conditions'],*MOTION,*pages['materials'])))
+           for section in session.nav.sections for p in section.pages}
+    never=set(pages['materials'])|set(pages['boundary_conditions'])|{'SOLVER'}
+    keys=(*pages['zone_conditions'],*MOTION,*(k for name in ZONE_COPY_PAGES for k in pages[name]))
+    return [k for k in dict.fromkeys(keys) if k not in never and not k.startswith('MARKER_') and 'FILENAME' not in k]
 
 
 def same(first,second):
@@ -182,7 +186,7 @@ def zone_plan(session,source,target):
     case=session.case
     zones=list(case.zone_scopes())
     if len(zones)<2:
-        raise ValueError('SU2 8.6.0 meshes carry no cell zones. Copying needs a case with two or more zone configurations.')
+        raise ValueError('The solver meshes carry no cell zones. Copying needs a case with two or more zone configurations.')
     for name in (source,target):
         if name not in zones:
             raise ValueError(f'{name!r} is not a zone configuration. Use '+', '.join(zones)+'.')
@@ -206,14 +210,14 @@ def zone_plan(session,source,target):
 def zone_copy(session,source,target):
     plan=zone_plan(session,source,target)
     if not plan['changes']:
-        raise ValueError('Both zones already have the same conditions and materials.')
+        raise ValueError('Both zones already have the same settings.')
     def change(case):
         for row in plan['changes']:
             if row['after'] is None:
                 case.unset(row['key'],target)
             else:
                 session.write_field(case,row['key'],row['after'],target,True)
-    session.edit('copy zone conditions '+source,change)
+    session.edit('copy zone settings '+source,change)
     return plan
 
 
@@ -243,7 +247,7 @@ def from_boundary(session,scope,marker,dimension):
         raise ValueError('Choose an Euler, Navier-Stokes or RANS flow solver first.')
     owner,record=form.condition(session,scope,marker)
     if not record or not record['kind']:
-        raise ValueError(f'Set an SU2 condition on {marker} first.')
+        raise ValueError(f'Set a boundary condition on {marker} first.')
     kind=record['kind']
     if kind not in ('inlet','supersonic_inlet'):
         raise ValueError(f'{form.caption(session,scope,marker)} does not define a flow state. Choose an inlet marker.')
@@ -262,7 +266,7 @@ def from_boundary(session,scope,marker,dimension):
                 vector=[float(record['b'])*x/size for x in direction]
                 values['INC_VELOCITY_INIT']=group(vector+[0.]*(3-dimension))
         else:
-            notes.append('SU2 solves the velocity of a pressure inlet from the interior pressure, so none is proposed.'
+            notes.append('The solver computes the velocity of a pressure inlet from the interior pressure, so none is proposed.'
                          if choice=='PRESSURE_INLET' else 'Choose the inlet type of this marker first.')
         if choice in ('VELOCITY_INLET','PRESSURE_INLET'):
             if energy(case,scope)[0]:
@@ -271,7 +275,7 @@ def from_boundary(session,scope,marker,dimension):
                 notes.append('The energy equation is off, so the inlet temperature is not used.')
     elif kind=='inlet':
         # CEulerSolver.cpp:7227-7400: static state and speed come from the interior solution.
-        notes.append('SU2 solves the static state of a compressible inlet from the interior flow, '
+        notes.append('The solver computes the static state of a compressible inlet from the interior flow, '
                      'so no pressure, temperature or Mach number is proposed.')
     elif solver in INC:
         raise ValueError('A supersonic inlet does not act with an incompressible solver.')
@@ -310,7 +314,7 @@ def supersonic(get,record,dimension,notes,solver):
     else:
         raise ValueError(f'The speed of sound of {model} needs its own equation of state. Enter the free stream yourself.')
     if get('FREESTREAM_OPTION')!='TEMPERATURE_FS':
-        raise ValueError('Set FREESTREAM_OPTION to TEMPERATURE_FS first. SU2 replaces the temperature otherwise.')
+        raise ValueError('Set FREESTREAM_OPTION to TEMPERATURE_FS first. The solver replaces the temperature otherwise.')
     temperature,pressure=float(record['temperature']),float(record['pressure'])
     velocity=[float(x) for x in record['velocity'][:dimension]]
     speed=sqrt(sum(x*x for x in velocity))
@@ -327,7 +331,7 @@ def supersonic(get,record,dimension,notes,solver):
         result['SIDESLIP_ANGLE']=text(degrees(asin(max(-1.,min(1.,velocity[1]/speed)))))
     if solver!='EULER' and get('INIT_OPTION')=='REYNOLDS':
         # CEulerSolver.cpp:960-983
-        notes.append('INIT_OPTION is REYNOLDS, so SU2 computes the free-stream pressure from REYNOLDS_NUMBER. '
+        notes.append('INIT_OPTION is REYNOLDS, so the solver computes the free-stream pressure from REYNOLDS_NUMBER. '
                      'The inlet pressure is not proposed.')
     else:
         result['FREESTREAM_PRESSURE']=text(pressure)
@@ -360,11 +364,11 @@ def duplicate(session,scope,ident,name=None,context=None):
     rows=[list(r) for r in read(spec,held.raw)] if held.is_set and held.value else []
     index=next((i for i,r in enumerate(rows) if r[0]==ident),None)
     if index is None:
-        raise ValueError(f'{ident} is not a custom output. SU2 writes a built-in history field once, so only '
+        raise ValueError(f'{ident} is not a custom output. The solver writes a built-in history field once, so only '
                          'CUSTOM_OUTPUTS records can be duplicated'+
                          (' ('+', '.join(r[0] for r in rows)+').' if rows else '. This case has none.'))
     if rows[index][1]=='Macro':
-        raise ValueError(f'{ident} is a macro. SU2 does not report it as a monitor.')
+        raise ValueError(f'{ident} is a macro. The solver does not report it as a monitor.')
     history=case.get('HISTORY_OUTPUT',scope)
     keys=[str(k) for k in history.value] if history.is_set and isinstance(history.value,(tuple,list)) else []
     taken={r[0].casefold() for r in rows}|{k.casefold() for k in keys}|reserved(case,scope)
@@ -394,8 +398,8 @@ def duplicate(session,scope,ident,name=None,context=None):
 # ---------------------------------------------------------------- contracts
 SCOPE=dict(type='string',nullable=False,description='Configuration: master, or a zone identifier from the case zones.')
 CONFIRM=dict(type='boolean',nullable=False,required_for_action=True,description='Set true to proceed.')
-SOURCE=dict(type='string',nullable=False,description='Exact SU2 marker whose condition is copied.')
-TARGETS=dict(type='array',nullable=False,description='Exact SU2 markers that receive the condition.',
+SOURCE=dict(type='string',nullable=False,description='Exact boundary whose condition is copied.')
+TARGETS=dict(type='array',nullable=False,description='Exact boundaries that receive the condition.',
              schema=dict(type='array',minItems=1,uniqueItems=True,items=dict(type='string')))
 ZONE=dict(type='string',nullable=False)
 
@@ -480,6 +484,11 @@ def commands(window):
         check_scope(session,scope)
         return await open_editor(window,editor,scope)
 
+    async def motion_open(scope='master'):
+        session=session_of(window)
+        check_scope(session,scope)
+        return await open_motion(window,scope)
+
     def monitor_duplicate(id,name=None,scope='master'):
         session=session_of(window)
         check_scope(session,scope)
@@ -501,7 +510,7 @@ def commands(window):
         'boundary.type.reset':contract(type_reset,
             result('Condition before and after the FoamMesh type is restored.',marker=TEXT,before=TEXT,condition=TEXT,
                    changed=dict(type='boolean'),also_removes=dict(type='array',items=TEXT)),
-            marker=dict(type='string',nullable=False,description='Exact SU2 marker filled from a FoamMesh file.'),
+            marker=dict(type='string',nullable=False,description='Exact boundary filled from a FoamMesh file.'),
             scope=SCOPE,confirm=CONFIRM),
         'cell_zones.condition.copy_plan':contract(condition_plan,ZONED,
             source=zone('Zone identifier whose sources, motion and materials are read.'),
@@ -513,12 +522,14 @@ def commands(window):
             result('Initial values the marker record determines. Nothing is written unless apply is true.',
                    boundary=TEXT,scope=TEXT,condition_scope=TEXT,values=dict(type='object',additionalProperties=TEXT),
                    changes=ROWS,notes=dict(type='array',items=TEXT),applied=dict(type='boolean')),
-            boundary=dict(type='string',nullable=False,description='Exact SU2 inlet or supersonic inlet marker.'),
+            boundary=dict(type='string',nullable=False,description='Exact inlet or supersonic inlet marker.'),
             scope=SCOPE,apply=dict(type='boolean',nullable=False,description='Write the values as one undo step.')),
         'numerics.editor.open':contract(editor_open,
             result('Editor shown on the Numerical Conditions page.',editor=TEXT,key=TEXT,scope=TEXT),
             editor=dict(type='string',nullable=False,choices=list(EDITORS),description='Group of numerical settings.'),
             scope=SCOPE),
+        'dynamic_mesh.motion_definition.open':contract(motion_open,
+            result('Window shown for the Dynamic Mesh page.',window=TEXT,scope=TEXT),scope=SCOPE),
         'results.monitors.duplicate':contract(monitor_duplicate,
             result('New custom output.',id=TEXT,source=TEXT,operation=TEXT,in_history=dict(type='boolean'),
                    warnings=dict(type='array',items=TEXT)),
@@ -538,15 +549,32 @@ def commands(window):
 
 async def open_editor(window,editor,scope):
     if editor=='region_numerics':
-        raise ValueError('SU2 8.6.0 keeps numerics per zone configuration. Use one of '+', '.join(EDITORS)+
+        raise ValueError('The solver keeps numerics per zone configuration. Use one of '+', '.join(EDITORS)+
                          ' with the scope of that zone.')
     if editor not in EDITORS:
         raise ValueError('Choose '+', '.join(EDITORS)+'.')
+    panel=await open_panel(window,'MENU_SOLUTION_NUMERICAL_CONDITIONS','Numerical Conditions',scope)
+    key=editor_key(panel.document.session.case,scope,editor)
+    if not panel.reveal(key):
+        raise ValueError(key+' does not act with the current solver and models.')
+    return dict(editor=editor,key=key,scope=scope)
+
+
+async def open_motion(window,scope):
+    from .settings_window import show
+    panel=await open_panel(window,'MENU_SETUP_DYNAMIC_MESH','Dynamic Mesh',scope)
+    if show(panel,'motion_definition') is None:
+        raise ValueError('Mesh motion does not act with the current solver and models.')
+    return dict(window='motion_definition',scope=scope)
+
+
+async def open_panel(window,item,title,scope):
+    """Shows one outline page and returns its SU2 panel, set to one configuration."""
     import asyncio
     from su2flow_ui.view.main_window.navigator_view import MenuItem
     from .desktop_native import valid
     from .page_visits import reveal
-    menu=MenuItem.MENU_SOLUTION_NUMERICAL_CONDITIONS.value
+    menu=MenuItem[item].value
     window._navigatorView.setCurrentMenu(menu)
     for _ in range(60):        # the page change is a queued slot that may first ask to save the old page
         page=window._menuPages[menu].widget
@@ -557,14 +585,11 @@ async def open_editor(window,editor,scope):
             reveal(page)          # a narrow window minimises the settings sheet, and a hidden page builds no rows
         await asyncio.sleep(.05)
     else:
-        raise ValueError('Numerical Conditions did not open. Review the page that is open now.')
+        raise ValueError(title+' did not open. Review the page that is open now.')
     index=panel.scope.findData(scope)
     if index<0:
-        raise ValueError('That zone is not listed on Numerical Conditions.')
+        raise ValueError(f'That zone is not listed on {title}.')
     if index!=panel.scope.currentIndex():
         panel.scope.setCurrentIndex(index)
         panel.change_scope()
-    key=editor_key(panel.document.session.case,scope,editor)
-    if not panel.reveal(key):
-        raise ValueError(key+' does not act with the current solver and models.')
-    return dict(editor=editor,key=key,scope=scope)
+    return panel

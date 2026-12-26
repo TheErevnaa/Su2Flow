@@ -1,4 +1,4 @@
-"""Curved, bilinear and mixed native FEM cells (SU2 8.6.0).
+"""Curved, bilinear and mixed high-order cells (SU2 8.6.0).
 
 Triangles, quads, tetrahedra, hexes, prisms and pyramids of geometry degree 1 to
 3 with solutions of degree 1 to 5, in any conforming mixture.
@@ -208,16 +208,16 @@ def element(dim, index, order, kind, nodes):
     """Validate one native record. Returns (VTK type, geometry degree, solution degree, nodes)."""
     q, parent = kind // 100 + 1, kind % 100
     if parent not in ((5, 9) if dim == 2 else (10, 12, 13, 14)):
-        raise ValueError("Unsupported native FEM element type.")
+        raise ValueError("Unsupported high-order element type.")
     if order == 1:
         raise ValueError(
-            f"FEM element {index} has a P0 solution. SU2 8.6.0 divides by the solution degree when it "
+            f"FEM element {index} has a P0 solution. The solver divides by the solution degree when it "
             "places the samples (fem_standard_element.cpp 668), so it cannot write their coordinates."
         )
     if q not in (1, 2, 3) or order not in range(2, 7):
         raise ValueError(
             f"FEM element {index} is outside the checked range. Use geometry degree 1 to 3 with P1 through "
-            "P5 solutions. SU2 8.6.0 has no integration rule for curved tetrahedra above P5 with its "
+            "P5 solutions. The solver has no integration rule for curved tetrahedra above P5 with its "
             "default quadrature factor."
         )
     if len(nodes) != sample_count(parent, q) + 1 or nodes[-1] != index:
@@ -346,7 +346,7 @@ def parse(raw, dim, elements, points, markers):
                 if np.abs(here - there).max() > 1e-9 * scale:
                     raise ValueError(
                         f"FEM elements {other[2]} and {index} have geometry degrees {other[1]} and {q}, "
-                        "and their shared face has two different shapes. SU2 would run with a gap."
+                        "and their shared face has two different shapes. The solver would run with a gap."
                     )
         for key, point in zip(_keys(corners, fine[kind, p]), net[0] + values[kind, q, p] @ (net - net[0])):
             if key not in known_samples:
@@ -424,7 +424,7 @@ def parse(raw, dim, elements, points, markers):
             if ring not in exterior:
                 raise ValueError("Invalid curved FEM boundary face or orientation.")
             if exterior[ring][1] != q:
-                raise ValueError("SU2 needs boundary faces with the geometry degree of their volume element.")
+                raise ValueError("The solver needs boundary faces with the geometry degree of their volume element.")
             shown.extend(owned[exterior.pop(ring)[0]])
         rows.append((name, shown))
     if exterior:

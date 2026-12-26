@@ -172,7 +172,7 @@ def problem(solver, name, index=None, custom=(), flamelet=False):
     if needs(solver, name, index, custom, flamelet) is not None:
         return ''
     shown = name if index is None else f'{name}[{index}]'
-    text = f'reads {shown}, and SU2 has no history field with this name for {solver}.'
+    text = f'reads {shown}, and the solver has no history field with this name for {solver}.'
     if index is None and needs(solver, name, 0) is not None:
         return text + f' Add the number of the surface, for example {name}[0].'
     if index is not None and needs(solver, name, None, custom, flamelet) is not None:
@@ -180,7 +180,7 @@ def problem(solver, name, index=None, custom=(), flamelet=False):
     if needs(solver, name.upper(), index, custom, flamelet) is not None:
         return text + f' Names are case sensitive. Use {name.upper()}.'
     if re.fullmatch(r'(RMS|MAX|BGS)_(ADJ_)?(MOMENTUM|VELOCITY|STOCH_VAR)|MOMENT|FORCE', name):
-        return text + ' SU2 reads a hyphen as a minus sign, so a field with a hyphen in its name cannot be used in a formula.'
+        return text + ' the solver reads a hyphen as a minus sign, so a field with a hyphen in its name cannot be used in a formula.'
     return text
 
 

@@ -41,9 +41,9 @@ def setClearProvider(provider: Optional[Callable[[], Any]], legends: Optional[Ca
     _clearProvider, _legendProvider = provider, legends
 
 
-def addClearListener(listener: Callable[[], None]) -> None:
+def addClearListener(listener: Callable[[], None], first: bool = False) -> None:
     """`listener()` runs whenever CLEAR moves (a panel docked, floated, minimised)."""
-    _clearListeners.append(listener)
+    _clearListeners.insert(0 if first else len(_clearListeners), listener)
 
 
 def removeClearListener(listener: Callable[[], None]) -> None:
@@ -62,14 +62,31 @@ def clearChanged() -> None:
 def clearInViewport() -> Optional[Rect]:
     """CLEAR in the viewport's own pixels, for what sits on the canvas; None as
     `clearRects`."""
-    rects = clearRects()
+    rects = wholeRects()
     if rects is None:
         return None
     clear, viewport = rects
     return Rect(clear.x - viewport.x, clear.y - viewport.y, clear.w, clear.h)
 
 
+_partProvider: Optional[Callable[[], Any]] = None
+
+
+def setPartProvider(provider: Optional[Callable[[], Any]]) -> None:
+    """`provider()` returns the size (width, height) of the first part of a split view, or None."""
+    global _partProvider
+    _partProvider = provider
+
+
 def clearRects(legends: bool = False) -> Optional[tuple[Rect, Rect]]:
+    """`wholeRects`; while the view is split its first part, which lies between the panels, so all of it is free."""
+    size = _partProvider() if _partProvider is not None else None
+    if size is None:
+        return wholeRects(legends)
+    return Rect(0, 0, *size), Rect(0, 0, *size)
+
+
+def wholeRects(legends: bool = False) -> Optional[tuple[Rect, Rect]]:
     """`(clear, viewport)` from the installed provider, or None.
 
     None means: no shell, Classic, or an unusable rectangle, so callers must
@@ -107,12 +124,12 @@ class ViewportFraming:
     def __init__(self, fillFraction: float = FILL_FRACTION):
         self._fill = fillFraction
 
-    def fit(self, renderer: Any, clear: Rect, viewport: Rect) -> None:
+    def fit(self, renderer: Any, clear: Rect, viewport: Rect, bounds=None) -> None:
         from su2flow_ui.base.render import camera_lens
         # R11.26: the camera moves, the lens stays (camera.Zoom changed the view
         # angle with every fit). The corners of the bounds fill CLEAR, so a long
         # domain is not drawn as small as the sphere around it.
-        if not camera_lens.fitBounds(renderer, renderer.ComputeVisiblePropBounds(),
+        if not camera_lens.fitBounds(renderer, bounds or renderer.ComputeVisiblePropBounds(),
                                      self._fill * clear.w / viewport.w, self._fill * clear.h / viewport.h):
             renderer.ResetCamera()
         self.recentre(renderer, clear, viewport)
@@ -124,9 +141,14 @@ class ViewportFraming:
     def resetForExport(self, renderer: Any):
         return _exportReset(renderer)
 
+    def fitForExport(self, renderer: Any, bounds):
+        """The view for a picture that fits the model (picture_fit); the camera comes back afterwards."""
+        from su2flow_ui.view.results.graphics import picture_fit
+        return _exportReset(renderer, lambda: picture_fit.place(renderer, bounds))
+
 
 @contextmanager
-def _exportReset(renderer: Any):
+def _exportReset(renderer: Any, place=None):
     from vtkmodules.vtkRenderingCore import vtkCamera
     camera = renderer.GetActiveCamera()
     saved = vtkCamera()
@@ -136,7 +158,7 @@ def _exportReset(renderer: Any):
     try:
         with view_corners.wholeView():
             camera.SetWindowCenter(0.0, 0.0)
-            renderer.ResetCamera()
+            (place or renderer.ResetCamera)()
             yield camera
     finally:
         camera.DeepCopy(saved)

@@ -41,8 +41,8 @@ def applyPlotDefinition(widget, definition) -> None:
         ordered = list(dict.fromkeys(filter(None, options.get('paths', '').split('|'))))
         wanted = set(ordered)       # FA-RR2-4: the stored order is the series order
         widget._tree.clearSelection()       # the series of the plot shown before belong to that plot
-        for index in range(widget._tree.topLevelItemCount()):
-            item = widget._tree.topLevelItem(index)
+        from su2flow.plot_histories import walk
+        for item in walk(widget._tree):
             if item.data(0, Qt.ItemDataRole.UserRole) in wanted:
                 item.setSelected(True)
         widget._selectedPaths = ordered

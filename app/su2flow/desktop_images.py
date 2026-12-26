@@ -13,7 +13,7 @@ from su2flow_ui.view.results.workspace.image_recipes import WorkspaceRecipeBacke
 import su2_results
 from .project_store import ZoneSnapshot
 from .desktop_series import ready as ready_time,select,times
-from . import gallery_mixed,gallery_scene
+from . import gallery_mixed,gallery_scene,point_pictures
 
 
 def scalars(w):
@@ -29,8 +29,8 @@ def scalars(w):
                 zone=su2_results.region(w)
                 key='su2:'+association+':'+('' if zone==DEFAULT_REGION_NAME else zone+':')+name
                 title=name if zone==DEFAULT_REGION_NAME else f'{zone} · {name}'
-                out[key]=images.ImageItem(key,title,'SU2 '+association+' scalar',
-                    'SU2 points' if association=='point' else 'SU2 cells',field=name)
+                out[key]=images.ImageItem(key,title,association.capitalize()+' scalar',
+                    'Points' if association=='point' else 'Cells',field=name)
     return out
 
 
@@ -110,8 +110,9 @@ def restore(w,token):
 def show(w,key):
     item=scalars(w).get(key)
     if item is None:
-        raise ValueError('The selected SU2 scalar is no longer available.')
+        raise ValueError('The selected scalar is no longer available.')
     su2_results.show_field(w,item.field,cell=key.startswith('su2:cell:'))
+    point_pictures.dress(w)
     w.renderingView()._view.renderer().GetRenderWindow().Render()
 
 
@@ -164,9 +165,11 @@ def install():
         if batch and not matches(w,batch):
             raise ValueError('The project changed during export.')
         if not item.id.startswith('su2:'):
+            point_pictures.require(w,p,item)
             if hasattr(p,'_su2_before'):
                 restore(w,p._su2_before)
                 del p._su2_before
+                p._eyesBack()
             scene=False
             if batch:
                 scene=item.kind==images.KIND_SCENE and gallery_scene.enter(w,p,item)
@@ -182,6 +185,7 @@ def install():
             p._su2_before=batch or snapshot(w)
         if not matches(w,p._su2_before):
             raise ValueError('The project changed during export.')
+        p.onlyMesh()
         show(w,item.id)
         position(w,p._su2_before[-1])
 
@@ -221,10 +225,10 @@ def install():
                 gallery_scene.show(w,p,stamp)
             return
         if not matches(w,p._su2_before):
-            raise ValueError('The SU2 series changed during export.')
+            raise ValueError('The series changed during export.')
         await ready_time(w,stamp)
         if not matches(w,p._su2_before):
-            raise ValueError('The SU2 series changed during export.')
+            raise ValueError('The series changed during export.')
         select(w,stamp)
         position(w,p._su2_before[-1])
 
@@ -310,7 +314,7 @@ async def _prepare_appearance(w, recipe):
     style = (recipe.camera or {}).get('su2Scalar', dict(mode='surface', log=False, legend=True))
     if (not isinstance(style, dict) or style.get('mode') not in RENDERING_MODES
             or any(type(style.get(key)) is not bool for key in ('log', 'legend'))):
-        raise ValueError('Invalid SU2 scalar appearance in the saved recipe.')
+        raise ValueError('Invalid scalar appearance in the saved recipe.')
     if 'su2Scalar' in (recipe.camera or {}):
         from su2flow_ui.view.widgets.rendering_view import _modeName
         combo = w.renderingView()._ui.renderingMode
@@ -353,12 +357,14 @@ def install_recipes():
             return
         w=app.window
         stamp=times(w)['selected'] if stamp is None else stamp
-        graphic=SimpleNamespace(uuid=mesh_id(w),name='SU2 mesh',time=stamp or 0)
+        graphic=SimpleNamespace(uuid=mesh_id(w),name='Mesh',time=stamp or 0)
         recipe=page.recipeBackend.recipeFor(graphic,(spec.widthPx,spec.heightPx),stamp)
         from su2flow_ui.base.render.image_recipes_store import nearestCamera
         recipe.camera=dict(camera(w), su2Scalar=_scalar_appearance(w, spec))
         recipe.view=recipe.cameraView=nearestCamera(recipe.camera)
-        recipe.field,recipe.fieldText,recipe.cmap=item.id,item.field,'SU2'
+        recipe.field,recipe.fieldText,recipe.cmap=item.id,item.field,point_pictures.scheme().name
+        from su2flow_ui.view.results.graphics import picture_fit
+        picture_fit.note(recipe,spec,result)
         for path in result.paths:
             page.store.setRecipe(path,recipe,save=False)
         page.store.save()
@@ -376,7 +382,7 @@ def install_recipes():
             return await apply(b,recipe)
         w=app.window
         if not su2_results.active(w) or mesh_id(w)!=recipe.graphicUid:
-            raise ValueError('Load the SU2 mesh and select the result zone saved with this image.')
+            raise ValueError('Load the mesh and select the result zone saved with this image.')
         before=snapshot(w)
         mode=w.renderingView()._ui.renderingMode.currentIndex()
         properties=_mesh_appearance(w)
@@ -386,18 +392,13 @@ def install_recipes():
                 await ready_time(w,recipe.t)
                 select(w,recipe.t)
             elif recipe.t:
-                raise ValueError('Load the SU2 series for this image.')
+                raise ValueError('Load the series for this image.')
             style = await _prepare_appearance(w, recipe)
             if not matches(w, before):
-                raise ValueError('The SU2 series changed while preparing the recipe.')
+                raise ValueError('The series changed while preparing the recipe.')
             show(w,recipe.field)
             _replay_appearance(w, style)
-            if recipe.cmap and recipe.cmap!='SU2':
-                from su2flow_ui.base.graphic.color_scheme import ColormapScheme,getColorTable
-                table=getColorTable(ColormapScheme[recipe.cmap],256)
-                lut=w.su2_props[0].GetMapper().GetLookupTable()
-                for i in range(256):
-                    lut.SetTableValue(i,*table[3*i:3*i+3],1.)
+            point_pictures.colours(w.su2_props[0].GetMapper().GetLookupTable(),recipe.cmap or 'SU2')
             from su2flow_ui.base.render import capture_settle
             await capture_settle.settled()
             if recipe.usesExactCamera():
@@ -435,12 +436,18 @@ def install_recipes():
                 return await gallery_scene.render(b,recipe,spec)
             return await render(b,recipe,spec)
         from dataclasses import replace
-        token=await b.apply(recipe)
+        stage=images.WorkspaceImageProvider(b._workspace)
         try:
-            with centred(app.window):
-                return b._exportFn(replace(spec,asSeen=True),b.renderWindow())
+            stage.onlyMesh()        # as in the first export: no graphic and no surface over the field
+            token=await b.apply(recipe)
+            try:
+                with centred(app.window):
+                    return b._exportFn(replace(spec,asSeen=True),b.renderWindow())
+            finally:
+                await b.restore(token)
         finally:
-            await b.restore(token)
+            stage._eyesBack()
+            stage._surfacesBack()
     backend.render=draw
 
 
@@ -449,7 +456,7 @@ def page_for(w):
     for page in w.findChildren(images.ImagesPage):
         if page.isVisibleTo(w) and su2_results.active(w):
             return page
-    raise ValueError('Open Results → Images with a loaded SU2 mesh.')
+    raise ValueError('Open Results → Images with a loaded mesh.')
 
 
 def gallery(w):
@@ -636,7 +643,7 @@ def install_thumbnails():
         source=w.renderingView()._view.renderer()
         cam=source.GetActiveCamera()
         dataset=w.su2_blocks[su2_results.region(w)]['internalMesh'].dataSet
-        key=(item.id,dataset.GetMTime(),cam.GetMTime(),source.GetBackground(),source.GetBackground2())
+        key=(item.id,repr(getattr(w,'su2_film_range',None)),dataset.GetMTime(),cam.GetMTime(),source.GetBackground(),source.GetBackground2())
         if key in cache:
             cache.move_to_end(key)
             return cache[key]
@@ -657,7 +664,8 @@ def install_thumbnails():
         renderer.SetGradientBackground(source.GetGradientBackground())
         renderer.GetActiveCamera().DeepCopy(cam)
         renderer.GetActiveCamera().SetWindowCenter(0,0)
-        actor,_=su2_results.scalar_actor(w,item.field,item.id.startswith('su2:cell:'))
+        actor,table=su2_results.scalar_actor(w,item.field,item.id.startswith('su2:cell:'))
+        point_pictures.colours(table)
         for prop in patches(w,actor):
             renderer.AddActor(prop)
         renderer.ResetCameraClippingRange()
@@ -706,6 +714,37 @@ def install_thumbnails():
             painter.end()
         return image
 
+    def beside(view,item):
+        """The field on the mesh and its colour bar, for the preview."""
+        w=app.window
+        if not item.id.startswith('su2:') or item.id not in scalars(w):
+            return None
+        from .gallery_vectors import postponed
+        if postponed():
+            return None
+        from vtkmodules.vtkRenderingAnnotation import vtkScalarBarActor
+        from su2flow_ui.view.results.graphics.graphic_view import _legendFonts
+        actor,table=su2_results.scalar_actor(w,item.field,item.id.startswith('su2:cell:'))
+        point_pictures.colours(table)
+        bar=vtkScalarBarActor()
+        bar.SetLookupTable(table)
+        bar.SetTitle(item.field)
+        bar.SetVerticalTitleSeparation(14)
+        bar.SetNumberOfLabels(5)
+        bar.SetPosition(.85,.24)
+        bar.SetWidth(.11)
+        bar.SetHeight(.52)
+        bar.UnconstrainedFontSizeOn()
+        _legendFonts(bar)
+        from su2flow_ui.base.render import export_ink
+        from su2flow_ui.view.results.graphics.legend_layout import textColourFor
+        colour=textColourFor(export_ink.paperOf(view._view.renderer().GetRenderWindow()))
+        for text in (bar.GetTitleTextProperty(),bar.GetLabelTextProperty()):
+            text.SetColor(*(colour or (1.,1.,1.)))
+        return patches(w,actor),bar
+
+    from su2flow_ui.view.results.workspace import preview_export
+    preview_export.registerBeside(beside)
     images.thumbnailFor=thumb
     images.ExportPreview.render_image=render
 
@@ -721,19 +760,19 @@ def saved_recipe(w,item):
         raise ValueError('Select a saved image in the current project.')
     recipe=page.recipeFor(item)
     if not recipe or not (recipe.graphicUid.startswith('su2:mesh:') or gallery_scene.metadata(recipe)):
-        raise ValueError('The selected image has no SU2 scalar or scene recipe.')
+        raise ValueError('The selected image has no scalar or scene recipe.')
     return recipe
 
 
 async def replay(w,item,field=None,time=None,colour=None):
     recipe=saved_recipe(w,item)
     if gallery_scene.metadata(recipe) and any(x is not None for x in (field,time,colour)):
-        raise ValueError('Field, time and colour overrides require an SU2 scalar recipe.')
+        raise ValueError('Field, time and colour overrides require a scalar recipe.')
     page=page_for(w)
     if field is not None:
         choice=scalars(w).get(field)
         if choice is None:
-            raise ValueError('Select an available SU2 scalar.')
+            raise ValueError('Select an available scalar.')
         recipe.field,recipe.fieldText=field,choice.field
     if time is not None:
         if type(time) not in (int,float) or time not in list(map(float,times(w)['seconds'])):

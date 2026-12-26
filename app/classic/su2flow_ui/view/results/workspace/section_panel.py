@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout
 import logging
 from su2flow.own_style import setOwnStyle
 from su2flow_core.number_text import numberHint
+from su2flow.unit_label import with_unit
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +89,7 @@ class _CompactSpin(QDoubleSpinBox):
 
     inputRejected = Signal(str)
     inputAccepted = Signal()
+    unit = ''                   # the unit of a number typed without one
 
     def __init__(self, parent=None, positive=False):
         super().__init__(parent)
@@ -112,12 +114,8 @@ class _CompactSpin(QDoubleSpinBox):
     def valueFromText(self, text):
         if text == self.prefix() + self.textFromValue(self.value()) + self.suffix():
             return self.value()
-        suffix = self.suffix().strip()
+        suffix = self.unit      # the unit of a number typed without one; the label shows it
         text = text.strip()
-        # Qt appends the suffix to what was typed ("250 mm" arrives as "250 mm m"):
-        # drop it when what is left is itself a number with an optional unit.
-        if self.suffix() and text.endswith(self.suffix()) and _NUMBER.match(text[:-len(self.suffix())]):
-            text = text[:-len(self.suffix())]
         try:
             value = parseNumber(text.strip(), suffix or None)
             if self._positive and value <= 0:
@@ -134,7 +132,7 @@ class _CompactSpin(QDoubleSpinBox):
     def sizeHint(self):
         hint = super().sizeHint()
         fm = self.fontMetrics()
-        text = '-000.000000' + (self.suffix() or '')
+        text = '-000.000000'
         hint.setWidth(fm.horizontalAdvance(text) + 36)
         return hint
 
@@ -153,9 +151,6 @@ class _CountSpin(QSpinBox):
 
     def valueFromText(self, text):
         raw = text.strip()
-        suffix = self.suffix().strip()
-        if suffix and raw.endswith(suffix):
-            raw = raw[:-len(suffix)].strip()
         try:
             if not re.fullmatch(r'[+-]?\d+', raw):
                 raise ValueError(f"Cannot read '{text.strip()}' as a whole number of steps.")
@@ -254,12 +249,14 @@ class SectionPanel(QWidget):
         lay.addWidget(self._slider)
         grid = QGridLayout()
         grid.setHorizontalSpacing(6)
-        grid.addWidget(QLabel(self.tr('Offset')), 0, 0)
+        self._offsetLabel = QLabel(self.tr('Offset'))
+        grid.addWidget(self._offsetLabel, 0, 0)
         self._offset = self._name(self._spin(), 'Offset')
         self._offset.setKeyboardTracking(False)
         self._offset.valueChanged.connect(self._onOffset)
         grid.addWidget(self._offset, 0, 1)
-        grid.addWidget(QLabel(self.tr('Step')), 1, 0)
+        self._stepLabel = QLabel(self.tr('Step'))
+        grid.addWidget(self._stepLabel, 1, 0)
         stepRow = QHBoxLayout()
         self._minus = self._name(QToolButton(), 'StepMinus')
         self._minus.setText('−')
@@ -301,7 +298,8 @@ class SectionPanel(QWidget):
         grid = QGridLayout(self._moreBox)
         self._originSpins = []
         self._normalSpins = []
-        grid.addWidget(QLabel(self.tr('Origin')), 0, 0)
+        self._originLabel = QLabel(self.tr('Origin'))
+        grid.addWidget(self._originLabel, 0, 0)
         grid.addWidget(QLabel(self.tr('Normal')), 1, 0)
         for i, axis in enumerate('XYZ'):
             s = self._name(self._spin(), 'Origin' + axis)
@@ -363,12 +361,11 @@ class SectionPanel(QWidget):
         self._copy.clicked.connect(self.copyPlaneRequested.emit)
         lay.addWidget(self._copy)
         row = QHBoxLayout()
-        row.addWidget(QLabel(self.tr('Sweep')))
+        row.addWidget(QLabel(with_unit(self.tr('Sweep'), self.tr('steps'))))
         self._sweepSteps = self._name(_CountSpin(), 'SweepSteps')
         self._track(self._sweepSteps)
         self._sweepSteps.setRange(2, 1000)
         self._sweepSteps.setValue(20)
-        self._sweepSteps.setSuffix(self.tr(' steps'))
         row.addWidget(self._sweepSteps, 1)
         self._sweep = self._name(QPushButton(self.tr('Sweep')), 'Sweep')
         self._sweep.setToolTip(self.tr('Step the plane through the domain'))
@@ -495,7 +492,10 @@ class SectionPanel(QWidget):
 
     def _applyUnit(self):
         for s in (self._offset, self._stepField, *self._originSpins):
-            s.setSuffix(' ' + self._unit)
+            s.unit = self._unit
+        for label, name in ((self._offsetLabel, self.tr('Offset')), (self._stepLabel, self.tr('Step')),
+                            (self._originLabel, self.tr('Origin'))):
+            label.setText(with_unit(name, self._unit))
 
     def _toSI(self, display: float) -> float:
         return display * self._scale
@@ -513,6 +513,17 @@ class SectionPanel(QWidget):
         self._step = float(step)
         self._offsetSI = float(offset)
         self._refresh()
+
+    def setOnlyPlane(self, only: bool) -> None:
+        """A flat model in this plane: the plane cannot be moved."""
+        if only == getattr(self, '_onlyPlane', False):
+            return
+        self._onlyPlane = only
+        for widget in (self._slider, self._offset, self._stepField, self._minus, self._plus):
+            if only:
+                widget.setProperty('ownTip', widget.toolTip())
+            widget.setToolTip(self.tr('A flat model has only this plane') if only else widget.property('ownTip'))
+            widget.setEnabled(not only and not (widget is self._slider and self._lock.isChecked()))
 
     def _refresh(self):
         blockers = [QSignalBlocker(w) for w in
@@ -573,7 +584,7 @@ class SectionPanel(QWidget):
                 'h': token('bg.hover'), 'a': token('accent'), 'at': token('accent.text')})
 
     def _onLockToggled(self, on: bool):
-        self._slider.setEnabled(not on)
+        self._slider.setEnabled(not on and not getattr(self, '_onlyPlane', False))
         self.lockToggled.emit(on)
 
     def isLocked(self) -> bool:

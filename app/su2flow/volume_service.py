@@ -27,7 +27,7 @@ class Cancelled(ValueError):
 class Stale(ValueError):
     """The data changed while the calculation ran."""
 
-    def __init__(self, message='The SU2 data or settings changed during the calculation. Compute again.'):
+    def __init__(self, message='The data or settings changed during the calculation. Compute again.'):
         super().__init__(message)
 
 

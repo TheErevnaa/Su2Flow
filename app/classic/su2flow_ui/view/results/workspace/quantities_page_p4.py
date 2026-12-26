@@ -204,7 +204,7 @@ def autoSave(self, entry, result) -> Optional[Path]:
         path.parent.mkdir(parents=True, exist_ok=True)
         named, withUnits = qc.flag(o.get('exportHeader'), True), qc.flag(o.get('exportUnits'), True)
         note = self.tr('Auto-saved to {0}')
-        old = path.read_text(encoding='utf-8', errors='replace') if append and path.exists() else ''
+        old = path.read_text(encoding='utf-8-sig', errors='replace') if append and path.exists() else ''
         gap = '' if old.endswith('\n') else '\n'
         if old and not _continues(old, fmt, headers, units, named, withUnits):
             with open(path, 'a', encoding='utf-8', newline='\n') as f:

@@ -53,6 +53,13 @@ def _scene_rename(scene, name) -> dict:
     return out
 
 
+def _display_state_rename(display_state, name) -> dict:
+    out = R.rename_display_state({'display_state': display_state, 'name': name})
+    from .page_ops import _changed
+    _changed('display_state', select=None)
+    return out
+
+
 def _entry(entry, type=None):
     if not isinstance(entry, str) or not entry:
         raise kit.bad('entry', 'empty', 'an entry key (see workspace.action_bar.state)')
@@ -96,6 +103,14 @@ def operations() -> list:
                   result='object', errors=('validation_failed', 'not_found', 'execution_failed'),
                   description='edit: Rename... of a scene (tree menu). The same name writes nothing. Result the '
                               'scene and renamed', writes=True, transaction='layer', source=f'{_PAGE}._renameRef'),
+        Operation('workspace.display_state.rename', FAMILY, _display_state_rename,
+                  (Param('display_state', 'string', description='the display state uuid'),
+                   Param('name', 'string', description='the new name (stripped; blank or another display state\'s '
+                                                       'name is refused with the window\'s text)')),
+                  result='object', errors=('validation_failed', 'not_found', 'execution_failed'),
+                  description='edit: Rename... of a display state (its card). The same name writes nothing. Result '
+                              'the display state and renamed', writes=True, transaction='layer',
+                  source='view.results.workspace.scene_manage.promptRenameView'),
         # ------------------------------------------------------------------ the action bar
         _w('workspace.action_bar.state', 'actionBarState',
            description='query: the action bar: the page it serves, every entry of its ＋ New, Capture and Save '

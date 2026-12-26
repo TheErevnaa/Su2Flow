@@ -27,7 +27,7 @@ Use a folder on a local drive where you have write access. Keep the folder in th
 
     py -3.11 install_client.py
 
-**Linux.** Install Python 3.11 with venv support and the OpenGL and Qt desktop libraries. On Ubuntu and Debian these are python3.11-venv, libgl1, libegl1, libxkbcommon-x11-0, libdbus-1-3 and libxcb-cursor0. Not every release offers Python 3.11 in its own package source. SU2Flow opens images and folders with xdg-open from xdg-utils. A fixed-width font such as DejaVu Sans Mono keeps the configuration preview aligned.
+**Linux.** Install Python 3.11 with venv support and the OpenGL and Qt desktop libraries. On Ubuntu and Debian these are python3.11-venv, libgl1, libegl1, libxkbcommon-x11-0, libdbus-1-3 and libxcb-cursor0. Not every release offers Python 3.11 in its own package source. SU2Flow opens images and folders with xdg-open from xdg-utils. A fixed-width font such as DejaVu Sans Mono keeps the configuration preview aligned. On a desktop with Wayland, SU2Flow runs through Xwayland, which most distributions install.
 
     python3.11 install_client.py
 

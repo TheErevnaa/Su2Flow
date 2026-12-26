@@ -5,7 +5,7 @@ from functools import wraps
 from .boundary_names import shown
 from .quantity_surface_choices import _window
 
-LIMIT = "SU2 functions use volume and wall arrays directly. Clear saved boundaries and expressions and use direction 1 0 0 and one layer."
+LIMIT = "Functions use volume and wall arrays directly. Clear saved boundaries and expressions and use direction 1 0 0 and one layer."
 VARIABLE = {"fieldMinMax", "turbulenceFields", "cutLayerAverage", "streamLine"}
 
 
@@ -75,12 +75,12 @@ def _reason(window, options, off):
         return str(exc)
     regions, fields = _items(window, key)
     if options.get("region") and options["region"] not in dict(regions):
-        return "Select a zone from the active SU2 solution."
+        return "Select a zone from the active result."
     selected = qc.words(options.get("fields"))
     if key == "streamLine" and not selected:
         return ""
     if key in VARIABLE and (not selected or not set(selected) <= set(dict(fields))):
-        return "Choose fields from the current SU2 solution. Clear unavailable fields."
+        return "Choose fields from the current result. Clear unavailable fields."
     return ""
 
 
@@ -107,7 +107,7 @@ def _mark(combo, unavailable, current):
                 continue
             from .quantity_choices import mark
             reason = (
-                unavailable.get(key, "") if key in NAMES else "Unknown SU2 function."
+                unavailable.get(key, "") if key in NAMES else "Unknown function."
             )
             mark(combo, i, reason)
         combo.setCurrentIndex(combo.findData(current))
@@ -143,9 +143,9 @@ def _forms():
             return rows
         for row in rows:
             if row.key == "region":
-                row.options = lambda: [("", "Active SU2 zone"), *_items(window)[0]]
+                row.options = lambda: [("", "Active zone"), *_items(window)[0]]
             elif row.key == "preview":
-                row.caption = "Show SU2 extraction preview"
+                row.caption = "Show extraction preview"
                 row.info = lambda options: backend.preview(window, options)
         if kind == "functionObject":
             rows.insert(1, forms.Row(
@@ -165,7 +165,7 @@ def _forms():
                 items.setdefault(token, f"{token} (saved)")
             row.options = list(items.items())
             row.placeholder = {
-                "patches": "Automatic SU2 scope",
+                "patches": "Automatic scope",
                 "expressionRefs": "No expression inputs",
             }.get(row.key, "No solution fields")
         return checks(form, row)
@@ -213,6 +213,8 @@ def _forms():
                 holder.setEnabled(layer or reset)
                 holder.setToolTip("" if layer else LIMIT)
         error = _reason(window, form.data, off)
+        # A new report has no field yet. That is the next step, not a mistake.
+        start = key in VARIABLE and not off.get(key) and not any(form.data.get(k) for k in ("fields", "patches", "expressionRefs"))
         was_invalid = bool(combo.styleSheet())
         form._showInputError("key", combo, error)
         if was_invalid and not error:
@@ -220,6 +222,10 @@ def _forms():
             combo.style().unpolish(combo)
             combo.style().polish(combo)
             combo.update()
+        if start and error:
+            combo.setStyleSheet("")         # the form still counts it, so Compute waits; the tool tip says why
+            combo.style().unpolish(combo)
+            combo.style().polish(combo)
 
     original_select = QuantitiesPage._select
 
@@ -293,7 +299,7 @@ def _function_dialog():
 
     @route("_loadRegions")
     def regions(self, window):
-        self._region.addItem("Active SU2 zone", "")
+        self._region.addItem("Active zone", "")
         for key, label in _items(window)[0]:
             self._region.addItem(label, key)
 
@@ -336,7 +342,7 @@ def _function_dialog():
         self._selectPatches.setText(
             self.tr("Clear") if self._patches else self.tr("Select")
         )
-        self._selectPatches.setToolTip("Clear saved boundaries to use this SU2 report.")
+        self._selectPatches.setToolTip("Clear saved boundaries to use this report.")
         self._removeExpressions.setEnabled(bool(self._expressionRefs))
         layer = key == "cutLayerAverage"
         try:
@@ -353,10 +359,10 @@ def _function_dialog():
         self._compute.setToolTip(reason)
         self._description.setText(reason or backend.preview(window, options))
         self._previewType.setText(backend.NAMES.get(key, key))
-        self._previewRegion.setText(options["region"] or "Active SU2 zone")
+        self._previewRegion.setText(options["region"] or "Active zone")
         self._previewFields.setText(options["fields"] or ("Velocity" if key == "streamLine" else "Function inputs"))
         self._previewPatches.setText(options["patches"] or "None")
-        self._previewOutput.setText("Streamline samples" if key == "streamLine" else "SU2 report table")
+        self._previewOutput.setText("Streamline samples" if key == "streamLine" else "Report table")
         self._previewTiming.setText("Latest frame")
 
     @route("_selectBoundaries")

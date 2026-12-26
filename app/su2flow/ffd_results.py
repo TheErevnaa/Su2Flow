@@ -15,7 +15,7 @@ def solver_config(root,name):
         candidate=folder/file
         if candidate.is_file() and not candidate.is_symlink() and candidate.resolve().is_relative_to(Path(root).resolve()):
             return candidate
-    raise ValueError('No matching SU2_DOT configuration found for this gradient.')
+    raise ValueError('No matching gradient projection configuration found for this gradient.')
 
 
 def settings(path):
@@ -28,7 +28,7 @@ def settings(path):
             key=key.strip().upper()
             if sep and key in wanted:
                 if case.is_set(key):
-                    raise ValueError('Repeated '+key+' in SU2_DOT configuration.')
+                    raise ValueError('Repeated '+key+' in the gradient projection configuration.')
                 case.set_raw(key,raw.strip())
     if any(not case.is_set(k) for k in wanted):
         raise ValueError('Expected DV_KIND, DV_PARAM and MESH_FILENAME in the solver configuration.')
@@ -138,7 +138,7 @@ def load(root,name,field='GRADIENT'):
     data=read(root,name)
     variable='DESIGN_VARIABLE' if 'DESIGN_VARIABLE' in data else 'VARIABLE'
     if variable not in data or not isinstance(field,str) or field==variable:
-        raise ValueError('Choose a gradient column from SU2_DOT or SU2_GEO.')
+        raise ValueError('Choose a gradient column from the gradient projection or the geometry evaluation.')
     root=Path(root).resolve()
     config=solver_config(root,name)
     if (config.name=='config_GEO.cfg')!=(variable=='DESIGN_VARIABLE'):
@@ -164,12 +164,12 @@ def load(root,name,field='GRADIENT'):
             raise ValueError('The projection does not match the design variables.')
     else:
         if field not in data:
-            raise ValueError('Choose a scalar gradient column from SU2_DOT or SU2_GEO.')
+            raise ValueError('Choose a scalar gradient column from the gradient projection or the geometry evaluation.')
         selected=[(i,n,n,v) for i,(n,v) in enumerate(zip(data[variable],data[field],strict=True))]
         if len(kinds)!=len(params) or len(kinds)!=len(selected):
             raise ValueError('Expected one scalar gradient per control point.')
     if not isinstance(mesh_name,str) or not re.fullmatch(r'[a-zA-Z0-9_.+-]+\.su2',mesh_name,re.I):
-        raise ValueError('Expected a local SU2 mesh filename.')
+        raise ValueError('Expected a local mesh filename.')
     for folder in dict.fromkeys((config.parent,config.parent.parent,root)):
         mesh=folder/mesh_name
         try:
@@ -184,7 +184,7 @@ def load(root,name,field='GRADIENT'):
         except OSError:
             continue
     else:
-        raise ValueError(f'The design mesh named by SU2_DOT is unavailable. Expected {mesh_name}.')
+        raise ValueError(f'The design mesh named by the gradient projection is unavailable. Expected {mesh_name}.')
     points=controls(mesh, planar=planar)
     cells=[]
     rows=[]

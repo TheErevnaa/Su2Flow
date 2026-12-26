@@ -14,7 +14,7 @@ Entry points:
 - the Boundaries group's context menu: "Streamlines from a patch"
   (``addPatchMenu``), which makes (or reuses) a boundary surface for the patch;
 - the viewport's no-graphics card: on the first surface (``createOnFirstSurface``,
-  which falls back to a new mid-plane, ``createOnMidPlane``, if none exists).
+  which opens the surface form first, ``guided_surface``, if none exists).
 """
 from __future__ import annotations
 
@@ -63,6 +63,10 @@ def defaultField(fields: Sequence):
     for test in (_isVelocity, _isPressure):
         for field in fields:
             if test(field):
+                return field
+    for wanted in ('displacement', 'temperature'):      # a structure, a heat case (A45)
+        for field in fields:
+            if wanted in (str(getattr(field, 'text', '')).lower(), str(getattr(field, 'codeName', '')).lower()):
                 return field
     return fields[0] if fields else None
 
@@ -150,7 +154,7 @@ async def createOnSurfaces(page, preset: str, scaffoldUuids: Sequence) -> Option
 
     uuids = [u for u in scaffoldUuids if u is not None]
     if not uuids:
-        _warn(page, _tr('Pick a surface first.'))
+        from .guided_surface import start; start(page, preset) or _warn(page, _tr('Pick a surface first.'))  # noqa: E702
         return None
     try:
         times = WorkflowAPIFacade.instance().get_times()
@@ -234,7 +238,7 @@ def _meshDisplayName() -> str:
 async def createOnFirstSurface(page, preset: str):
     scaffold = firstUserSurface(page)
     if scaffold is None:
-        return await createOnMidPlane(page, preset)
+        return await createOnSurfaces(page, preset, [])     # opens the surface form first
     return await createOnSurfaces(page, preset, [scaffold.uuid])
 
 
@@ -337,6 +341,9 @@ def preselectedSurface(page):
     from su2flow_ui.base.scaffold.scaffolds_db import ScaffoldsDB
     from su2flow_ui.view.results.workspace.results_object import ResultsCategory
     hidden = _meshDisplayName()
+    made = ScaffoldsDB().findScaffold(uid) if (uid := getattr(page, '_surfaceForGraphic', None)) else None
+    if made is not None:        # the surface the user made for this graphic (guided_surface)
+        return made
     tree = getattr(page, '_tree', None)
     ref = tree.selectedRef() if hasattr(tree, 'selectedRef') else None
     if ref is not None and ref.category is ResultsCategory.SURFACES and ref.payload is not None:

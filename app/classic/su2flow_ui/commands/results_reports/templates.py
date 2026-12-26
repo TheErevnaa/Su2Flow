@@ -75,6 +75,24 @@ class TemplateStore:
             os.replace(tmp, path)
         return path
 
+    def rename(self, name, new) -> Path:
+        """Give a saved template another name; a name in use is refused."""
+        new = str(new).strip()
+        if not new:
+            raise ValueError('a template needs a name')
+        path = self.path()
+        with file_turn(path, 2):
+            data = self._load()
+            if name not in data:
+                raise ValueError(f'No template is named {name}.')
+            if new != name and new in data:
+                raise ValueError('A template with that name exists. Choose another name.')
+            data[new] = data.pop(name)
+            tmp = path.with_suffix(f'.{os.getpid()}.tmp')
+            tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding='utf-8')
+            os.replace(tmp, path)
+        return path
+
     def remove(self, name) -> None:
         path = self.path()
         if name not in self._load():

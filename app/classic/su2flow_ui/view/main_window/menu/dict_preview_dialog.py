@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QPushButton, QSplit
 from su2flow_ui.view.theming import status_colors, themeManager
 from su2flow_ui.view.setup.models.themed_style import themedStyle
 
-NOTICE = 'SU2 8.6.0 · Review imported settings and applied SU2 fields.'
+NOTICE = 'SU2 8.6.0 · Review imported settings and applied fields.'
 
 
 class ConfigHighlighter(QSyntaxHighlighter):
@@ -40,7 +40,7 @@ class DictPreviewDialog(QDialog):
     def __init__(self, parent, session):
         super().__init__(parent)
         self.session = session
-        self.setWindowTitle('Preview Generated SU2 Files')
+        self.setWindowTitle('Preview Generated Files')
         self.resize(900, 600)
 
         layout = QVBoxLayout(self)
@@ -62,7 +62,7 @@ class DictPreviewDialog(QDialog):
         self._onDiskEditor.setReadOnly(True)
         self._onDiskEditor.setFont(QFont('Consolas', 10))
         self._highlighter = ConfigHighlighter(self._onDiskEditor.document())
-        self._tabs.addTab(self._onDiskEditor, 'SU2 draft')
+        self._tabs.addTab(self._onDiskEditor, 'Case settings')
         splitter.addWidget(self._tabs)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 3)

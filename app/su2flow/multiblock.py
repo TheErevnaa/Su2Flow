@@ -108,7 +108,7 @@ def checks(folder, report, paths):
     try:
         return {p:status[key][p.parent.parent.name+'.vtm']['internal_sha256'] for p in selected}
     except (KeyError,TypeError) as exc:
-        raise ValueError('Missing multiblock volume receipt.') from exc
+        raise ValueError('The record of the result files is missing. Run the case again.') from exc
 
 
 def verify(path, expected, raw=None):

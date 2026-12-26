@@ -210,8 +210,8 @@ def _UserParametersDialog_addItem_any_case(self, name=None, value='0', removable
         nameEdit = tree.itemWidget(item, Column.NAME) if item is not None else None
         if isinstance(nameEdit, QLineEdit):
             nameEdit.setValidator(QRegularExpressionValidator(QRegularExpression(_NAME_BOX_PATTERN), nameEdit))
-            nameEdit.setPlaceholderText(self.tr('SU2 key'))
-            nameEdit.setToolTip(self.tr('Batch parameter names are SU2 keys, for example AOA.'))
+            nameEdit.setPlaceholderText(self.tr('Key'))
+            nameEdit.setToolTip(self.tr('Use the SU2 name of a setting, for example AOA.'))
 
 
 def _UserParametersDialog_refusalText_invalid_name(self, refusal):

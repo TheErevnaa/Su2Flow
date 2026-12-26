@@ -216,7 +216,7 @@ def profileTable(frame: pd.DataFrame, column=None):
     if factor not in (0.0, 1.0):
         y = y / factor
         shown = (frame.attrs.get(SHOWN_UNITS_ATTR) or {}).get(column, '')
-        comment += (f'; values as the solver stores them (kinematic), '
+        comment += (f'; values as the solver stores them, '
                     f'the plot shows them x {factor:.6g}' + (f' in {shown}' if shown else ''))
     keep = np.isfinite(x) & np.isfinite(y)
     return x[keep], y[keep], comment, int((~keep).sum())
@@ -281,6 +281,9 @@ def combineTimes(frames, stat: str = 'off', window=(None, None)) -> pd.DataFrame
         parts.append(g.rename(columns={c: f'{c} @ t={t}' for c in g.columns}))
     out = pd.concat(parts, axis=1, sort=True)
     out.index.name = frames[0][1].index.name
+    gaps = sorted({x for _t, f in frames for x in f.attrs.get('gaps') or ()})
+    if gaps:
+        out.attrs['gaps'] = gaps
     return out
 
 

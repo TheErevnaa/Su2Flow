@@ -496,6 +496,9 @@ class ShowStepsController:
         row = getattr(nav, '_menu', {}).get(value)
         if row is None or row.isDisabled():
             return None
+        unfold = getattr(nav, '_unfoldFor', None)
+        if unfold is not None:
+            unfold(row)
         current = pages[value].widget if pages[value].isCreated() else None
         content = getattr(w, '_contentView', None)
         if current is None or content is None or content.currentPage() is not current:

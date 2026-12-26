@@ -137,12 +137,13 @@ def _native_probe_display(arrayName):
     # Array names alone cannot prove SI units or kinematic pressure in SU2. The run that wrote the file can.
     from su2flow_ui.base.units.field_units import Display
     from .desktop_volume import _active
-    from .run_units import about, shared_unit
+    from .run_units import about
+    from .scaled_results import shared
     window = _active() if arrayName else None
     if window is None:
         return Display()
-    unit, reason = shared_unit(window, arrayName)
-    return Display(unit=unit, tooltip=' '.join(filter(None, (reason, about(arrayName)))))
+    found = shared(window, arrayName)
+    return Display(unit=found.unit, factor=found.factor, tooltip=' '.join(filter(None, (found.note, about(arrayName)))))
 
 
 def _install_probe_context(controller_type):
@@ -296,7 +297,7 @@ def grid(window):
         region=su2_results.region(window)
         if region in window.su2_blocks:
             return window.su2_blocks[region]['internalMesh'].dataSet
-    raise ValueError('Load an SU2 mesh and select a result zone for multizone data.')
+    raise ValueError('Load a mesh and select a result zone for multizone data.')
 
 
 def measure(window,points):
@@ -752,7 +753,7 @@ def install():
         if su2_results.active(app.window):
             from su2flow_ui.volume_ops import VolumeRef
             single=len(app.window.su2_geometry[1].zones)==1
-            text=('Internal mesh (SU2 element IDs)' if single else 'Internal mesh (merged zone numbering)')
+            text=('Internal mesh (element IDs)' if single else 'Internal mesh (merged zone numbering)')
             rows=[(text,value) if isinstance(value,VolumeRef) else (name,value) for name,value in rows]
         return rows
     ViewportTools.sources=sources
@@ -819,7 +820,7 @@ def polygon(window,vertices,visible_only=False,add=False):
     if not visible_only and controller._volumeRef() is not None:
         # A graphic's volume can be in the data server. Its answer arrives later.
         if add:
-            raise ValueError('Add to a selection on a single SU2 dataset.')
+            raise ValueError('Add to a selection on a single dataset.')
         async def wait():
             return _selection_size(await controller.selectPolygonAsync(vertices,False))
         return wait()

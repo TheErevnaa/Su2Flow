@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from uuid import UUID
+from su2flow_ui.base.graphic import level_counts
 
 from ..errors import NotApplicable, NotFound, PersistenceFailed, ValidationFailed
 from ..operations import Operation, Param
@@ -72,6 +73,8 @@ def _set(group: str, graphic: str, **given):
                             graphic=str(g.uuid), kind=kind)
     values = dict(_values_of(g, group))
     values.update({k: v for k, v in given.items() if v is not None})
+    if group == 'contour' and given.get('levels') is None:   # each mode keeps its own number
+        values['levels'] = level_counts.shown(g, values['mode'])
     problems = rules.value_problems(group, values)
     if problems:
         raise ValidationFailed(errors=problems)
@@ -99,7 +102,7 @@ _STATIC_CHOICES = {'contour': {'mode': rules.CONTOUR_MODES, 'legend_orientation'
                    'pathlines': {'style': rules.LINE_STYLES, 'pattern': rules.LINE_PATTERNS,
                                  'direction': rules.DIRECTIONS}}
 _DESC = {
-    'contour': {'levels': 'Levels (1-256; also each item\'s contour.bands)',
+    'contour': {'levels': 'Levels of the mode in use (1-256): colours when filled, else each item\'s contour.bands',
                 'mode': 'Contour lines: "" (none), lines, banded, both',
                 'explicit_levels': 'explicit contour values (text, as typed)',
                 'colormap': 'colour map: a ColormapScheme name',

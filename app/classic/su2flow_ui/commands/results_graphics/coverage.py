@@ -55,7 +55,7 @@ COLORMAP_DIALOG = [
     'cmapFrameColor', 'cmapHistogram', 'cmapLockRange', 'cmapNanColor', 'cmapOpacity',
     'cmapPointsFromScheme', 'cmapPointsTable', 'cmapRangeLabels', 'cmapRangeMode', 'cmapRemovePoint',
     'cmapRescaleVisible', 'cmapReverse', 'cmapSaveFieldDefault', 'cmapSections',
-    'cmapTextColor', 'cmapTicks', 'cmapUnits', 'cmapUsePoints', 'computeRange', 'customRangeMax',
+    'cmapTextColor', 'cmapTicks', 'cmapUnits', 'cmapUsePoints', 'computeRange', 'logScaleUseMin', 'customRangeMax',
     'customRangeMin', 'fieldDisplayName', 'importPreset', 'labelCount', 'labelFormat', 'legendH',
     'legendPreset', 'legendW', 'legendX', 'legendY', 'logScale', 'numberOfLevels', 'ok', 'orientation',
     'qt_spinbox_lineedit', 'qt_tabwidget_tabbar', 'quickPreset', 'rangeMax', 'rangeMin',
@@ -275,12 +275,12 @@ PART3A = {
         'Vector options...')},
     **{_A + n + '#0': ITEM for n in ('Colour Mode/Field', 'Colour Mode/Solid', 'Display Mode/Surface with Edges',
                                       'Display Mode/Surface', 'Display Mode/Wireframe')},
-    _A + '/Export Pathlines...#0': GV + 'streamlines_export',
+    _A + '/Export Streamlines...#0': GV + 'streamlines_export',
     _V + '/Annotations...#0': SAVE, _V + '/Case / Time Stamp#0': SAVE,
     _V + '/Import ParaView Colour Map (.json)...#0': IMPORT,
     _V + '/Lights...#0': SAVE,
     _V + '/Log-scale Colour Map#0': 'viewport.colormap.log.set', _V + '/Mirror / Periodic Repeats...#0': SAVE,
-    _V + '/Oil-flow (wall) pathlines...#0': GV + 'oil_flow',
+    _V + '/Oil-flow lines on a wall...#0': GV + 'oil_flow',
     _V + '/Publication Preset#0': SAVE, _V + '/Screenshot...#0': 'viewport.snapshot',
     'r:ctx.viewportNoGraphic//Screenshot...#0': 'viewport.snapshot',
     _V + '/Time / Animation...#0': GV + 'time_toolbar_show', _V + '/Viewports...#0': SAVE,
@@ -298,7 +298,7 @@ PART3A = {
     'r:renderingView/frame/widget/legendButton#0': LEGENDS,
     _GV + 'action:Fit': 'viewport.camera.fit', _GV + 'action:Fit#2': 'viewport.camera.fit',
     _GV + 'action:Outline': ITEM, _GV + 'action:Points': ITEM, _GV + 'action:Volume Rendering...': SAVE,
-    _GV + 'file_picker:Export Pathlines': GV + 'streamlines_export',
+    _GV + 'file_picker:Export Streamlines': GV + 'streamlines_export',
     _GV + 'file_picker:Import Colour Map': IMPORT,
     _GV + 'shortcut:QKeySequence(Qt.Key.Key_Escape)': 'viewport.pick_mode.set',
     _VW + "<unnamed QPushButton 'OK'>": ITEM, _VW + 'axis': 'viewport.axes.set',
@@ -350,7 +350,7 @@ PART3B_NAMES = {
 }
 PART3B = {
     **{_WR + owner + ':' + n: route for (route, owner), names in PART3B_NAMES.items() for n in names},
-    **{_LIGHTS + n: SAVE for n in ('Ambient', 'Azimuth', 'Elevation', 'Head', 'ColorHex')}, **{_WR + 'LightsDialog:' + n: SAVE for n in ("<unnamed QPushButton 'OK'>", 'qt_spinbox_lineedit')},  # FF-H1400 probe
+    **{_LIGHTS + n: SAVE for n in ('Ambient', 'Azimuth', 'Elevation', 'Head', 'ColorHex', 'Coloured')}, **{_WR + 'LightsDialog:' + n: SAVE for n in ("<unnamed QPushButton 'OK'>", 'qt_spinbox_lineedit')},  # FF-H1400 probe
     **{_VOL + n: SAVE for n in ('QCheckBox:on', 'QCheckBox:shade', 'QComboBox:preset', 'QLineEdit:field',
                                 'QLineEdit:opacity', 'QSpinBox:resolution')},
     'skip:su2flow_ui.view.results.graphics.volume_panel:VolumeDialog': SAVE, **{_WR + 'VolumeDialog:' + n: SAVE for n in ("<unnamed QPushButton 'OK'>", 'qt_spinbox_lineedit', 'volumeField', 'volumeOn', 'volumeOpacity', 'volumeOpacityPreset', 'volumeResolution', 'volumeShade')}, **{_WR + 'UnsteadyTracer:' + n: ITEM for n in PART3B_NAMES[(ITEM, 'PathlinesPanel')]}, **{_WR + 'GraphicEditor[vectors]:' + n: ITEM for n in PART3B_NAMES[(ITEM, 'FiltersPanel')] + PART3B_NAMES[(ITEM, 'VectorsPanel')] if n != 'qt_spinbox_lineedit'},  # FF-H1400 probes: VolumeDialog's widgets (its skip row's route); UnsteadyTracer = PathlinesPanel on a DisplayItem (results_probes.py); the vectors editor's embedded Vectors / Filters panels stage through item_apply (graphic_editor.py _stagePanel)
@@ -440,7 +440,7 @@ PART4B_NAMES = {
     (SC + 'tab_select', _SW): ('results.scenes.tabs', 'qt_tabwidget_tabbar'),
     (SC + 'scene_save', _SW): ('results.scenes.saved.saveScene',),
     (SC + 'shot', _SW): ('results.shot.annotations', 'results.shot.browse', 'results.shot.copy',
-                         'results.shot.dpi', 'results.shot.folder', 'results.shot.format', 'results.shot.legend',
+                         'results.shot.dpi', 'results.shot.folder', 'results.shot.format', 'results.shot.legend', 'results.shot.name',
                          'results.shot.quality', 'results.shot.samples', 'results.shot.save', 'results.shot.scale',
                          'results.shot.transparent', 'results.shot.whitePaper'),
     (SC + 'shot', _SS + 'scenes_page.py:ScenesPage:'): ('file_picker:Screenshot folder',),

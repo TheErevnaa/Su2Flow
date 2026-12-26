@@ -1,16 +1,23 @@
 """The SU2 rows of the setup pages, grouped by task (see native_pages), and the buttons below them."""
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (QApplication,QComboBox,QFormLayout,QFrame,QGroupBox,
-    QMessageBox,QPushButton,QScrollArea,QVBoxLayout,QWidget)
+    QMessageBox,QPushButton,QVBoxLayout,QWidget)
 from core.su2model.navigation import group_visible,page_visible,panel_visible
 from su2flow_ui.view.widgets.collapsible_group import CollapsibleGroup
 from su2flow_ui.view.widgets.flow_layout import FlowLayout
+from su2flow_ui.view.widgets.layout_sizing import FormColumns
 from .boundary_names import shown as plain_text
-from .desktop_fields import FieldRows,apply_button
-from .field_errors import counted
+from .desktop_fields import FieldRows
 from .guided_geometry import show_row
-from .keep_place import HeldButton,HeldLine
-from .native_pages import PAGES
+from .value_names import unit_text
+from .native_pages import FOLDED,PAGES,WINDOWS,window_of
+
+
+WINDOW_BUTTONS={
+    'numerical_conditions':(('Advanced','advanced','advanced'),('Linear Solvers','linearSolvers','linear_solvers'),
+                            ('Scheme Overrides','schemes','scheme_overrides'),
+                            ('Relaxation Overrides','relaxation','relaxation_overrides')),
+    'dynamic_mesh':(('Motion Definition','motionDefinition','motion_definition'),)}
 
 
 def valid(widget):
@@ -42,7 +49,35 @@ def mirror(source):
     timer.start()
 
 
+def sections(document,places,scope,groups):
+    """Titles with the keys to show and whether each one acts in this case."""
+    session=document.session
+    nav=session.nav
+    from .motion_inputs import page_keys
+    from .desktop_material_page import idle as unread
+    from .page_order import calculated
+    extra,idle=page_keys(session.case,scope)
+    idle=set(idle)|calculated(session.case,scope)
+    result=[]
+    for title,keys in groups:
+        rows=[]
+        for key in keys:
+            if key not in places or not show_row(session.case,scope,key,document.pending):
+                continue
+            active=key in session.active[scope] and all(
+                test(node,session.case,scope,nav.definitions) for test,node in
+                zip((page_visible,panel_visible,group_visible),places[key])) or key in extra
+            active=active and key not in idle and not unread(session.case,key,scope)
+            if active or session.case.is_set(key,scope) or (scope,key) in document.pending:
+                rows.append((key,active))
+        if rows:
+            result.append((title,rows))
+    return result
+
+
 class NativePanel(FieldRows,QWidget):
+    NOTHING='No settings on this page act in the current case.'
+
     def __init__(self,page,document,ident):
         super().__init__(page)
         self.setObjectName('su2_native_'+ident)
@@ -54,17 +89,12 @@ class NativePanel(FieldRows,QWidget):
         self.scope.setAccessibleName('Configuration or zone')
         self.scope.activated.connect(self.change_scope)
         self.column.addWidget(self.scope)
-        self.message=HeldLine()
-        self.message.hide()
-        self.column.addWidget(self.message)
-        self.revert=HeldButton('Revert pending edits…')
-        self.revert.clicked.connect(document.revert_pending)
-        self.revert.hide()
-        self.column.addWidget(self.revert)
         self.container=None
+        self.unfolded=set()     # groups that the user opened. They stay open when the rows are built again
         self.stale=True
         self.actions=FlowLayout()       # a button that does not fit starts a new line
         self.column.addLayout(self.actions)
+        self.footing(page)
         self.optional=[]        # (button, test): shown while the test holds
         document.groups.append(self)
 
@@ -89,76 +119,118 @@ class NativePanel(FieldRows,QWidget):
             self.scope.setCurrentIndex(index)
             self.reload()
 
-    def sections(self,scope):
+    def groups(self):
+        return PAGES[self.ident]
+
+    def sections(self,scope,groups=None):
         """Titles with the keys to show and whether each one acts in this case."""
-        doc,session=self.document,self.document.session
-        nav=session.nav
-        from .motion_inputs import page_keys
-        extra,idle=page_keys(session.case,scope)
-        result=[]
-        for title,keys in PAGES[self.ident]:
-            rows=[]
-            for key in keys:
-                if key not in self.places or not show_row(session.case,scope,key,doc.pending):
-                    continue
-                active=key in session.active[scope] and all(
-                    test(node,session.case,scope,nav.definitions) for test,node in
-                    zip((page_visible,panel_visible,group_visible),self.places[key])) or key in extra
-                active=active and key not in idle
-                if active or session.case.is_set(key,scope) or (scope,key) in doc.pending:
-                    rows.append((key,active))
-            if rows:
-                result.append((title,rows))
-        return result
+        return sections(self.document,self.places,scope,groups or self.groups())
 
     def reload(self,*_):
         if not self.isVisible():
             self.stale=True
             return
+        self.build()
+
+    def build(self):
         self.stale=False
         for button,test in self.optional:
             button.setVisible(test())
         doc,session=self.document,self.document.session
-        if self.container is not None:
-            self.column.removeWidget(self.container)
-            self.container.hide()
-            self.container.deleteLater()
+        old_body=self.container
         self.container=body=QWidget()
-        self.column.insertWidget(self.column.indexOf(self.revert)+1,body)
-        layout=QVBoxLayout(body)
-        layout.setContentsMargins(0,0,0,0)
-        self.revert.setVisible(bool(doc.pending))
-        self.message.setText(counted(doc.pending))
-        self.message.setVisible(bool(doc.pending))
+        self.swap(old_body,body)
+        self.note('')
         try:
             doc.sync()
         except ValueError as exc:
-            self.message.setText(plain_text(exc))
-            self.message.show()
+            self.fill(body,[],None)
+            self.note(plain_text(exc),str(exc))         # the hint keeps the SU2 names
             return
         old=self.scope.currentData()
         self.scope.clear()
-        self.scope.addItem('Master','master')
+        self.scope.addItem('Whole case','master')
         for ident,name in session.zones().items():
             self.scope.addItem(name,ident)
         self.scope.setCurrentIndex(max(0,self.scope.findData(old)))
         self.scope.setVisible(self.scope.count()>1)
         scope=self.scope.currentData()
         sections=self.sections(scope)
-        for title,rows in sections:
-            box=QGroupBox(title)
-            form=QFormLayout(box)
-            form.setRowWrapPolicy(QFormLayout.WrapLongRows)
-            layout.addWidget(box)
-            for key,active in rows:
-                self.field(form,key,scope,active)
-        if not sections:
+        self.fill(body,sections,scope)
+        from .home_links import add as add_links
+        if not add_links(self,body,scope) and not sections:
             unset=session.case.get('SOLVER',scope).value in (None,'NONE')
-            self.message.setText('Choose a solver in General → SU2 settings to see applicable options.' if unset
-                                 else 'No SU2 settings on this page act in the current case.')
-            self.message.show()
-        else:
-            layout.addWidget(apply_button(self))
+            self.note('Choose the Flow Type on the General page first.' if unset else self.NOTHING)
+        self.button_states()
+
+    def button_states(self):
+        """Off with a reason where a press could do nothing."""
+        from .button_state import state
+        for button,reason in getattr(self,'states',()):
+            state(button,reason(self))
+
+    def no_window(self,name):
+        scope=self.scope.currentData() or 'master'
+        if any(rows for _,rows in self.sections(scope,WINDOWS[name][2])):
+            return ''
+        return 'These settings do not act with the current solver and models.'
+
+    def swap(self,old,body):
+        if old is not None:
+            self.column.removeWidget(old)
+            old.hide()
+            old.deleteLater()
+        self.column.insertWidget(1,body)            # below the choice of the zone
+
+    def fill(self,body,sections,scope):
+        layout=QVBoxLayout(body)
+        layout.setContentsMargins(0,0,0,0)
+        for title,rows in sections:
+            if self.ident in FOLDED and title not in FOLDED[self.ident]:
+                layout.addWidget(self.folded(title,rows,scope))
+            else:
+                box=QGroupBox(title)
+                self.rows(box,rows,scope)
+                layout.addWidget(box)
+        FormColumns.again(self,self.names(scope))
+
+    def names(self,scope):
+        """The names of all rows that this panel can show, so a choice that adds a row moves no box."""
+        if scope is None:
+            return ()
+        from .generator_overlay import label_unit
+        nav=self.document.session.nav
+        found=[]
+        for _,keys in self.groups():
+            for key in keys:
+                if key in self.places:
+                    unit=label_unit(self.document.session,scope,key)
+                    found.append((nav.item(key).label or key)+(f' ({unit_text(unit)})' if unit else ''))
+        return found
+
+    def rows(self,box,rows,scope):
+        form=QFormLayout(box)
+        if rows[0][0]=='RESTART_SOL':
+            from .start_from import rows as start_rows
+            start_rows(self,form,rows,scope)
+            return form
+        for key,active in rows:
+            if key=='MARKER_PLOTTING':
+                from .surface_files import row as surface_files
+                surface_files(self,form,scope)
+                continue
+            self.field(form,key,scope,active)
+        return form
+
+    def folded(self,title,rows,scope):
+        """A group that the user opens. A group with an edit that waits is open until the edit is applied."""
+        group=CollapsibleGroup(title,'su2_group_'+rows[0][0])
+        fields=QWidget()
+        self.rows(fields,rows,scope).setContentsMargins(0,0,0,0)
+        group.setBodyWidget(fields)
+        group.setCollapsed(title not in self.unfolded and not any((scope,key) in self.document.pending for key,_ in rows))
+        group._toggle.toggled.connect(lambda on:(self.unfolded.add if on else self.unfolded.discard)(title))
+        return group
 
     def add_action(self,title,name,callback,tip):
         button=QPushButton(title)
@@ -169,32 +241,26 @@ class NativePanel(FieldRows,QWidget):
         return button
 
     def reveal(self,key):
-        """Open the full settings group at one key. False when the case has no row for it."""
-        group=self.page.su2_parameters
-        group.setCollapsed(False)
-        index=group.scope.findData(self.scope.currentData())
-        if index>=0 and index!=group.scope.currentIndex():
-            group.scope.setCurrentIndex(index)
-            group.reload()
-        target=group.container.findChild(QWidget,'su2_'+key) if group.container is not None else None
-        if target is None:
+        """Open the settings window that has this key, at its row. False when the case has no row for it."""
+        name=window_of(self.ident,key)
+        if name is not None:
+            from .settings_window import show
+            if show(self,name,key) is not None:
+                return True
+        from .start_from import hidden
+        scope=self.scope.currentData() or 'master'
+        if self.ident=='initialization' and key in hidden(self,scope):
+            self.message.setText('Choose “An earlier result” at Start From to see this setting.')
+        else:
             self.message.setText(plain_text(key+' does not act with the current solver and models.'))
+        self.message.show()
+        return False
+
+    def open_window(self,name):
+        from .settings_window import show
+        if show(self,name) is None:
+            self.message.setText('These settings do not act with the current solver and models.')
             self.message.show()
-            return False
-        area=None
-        node=target.parentWidget()
-        while node is not None:
-            if isinstance(node,CollapsibleGroup):
-                node.setCollapsed(False)
-            elif isinstance(node,QScrollArea):
-                area=node
-                break
-            node=node.parentWidget()
-        from .keep_place import show
-        target.setFocus()
-        if area is not None:
-            show(area,target)
-        return True
 
     def reset(self):
         doc=self.document
@@ -208,11 +274,11 @@ class NativePanel(FieldRows,QWidget):
         keys=[key for key,(page,_,_) in self.places.items()
               if (page.id==self.ident or key in shown) and key!='CONFIG_LIST' and case.is_set(key,scope)]
         if not keys:
-            self.message.setText('This page already uses the SU2 defaults.')
+            self.message.setText('This page already uses the defaults.')
             self.message.show()
             return
-        if QMessageBox.question(self,'Reset to SU2 defaults',
-                plain_text('Remove these settings from '+self.scope.currentText()+'? You can undo this.\n\n'+'\n'.join(keys)),
+        if QMessageBox.question(self,'Reset to defaults',
+                plain_text('Remove these settings from '+self.scope.currentText()+'? You can undo this with Ctrl+Z.\n\n'+'\n'.join(keys)),
                 QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
             return
         def change(draft):
@@ -223,21 +289,18 @@ class NativePanel(FieldRows,QWidget):
             doc.refresh()
         except ValueError as exc:
             self.message.setText(plain_text(exc))
+            self.message.setToolTip(str(exc))
             self.message.show()
 
 
 def buttons(panel,page,ident):
+    for title,name,window in WINDOW_BUTTONS.get(ident,()):
+        button=panel.add_action(title,name,lambda _=False,w=window:panel.open_window(w),
+                                'Open these settings of the current solver in a window of their own')
+        panel.states=[*getattr(panel,'states',()),(button,lambda p,w=window:p.no_window(w))]
     if ident=='numerical_conditions':
-        from .setup_ops import editor_key
-        def opened(editor):
-            panel.reveal(editor_key(panel.document.session.case,panel.scope.currentData(),editor))
-        for title,name,editor in (('Advanced','advanced','advanced'),('Linear Solvers','linearSolvers','linear_solvers'),
-                                  ('Scheme Overrides','schemes','scheme_overrides'),
-                                  ('Relaxation Overrides','relaxation','relaxation_overrides')):
-            panel.add_action(title,name,lambda _=False,e=editor:opened(e),
-                             'Open these settings of the current solver in SU2 settings')
         panel.add_action('Reset to Defaults','reset',lambda _=False:panel.reset(),
-                         'Remove this page\'s SU2 settings after confirmation')
+                         'Remove the settings of this page after confirmation')
 
 
 def attach(page,document,ident):
@@ -250,6 +313,8 @@ def attach(page,document,ident):
     layout=page.layout()
     panel=getattr(page,'su2_native',None)
     if valid(panel) and panel.document is not document:
+        from .settings_window import close_all
+        close_all(page)
         panel.setParent(None)
         panel.deleteLater()
         panel=None
@@ -263,8 +328,13 @@ def attach(page,document,ident):
             second=layout.itemAt(1).widget()
             if isinstance(second,QFrame) and second.frameShape()==QFrame.Shape.HLine:
                 at=2
+        listed=getattr(page,'_ui',None) if ident=='monitors' else None
+        if listed:                              # the list with its buttons comes first and takes the free height
+            at=layout.indexOf(listed.widget)+2
+            layout.setStretchFactor(listed.list,1)
+            listed.list.setMinimumHeight(156)
         layout.insertWidget(at,panel)
         buttons(panel,page,ident)
-    if layout.itemAt(layout.count()-1).spacerItem() is None:
+    if not (ident=='monitors' and hasattr(page,'_ui')) and layout.itemAt(layout.count()-1).spacerItem() is None:
         layout.addStretch()
     panel.reload()

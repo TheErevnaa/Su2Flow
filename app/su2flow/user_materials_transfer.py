@@ -12,7 +12,7 @@ import math
 import numpy as np
 from numpy.polynomial import Polynomial
 
-from . import fluid_models, solid_materials, solution_properties as solution, transport
+from . import fluid_models, material_units, solid_materials, solution_properties as solution, transport
 from .library_names import title
 from .material_review import check_polynomial, review_lines, write_review, write_values
 from .materials import R, _recovery_issue, check_transfer
@@ -26,6 +26,7 @@ FIELDS = {**solution.FIELDS, **fluid_models.FIELDS,
           'THERMAL_EXPANSION': tuple(solid_materials.EXPANSION.values())}
 UNITS = {**solution.UNITS, **fluid_models.UNITS, 'MATERIAL_DENSITY': 'kg/m³', 'ELASTICITY_MODULUS': 'Pa', 'POISSON_RATIO': '',
          'MATERIAL_THERMAL_EXPANSION_COEFF': '1/K'}
+CONSTANT = 'classic:'
 SOLIDS = ('SOLID', 'ELASTICITY', 'THERMAL_EXPANSION')
 STRUCTURAL = SOLIDS[1:]
 STATE = ('CONSTANT_DENSITY', 'BOUSSINESQ', 'INC_IDEAL_GAS', 'INC_IDEAL_GAS_POLY', 'IDEAL_GAS', *CUBIC)
@@ -38,7 +39,7 @@ NAMES = dict(rho='Density', cp='Cp', cv='Cv', mu='Viscosity', kappa='Conductivit
              E='Modulus of elasticity', nu='Poisson ratio', alphav='Thermal expansion')
 DATA_UNITS = dict(rho='kg/m³', cp='J/(kg K)', cv='J/(kg K)', mu='Pa s', kappa='W/(m K)', pr='', E='Pa', nu='', alphav='1/K')
 MECHANICAL = ('E', 'nu', 'alphav')
-WHY = dict(E='It must be positive.', nu='SU2 needs a value between -1 and 0.5, both excluded.', alphav='It must be a finite number.')
+WHY = dict(E='It must be positive.', nu='The solver needs a value between -1 and 0.5, both excluded.', alphav='It must be a finite number.')
 PHASES = ('gas', 'liquid', 'supercritical', 'solid')
 _ROW = {'model', 'material', 'sha256', 'phase', 'pressure', 'sources', 'minimum', 'maximum', 'temperature',
         'tolerance', 'unknown_range', 'values'}
@@ -64,8 +65,15 @@ def catalog():
 
 
 def load(material):
-    """The user entry and a digest of its files, so a later edit is noticed."""
+    """The user entry and a digest of its files, so a later edit is noticed. `classic:` names a shipped entry of constants."""
     from su2flow_ui.base.material.library.user_library import ID_RE
+    if isinstance(material, str) and material.startswith(CONSTANT):
+        try:
+            entry = catalog().load_entry(material, source='classic')
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise ValueError(f'The library has no material {material}.') from exc
+        content = [entry.constants, {k: m.raw for k, m in entry.all_models().items()}]
+        return entry, sha256(json.dumps(content, sort_keys=True, default=str).encode()).hexdigest()
     if not isinstance(material, str) or not ID_RE.fullmatch(material):
         raise ValueError('Choose a material from your library.')
     current = catalog()
@@ -130,7 +138,7 @@ def candidates(entry, prop, phase, solid=False):
             else:
                 refused[key] = f'{title(key)} gives {model.raw[prop]}. {WHY[prop]}'
         elif model.form == 'constAnisoSolid':
-            refused[key] = 'SU2 8.6.0 takes one conductivity per solid. This model is direction dependent.'
+            refused[key] = 'The solver takes one conductivity per solid. This model is direction dependent.'
         elif prop == 'pr' or _at(model) is not None or model.form in ('perfectGas', 'perfectFluid', 'rPolynomial', 'adiabaticPerfectFluid',
                                                                   'rhoTabulated', 'hTabulated', 'tabulated'):
             found[key] = model
@@ -172,7 +180,7 @@ def _phase_issue(model, phase):
     if model in SOLIDS:
         return '' if phase == 'solid' else ('The solid heat equation' if model == 'SOLID' else 'The elasticity solver')+' needs a solid.'
     if phase == 'solid':
-        return 'SU2 flow models need a gas or a liquid.'
+        return 'Flow models need a gas or a liquid.'
     if model in GASES and phase == 'liquid':
         return f'{model} describes a gas. This phase is liquid.'
     return ''
@@ -389,7 +397,7 @@ def preview(material, model, minimum, maximum, temperature, phase=None, pressure
         if item is not None and isinstance(item.p, str):
             notes.append(f'{key} was saved for {item.p}, not for one pressure.')
     if fraction is not None:
-        notes.append(f'One composition, x = {fraction:g}, for the whole case. SU2 does not transport it.')
+        notes.append(f'One composition, x = {fraction:g}, for the whole case. The solver does not transport it.')
     if model == 'SOLID' and chosen['cp'][1] is not None and not chosen['cp'][0].startswith('isobar/') and chosen['cp'][1].form.startswith('e'):
         notes.append('The solid heat capacity is stored as Cv and used as Cp.')
     at = int(np.searchsorted(t, temperature))
@@ -407,7 +415,7 @@ def preview(material, model, minimum, maximum, temperature, phase=None, pressure
     notes += [str(c) for c in entry.cautions]
     reference = _reference(chosen)
     if model in STATE:
-        notes.append('Enthalpy and entropy references are not transferred. SU2 uses its own zero.')
+        notes.append('Enthalpy and entropy references are not transferred. The solver uses its own zero.')
     pick = np.unique(np.linspace(0, len(t)-1, 25, dtype=int))
     return dict(material=material, name=entry.name, sha256=digest, model=model, phase=phase, pressure=pressure,
                 sources={p: k for p, (k, _) in chosen.items()}, interval=[minimum, maximum], temperature=temperature,
@@ -424,13 +432,13 @@ def _convert(model, entry, ref, t, at, temperature, pressure, notes):
     flat = lambda value: np.full_like(t, value)
     if model == 'SOLID':
         fields = {solid_materials.KEYS[k]: point[k] for k in ('rho', 'cp', 'kappa')}
-        notes.append('SU2 uses fixed solid values throughout the case.')
+        notes.append('The solver uses fixed solid values throughout the case.')
         return fields, {NAMES[k]: ref[k] for k in ref}, {NAMES[k]: flat(point[k]) for k in ref}
     if model in STRUCTURAL:
         keys = solid_materials.MECHANICAL if model == 'ELASTICITY' else solid_materials.EXPANSION
-        notes.append('SU2 uses fixed solid values throughout the case.')
+        notes.append('The solver uses fixed solid values throughout the case.')
         if model == 'THERMAL_EXPANSION':
-            notes.append('This is the linear expansion coefficient. SU2 multiplies it by the temperature minus '
+            notes.append('This is the linear expansion coefficient. The solver multiplies it by the temperature minus '
                          'MATERIAL_REFERENCE_TEMPERATURE, at which the solid has no thermal stress. The library stores no '
                          'such temperature, so this setting is not changed. Check it.')
         elif point['nu'] == 0:
@@ -438,7 +446,7 @@ def _convert(model, entry, ref, t, at, temperature, pressure, notes):
         return {keys[k]: point[k] for k in keys}, {NAMES[k]: ref[k] for k in keys}, {NAMES[k]: flat(point[k]) for k in keys}
     if model == 'CONSTANT_PRANDTL':
         values = ref['pr'] if 'pr' in ref else ref['mu']*ref['cp']/ref['kappa']
-        notes.append('SU2 computes conductivity as viscosity times Cp over this number. Its error also includes the case Cp and viscosity.')
+        notes.append('The solver computes conductivity as viscosity times Cp over this number. Its error also includes the case Cp and viscosity.')
         return dict(PRANDTL_LAM=float(values[at])), {NAMES['pr']: values}, {NAMES['pr']: flat(float(values[at]))}
     if model in STATE:
         return _state(model, entry, ref, point, t, at, temperature, pressure, notes)
@@ -492,7 +500,7 @@ def _state(model, entry, ref, point, t, at, temperature, pressure, notes):
         z = fluid_models._compressibility(model, t, pressure, gas, critical)
         low, high = fluid_models.ACCEPTED[model]
         if not np.isfinite(z).all() or np.any(z < low) or np.any(z > high):
-            raise ValueError(f'SU2 8.6.0 accepts a {model} compressibility factor of {low:g}–{high:g}. '
+            raise ValueError(f'The solver accepts a {model} compressibility factor of {low:g}–{high:g}. '
                              f'This interval gives {z.min():.5g}–{z.max():.5g}.')
         density = pressure/(z*gas*t)
         extra, gap = fluid_models._departure(model, t, density, gas, critical)
@@ -504,7 +512,7 @@ def _state(model, entry, ref, point, t, at, temperature, pressure, notes):
         raise ValueError('The saved heat capacity leaves no positive ideal-gas Cv at the reference temperature.')
     predicted = dict(Density=density)
     predicted['Cv' if 'cv' in ref else 'Cp'] = base+extra if 'cv' in ref else base+extra+gap
-    notes.append('GAMMA_VALUE is the ideal-gas ratio at the reference temperature. SU2 keeps it constant.')
+    notes.append('GAMMA_VALUE is the ideal-gas ratio at the reference temperature. The solver keeps it constant.')
     return dict(GAMMA_VALUE=1+gas/base, GAS_CONSTANT=gas, **critical), source, predicted
 
 
@@ -532,7 +540,7 @@ def available(session, scope='master'):
 
 
 def apply(session, material, model, minimum, maximum, tolerance, phase=None, pressure=None, sources=None,
-          temperature=None, unknown_range=False, scope='master', confirm=False, sha256=None):
+          temperature=None, unknown_range=False, scope='master', confirm=False, sha256=None, accept=False):
     """`sha256` is the one of the preview that was reviewed. Another library file is then refused."""
     if confirm is not True or type(tolerance) not in (int, float) or not 0 <= tolerance < 1:
         raise ValueError('Confirm this transfer and choose a fractional tolerance below one.')
@@ -540,7 +548,7 @@ def apply(session, material, model, minimum, maximum, tolerance, phase=None, pre
         raise ValueError('Choose an existing configuration scope.')
     usable = available(session, scope)
     if model not in usable:
-        raise ValueError(f'The case does not use {model} in SI units. It can take: '+(', '.join(usable) or 'no library values')+'.')
+        raise ValueError(f'The case does not use {model}. It can take: '+(', '.join(usable) or 'no library values')+'.')
     case = session.case
     if model in STRUCTURAL and solid_materials.several(case, scope):
         raise ValueError(solid_materials.several(case, scope))
@@ -554,7 +562,8 @@ def apply(session, material, model, minimum, maximum, tolerance, phase=None, pre
         if not minimum <= state <= maximum:
             raise ValueError('The initial or freestream temperature is outside the reviewed interval.')
         temperature = state
-    result = preview(material, model, minimum, maximum, temperature, phase, pressure, sources, unknown_range)
+    result = fluid_models.limit(case, scope, preview(material, model, minimum, maximum, temperature, phase, pressure, sources, unknown_range),
+                                _written_keys(case, scope, model))
     if sha256 not in (None, result['sha256']):
         raise Changed(f'{material} changed in your library after this review. Nothing was written.')
     for field in result['fields']:
@@ -566,14 +575,20 @@ def apply(session, material, model, minimum, maximum, tolerance, phase=None, pre
         raise ValueError(conflict)
     if model == 'INC_IDEAL_GAS_POLY':
         check_transfer(session, scope, solution._heat_capacity(result))
+    if accept and result['max_error'] > tolerance:
+        tolerance = fluid_models.accepted(result['max_error'])
     if result['max_error'] > tolerance:
         raise ValueError(f"The largest error is {100*result['max_error']:.3g}%, above the selected tolerance.")
     row = {k: result[k] for k in ('model', 'material', 'sha256', 'phase', 'pressure', 'sources', 'temperature', 'unknown_range')}
-    row.update(minimum=minimum, maximum=maximum, tolerance=tolerance, values={f['key']: f['value'] for f in result['fields']})
+    row.update(minimum=minimum, maximum=maximum, tolerance=tolerance,
+               values={f['key']: material_units.to_case(case, scope, f['key'], f['value']) for f in result['fields']})
+    if material_units.us(case, scope):
+        row['units'] = 'US'
     kept = [r for r in _rows(case, scope)[0] if group(r['model']) != group(model)
             and all(r['values'].get(k, v) == v for k, v in row['values'].items())]     # MATERIAL_DENSITY has two transfers
     write_values(
-        session, scope, [dict(key=f['key'], value=solution._written(f['value']), raw=True, scope=scope) for f in result['fields']], PREFIX,
+        session, scope, [dict(key=f['key'], value=solution._written(row['values'][f['key']]), raw=True, scope=scope)
+                         for f in result['fields']], PREFIX,
         lambda draft: write_review(draft, scope, PREFIX, [*kept, row]))
     return result
 
@@ -593,9 +608,9 @@ def _rows(case, scope):
     try:
         rows = json.loads(lines[0]) if len(lines) == 1 and len(lines[0]) <= 8192 else None
         if (not isinstance(rows, list) or not 1 <= len(rows) <= 6
-                or not all(isinstance(r, dict) and set(r) == _ROW and r['model'] in FIELDS
+                or not all(isinstance(r, dict) and set(r) in (_ROW, _ROW | {'units'}) and r.get('units', 'US') == 'US' and r['model'] in FIELDS
                            and isinstance(r['material'], str) and isinstance(r['values'], dict)
-                           and set(r['values']) == set(FIELDS[r['model']])
+                           and set(r['values']) in (set(FIELDS[r['model']]), set(FIELDS[r['model']])-{'SPECIFIC_HEAT_CP'})
                            and all(map(_positive, (r['minimum'], r['maximum'], r['temperature'])))
                            and r['minimum'] <= r['temperature'] <= r['maximum'] for r in rows)
                 or len({group(r['model']) for r in rows}) != len(rows)):
@@ -639,10 +654,14 @@ def covers(case, scope, key):
     return any(key in FIELDS[r['model']] for r in saved(case, scope)[0])
 
 
+def _written_keys(case, scope, model):
+    return solution.written(case, scope, model) if model in solution.STATE else FIELDS[model]
+
+
 def _active(case, scope, model):
-    if case.get('SYSTEM_MEASUREMENTS', scope).value != 'SI':
-        return False
     get = lambda key: case.get(key, scope).value
+    if get('SYSTEM_MEASUREMENTS') != 'SI' and str(get('SOLVER')).startswith('INC_'):
+        return False
     if model == 'SOLID':
         return get('SOLVER') == 'HEAT_EQUATION'
     if model in STRUCTURAL:
@@ -650,7 +669,7 @@ def _active(case, scope, model):
     if get('SOLVER') in ('HEAT_EQUATION', 'ELASTICITY'):
         return False
     if model in STATE:
-        return model in (get('FLUID_MODEL'), fluid_models.model_for(case, scope)) and (
+        return model in (fluid_models.effective(case, scope), fluid_models.model_for(case, scope)) and (
             model != 'CONSTANT_DENSITY' or get('INC_DENSITY_MODEL') == 'CONSTANT')
     return get('VISCOSITY_MODEL' if model in VISCOSITY else 'CONDUCTIVITY_MODEL') == model
 
@@ -661,6 +680,9 @@ def audit(case, scope='master'):
     errors, notes = [], [note] if note else []
     for row in reviews:
         model, name = row['model'], row['material']
+        if (row.get('units') == 'US') != material_units.us(case, scope):
+            errors.append(f"The {model} values from {name} were imported in {row.get('units', 'SI')} units. Review Materials.")
+            continue
         if not _active(case, scope, model):
             notes.append(f'The {model} values from {name} are inactive for the current solver or models.')
             continue

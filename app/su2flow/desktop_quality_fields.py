@@ -11,14 +11,14 @@ from su2flow_ui.coredb.region_db import DEFAULT_REGION_NAME
 from su2flow_ui.services.results import mesh_quality_fields as quality, result_files
 from su2flow_ui.services.results.results_service import ResultsService
 from .boundary_names import shown
-from .quality_fields import prepared_fields
+from .quality_fields import prepared_fields,left_of
 from .volume_service import beside,waiting
 import su2_results
 
 
 def zone_of(window):
     if not su2_results.active(window) or len(window.su2_geometry[1].zones)!=1:
-        raise ValueError('Open a single-zone SU2 mesh to generate quality fields.')
+        raise ValueError('Open a single-zone mesh to generate quality fields.')
     return window.su2_geometry[1].zones[0]
 
 
@@ -65,7 +65,7 @@ def patch_indices(poly,marker,owners):
     cells=table(marker.cells)
     ids=np.unique(cells.connectivity)
     if len(ids)!=poly.GetNumberOfPoints() or len(marker.cells)!=poly.GetNumberOfCells():
-        raise ValueError(f'Cannot map patch {marker.name} to SU2 faces.')
+        raise ValueError(f'Cannot map patch {marker.name} to faces.')
     parts=[]
     for cells in (poly.GetVerts(),poly.GetLines(),poly.GetPolys(),poly.GetStrips()):    # the order of the cell IDs
         count=cells.GetNumberOfCells()
@@ -124,7 +124,7 @@ async def make(window,fields=None,progress=None,cancel=None):
 
 def _chosen(fields):
     if not isinstance(fields,(list,tuple)) or not fields or any(k not in quality.FIELDS for k in fields):
-        raise ValueError('Select one or more SU2 quality fields.')
+        raise ValueError('Select one or more quality fields.')
 
 
 def generate(window,fields=None,prepared=None,notify=True,restored_count=0):
@@ -143,7 +143,7 @@ def generate(window,fields=None,prepared=None,notify=True,restored_count=0):
             raise ValueError('Saved mesh quality orientation count no longer matches the mesh.')
         indices=owners if isinstance(owners,dict) else patches(window,zone,owners)
     if flipped and not _reorient(window) and not restored_count:
-        raise ValueError('Reversed SU2 cells with REORIENT_ELEMENTS disabled. Run Mesh Check.')
+        raise ValueError('Reversed cells with REORIENT_ELEMENTS disabled. Run Mesh Check.')
     cache=(zone,arrays,indices,keys)
     frames=getattr(window,'su2_frames',None)
     if not frames:
@@ -160,18 +160,22 @@ def generate(window,fields=None,prepared=None,notify=True,restored_count=0):
     if hasattr(frames,'changed'):
         frames.changed()
     if flipped:
-        window.appendConsole(f'SU2 mesh quality · reoriented {flipped} cells for static diagnostics only. Original mesh unchanged.\n')
+        window.appendConsole(f'Mesh quality · reoriented {flipped} cells for static diagnostics only. Original mesh unchanged.\n')
+    left,note=left_of(zone,arrays)
+    if left and notify:
+        window.appendConsole(f'Mesh quality · {note}: flat, inverted or singular cells have no value. See Mesh Check.\n')
     menu=window.su2_cell_menu
     menu.clear()
     menu.addAction('Clear field',lambda:su2_results.show_field(window))
     for name in keys:
         menu.addAction(label(name),lambda checked=False,key=name:su2_results.show_field(window,key,cell=True))
     if notify:
-        ResultsService.instance().invalidate('SU2 mesh quality fields')
-        window.appendConsole('SU2 mesh quality · '+', '.join(map(label,keys))+' · static geometry, uncoupled boundaries'+
+        ResultsService.instance().invalidate('Mesh quality fields')
+        window.appendConsole('Mesh quality · '+', '.join(map(label,keys))+' · static geometry, uncoupled boundaries'+
             (' · cell volume uses unit depth' if zone.ndime==2 else '')+'\n')
     return dict(fields=list(keys),reoriented_cells=flipped,cells=len(zone.elements),dimension=zone.ndime,
-                ranges={k:[float(arrays[k].min()),float(arrays[k].max())] for k in keys})
+                left_out=left,note=note,
+                ranges={k:[float(np.nanmin(arrays[k])),float(np.nanmax(arrays[k]))] for k in keys})
 
 
 def install(cls):
@@ -185,7 +189,7 @@ def install(cls):
             return await original(case_root,time,names_,run_utility=run_utility)
         if Path(case_root).resolve()!=Path(result_files.case_root()).resolve():
             raise ValueError('Results requested a different project.')
-        with waiting(window,'Mesh Quality','Computing SU2 cell geometry…') as (cancel,progress):
+        with waiting(window,'Mesh Quality','Computing cell geometry…') as (cancel,progress):
             made=await make(window,list(names_),progress,cancel)
         return dict(args=['SU2Flow','mesh.quality_fields'],nCells=made['cells'])
     quality.generate=generate_for_graphic
@@ -203,13 +207,13 @@ def install(cls):
                 await graphic.updatePolyMesh()
             view._view.refresh()
         except Exception as exc:
-            QMessageBox.warning(view,'SU2 mesh quality',shown(exc))
+            QMessageBox.warning(view,'Mesh quality',shown(exc))
     VisualReportView._generateMeshQualityFields=action
     init=cls.__init__
     def setup(window):
         init(window)
-        window.su2_cell_menu=window._ui.menuView.addMenu('SU2 cell field')
-        window._ui.menuCaseTools.addAction('Generate SU2 mesh-quality fields',lambda:run(window))
+        window.su2_cell_menu=window._ui.menuView.addMenu('Cell field')
+        window._ui.menuCaseTools.addAction('Generate mesh-quality fields',lambda:run(window))
     cls.__init__=setup
 
     @qasync.asyncSlot()
@@ -218,5 +222,5 @@ def install(cls):
             zone_of(window)
             await generate_for_graphic(result_files.case_root(),'0',quality.FIELDS)
         except Exception as exc:
-            QMessageBox.warning(window,'SU2 mesh quality',shown(exc))
+            QMessageBox.warning(window,'Mesh quality',shown(exc))
 

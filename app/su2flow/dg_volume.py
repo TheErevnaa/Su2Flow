@@ -47,13 +47,13 @@ def basis(kind, points, tol):
         or np.linalg.det(matrix) <= 0
         or np.linalg.svd(matrix, compute_uv=False)[-1] <= tol
     ):
-        raise ValueError("Inverted or degenerate native FEM volume.")
+        raise ValueError("Inverted or degenerate high-order volume.")
     if kind == 12 and np.max(np.abs(points - points[0] - CUBE @ matrix)) > tol:
         raise NotAffine("Native FEM hexes must be affine parallelepipeds.")
     if kind == 13 and np.max(np.abs(points[3:] - points[:3] - matrix[2])) > tol:
-        raise NotAffine("Straight native FEM prisms need two parallel, equal triangles.")
+        raise NotAffine("Straight high-order prisms need two parallel, equal triangles.")
     if kind == 14 and np.max(np.abs(points[2] - points[0] - matrix[0] - matrix[1])) > tol:
-        raise NotAffine("Straight native FEM pyramids need a parallelogram base.")
+        raise NotAffine("Straight high-order pyramids need a parallelogram base.")
     return matrix
 
 

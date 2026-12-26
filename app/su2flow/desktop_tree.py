@@ -19,7 +19,7 @@ def _page(window):
         page = provider._page
         if window.isAncestorOf(page) and page.isVisibleTo(window):
             return page
-    raise ValueError('Load an SU2 mesh and open the Results workspace in this window.')
+    raise ValueError('Load a mesh and open the Results workspace in this window.')
 
 
 def _rows(page):

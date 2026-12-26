@@ -12,7 +12,7 @@ from su2flow_ui.coredb import coredb
 from su2flow_ui.coredb.project import Project
 from core import load_trace,source_store
 from .boundary_names import label,shown
-from .mesh_handoff import read,topology
+from .mesh_handoff import read,topology,grade
 from .mesh_setup import edits,WIDTHS,tokens_for,revision_changes,cleared_roles
 from .model import Session
 import su2_mesh
@@ -27,9 +27,8 @@ def summary(info):
     if isinstance(sizes,dict):
         sizes=' · '.join(f'{k} {v:.6g}' if isinstance(v,(int,float)) else f'{k} {v}'
                          for k,v in sizes.items())
-    # FoamMesh may add its word for the mesh beside the status. It never decides whether a mesh loads.
-    grades={v for v in m['validation'].values() if isinstance(v,str) and v in ('good','fair','poor')}
-    quality=f' · mesh quality {grades.pop()}' if len(grades)==1 else ''
+    rated=grade(m)
+    quality=f" · mesh quality {rated['level']}" if rated else ''
     lines=[f"FoamMesh {m['producer'].get('version','')} · {info['filename']}",
            f"Case {info['provenance']['caseId']} · revision {m['mesh']['revision']}",
            f"{counts['cells']} cells · {counts['points']} points · {region.get('fluidSolid','unknown')} · {m['mesh'].get('lengthUnit','')}",
@@ -40,6 +39,8 @@ def summary(info):
            f"Cell sizes · {sizes or 'unavailable'}",
            'Review the smallest spacing before choosing CFL.',
            'Applied fields  '+', '.join(info['written'])]
+    if rated and rated['level']!='good' and rated['text']:
+        lines.append('FoamMesh on this mesh: '+rated['text'])
     lines.extend(m['validation'].get('warnings') or [])
     lines.extend(row.get('reason',str(row)) if isinstance(row,dict) else row for row in m.get('unsupported',[]))
     lines.extend(info['notes'])
@@ -49,7 +50,7 @@ def root():
     project=Path(Project.instance().path).resolve()
     base=project/'SU2Inputs'
     if base.resolve().parent!=project or base.is_symlink():
-        raise ValueError('Invalid SU2 inputs directory.')
+        raise ValueError('Invalid inputs directory.')
     return base
 
 def restore(window,raw,revision=None,transformed=False):
@@ -223,7 +224,7 @@ async def _load(window,path,stop,record):
             session=doc.current()
         values,roles,notes=edits(data,session.case,previous,zone=mesh.zones[0])
         if not session.case.is_set('SOLVER','master'):
-            notes.append('Select an SU2 solver and turbulence model before running. No physics inferred from the mesh.')
+            notes.append('Select a solver and turbulence model before running. No physics inferred from the mesh.')
         changes=[dict(key=k,value=v,raw=True) for k,v in values.items()]
         from copy import deepcopy
         draft=deepcopy(session.case,{id(session.case.table):session.case.table})
@@ -321,7 +322,7 @@ async def _load(window,path,stop,record):
 class Settings(QDialog):
     def __init__(self,window):
         super().__init__(window)
-        self.setWindowTitle('FoamMesh · SU2 boundary settings')
+        self.setWindowTitle('FoamMesh · boundary settings')
         self.resize(780,490)
         layout=QVBoxLayout(self)
         self.window=window
@@ -332,7 +333,7 @@ class Settings(QDialog):
         layout.addWidget(text)
         from .component_inputs import BoundaryValues
         from . import boundary_form as form
-        layout.addWidget(QLabel('Select a type. Enter each value separately using the configured SU2 inlet or outlet type.'))
+        layout.addWidget(QLabel('Select a type. Enter each value separately using the configured inlet or outlet type.'))
         table=QTableWidget(len(info['roles']),4)
         table.setHorizontalHeaderLabels(['Boundary','Faces','Type','Values'])
         layout.addWidget(table)
@@ -420,7 +421,7 @@ class Settings(QDialog):
             kind=known.name if known else None
             lost=form.consequences(session,'master',name,kind)
             if lost:
-                text.append(f'{name}: this change also removes '+', '.join(lost)+'. You can undo it.')
+                text.append(f'{name}: this change also removes '+', '.join(lost)+'. You can undo it with Ctrl+Z.')
             text+=form.notes(session,'master',name,kind)
         self.notice.setText(shown('\n'.join(text)))
         self.notice.setVisible(bool(text))
@@ -442,7 +443,7 @@ class Settings(QDialog):
                 self.rows[name][1].numbers()
                 if self.rows[name][1].type is not None and not kind:
                     self.rows[name][1].type.setFocus()
-                    raise ValueError(f'Choose the type of {name}. SU2 reads one for each incompressible inlet and outlet.')
+                    raise ValueError(f'Choose the type of {name}. The solver reads one for each incompressible inlet and outlet.')
                 changes.append((name,key,values,kind))
             updates,gone=boundary_updates(session.case,changes) if changes else ([],[])
             if self.motion and self.motion.model.currentData():

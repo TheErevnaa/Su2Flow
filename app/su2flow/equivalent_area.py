@@ -22,10 +22,10 @@ _FORMATS = {
 
 def _header(stream):
     if stream.readline().strip() != _TITLE:
-        raise ValueError("Unexpected SU2 equivalent-area title.")
+        raise ValueError("Unexpected equivalent-area title.")
     token, _, raw = stream.readline().partition("=")
     if token.strip() != "VARIABLES":
-        raise ValueError("Missing SU2 equivalent-area column names.")
+        raise ValueError("Missing equivalent-area column names.")
     labels = next(csv.reader([raw.strip()], skipinitialspace=True, strict=True))
     first, *fields = labels
     for length, (suffix, area) in _FORMATS.items():
@@ -115,17 +115,17 @@ class Profile(dict):
             keys = list(matrix)
             expected = [self.axis, *(f"{self.actual} at {angle}°" for angle in self.angles)]
             if keys != expected:
-                return "mismatch", "TargetEA.dat units, radius or azimuth order differ. SU2 reads by position."
+                return "mismatch", "TargetEA.dat units, radius or azimuth order differ. The solver reads by position."
             position = self.angles.index(self.angle)+1
             if len(matrix[self.axis])!=len(self[self.axis]):
-                return "mismatch", "TargetEA.dat station count differs. SU2 does not interpolate."
+                return "mismatch", "TargetEA.dat station count differs. The solver does not interpolate."
             for key, target, label in ((self.axis,self.axis,"station coordinates"),(keys[position],self.target,"target values")):
                 if (not np.isfinite(matrix[key]).all() or not np.isfinite(self[target]).all() or
                         not np.allclose(matrix[key],self[target],rtol=1e-8,atol=0)):
-                    return "mismatch", f"TargetEA.dat {label} differ. SU2 reads by position."
+                    return "mismatch", f"TargetEA.dat {label} differ. The solver reads by position."
             return "matched", "Current TargetEA.dat agrees with this printed profile."
         except (OSError, ValueError, KeyError, csv.Error, OverflowError):
-            return "unverified", "Cannot verify TargetEA.dat against the original SU2 matrix format."
+            return "unverified", "Cannot verify TargetEA.dat against the original matrix format."
 
 
 def _profiles(stream, name):

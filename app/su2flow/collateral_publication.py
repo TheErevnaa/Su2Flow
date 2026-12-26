@@ -58,7 +58,7 @@ def install():
         if MAGNITUDE in _published(window) and su2_results.active(window):
             key = 'su2:point:' + MAGNITUDE
             out[key] = desktop_images.images.ImageItem(
-                key, MAGNITUDE, 'SU2 wall scalar', 'SU2 viscous walls', field=MAGNITUDE)
+                key, MAGNITUDE, 'Wall scalar', 'Viscous walls', field=MAGNITUDE)
         return out
 
     actor.su2_collateral = True
@@ -111,7 +111,7 @@ def attach(window, options):
         patch = block['boundary'].get(marker.name)
         if (not len(ids) or patch is None or patch.dataSet.GetNumberOfPoints() != len(ids)
                 or not np.array_equal(vtk_to_numpy(patch.dataSet.GetPoints().GetData()), points[ids])):
-            raise ValueError(f'Cannot map {marker.name} to the SU2 point IDs.')
+            raise ValueError(f'Cannot map {marker.name} to the point IDs.')
         if pressure is not None:
             stage(patch.dataSet, PRESSURE, pressure.values[ids])
         if shear is not None and marker.name in walls:
@@ -144,7 +144,7 @@ def publish(window, options):
     if names:
         for name in names:
             window.su2_fields.addAction(name, lambda checked=False, key=name: su2_results.show_field(window,key))
-        ResultsService.instance().invalidate('SU2 collateral fields')
-        window.appendConsole('SU2 temporary fields · ' + ', '.join(names) +
+        ResultsService.instance().invalidate('Collateral fields')
+        window.appendConsole('Temporary fields · ' + ', '.join(names) +
                              ' · recompute after reloading the solution.\n')
     return names

@@ -28,6 +28,7 @@ class Box:
     level:int=0
     parents:tuple=()
     children:tuple=()
+    corners:tuple=()                              # the corner points as the mesh holds them
 
     def degree(self,polar=False):
         """Degrees i, j, k that SU2 uses. A 2D box has two layers (CSurfaceMovement.cpp 4296-4319)."""
@@ -92,7 +93,7 @@ def read(stream):
                              f'the FFD section ends before {key}=.')
         if key=='FFD_BLENDING' and line.strip().endswith('BEZIER') and line.rstrip('\n')[14:]!='BEZIER':
             # 4335-4341 compare the whole line. SU2 takes this one as a B-spline and loses its place in the file.
-            raise ValueError('SU2 misreads the line FFD_BLENDING= BEZIER, because it ends with '+
+            raise ValueError('The solver misreads the line FFD_BLENDING= BEZIER, because it ends with '+
                              ('a Windows line end. Save the mesh with Unix line ends.' if line.endswith('\r\n') else 'a space.'))
         return line[len(key)+1:].strip()
 
@@ -108,7 +109,7 @@ def read(stream):
         if count<=0:
             return Boxes()
         if count>MAXIMUM:
-            raise ValueError(f'it has {count} FFD boxes. SU2 has room for {MAXIMUM}.')
+            raise ValueError(f'it has {count} FFD boxes. The solver has room for {MAXIMUM}.')
         levels=_int(value('FFD_NLEVEL'))
         points=0
         for _ in range(count):
@@ -125,12 +126,20 @@ def read(stream):
             if value('FFD_BLENDING')=='BSPLINE_UNIFORM':
                 order=tuple(_int(value('BSPLINE_ORDER_'+axis)) for axis in 'IJK'[:len(degrees)])
             parents,children=names('FFD_PARENTS'),names('FFD_CHILDREN')
-            skip(_int(value('FFD_CORNER_POINTS')))
+            corners=[]
+            for _ in range(_int(value('FFD_CORNER_POINTS'))):
+                line=stream.readline()
+                if not line:
+                    raise ValueError('the FFD section ends early.')
+                try:
+                    corners.append(tuple(map(float,line.split())))
+                except ValueError:
+                    corners.append(())
             found=_int(value('FFD_CONTROL_POINTS'))
             points+=found
             skip(found)
             skip(_int(value('FFD_SURFACE_POINTS')))
-            boxes.append(Box(tag,tuple(degrees),order,level,parents,children))
+            boxes.append(Box(tag,tuple(degrees),order,level,parents,children,tuple(corners)))
         if not points:
             raise ValueError('the FFD boxes have no control points. Run DV_KIND= FFD_SETTING first.')     # 206-211
         tags={box.tag for box in boxes}
@@ -257,6 +266,22 @@ def sources(case,scope='master',design=False):
     return _usable([from_case(case,scope)])
 
 
+def mesh_boxes(case,scope='master'):
+    """The boxes of the mesh, in the form of the records of FFD_DEFINITION. No coordinates when the mesh lacks them."""
+    result=[]
+    for boxes in _usable(_meshes(case,scope)):
+        for box in boxes.items:
+            planar=len(box.degrees)<3
+            points=box.corners
+            coords=[]
+            if len(points)==(4 if planar else 8) and all(len(p)>=(2 if planar else 3) for p in points):
+                coords=[c for p in points for c in ((*p[:2],0.0) if planar else p[:3])]
+                coords+=[0.0]*(24-len(coords))
+            degree=[*box.degrees,0] if planar else list(box.degrees)
+            result.append(dict(tag=box.tag,layout='2d' if planar else '3d',degree=degree,coords=coords))
+    return result
+
+
 def notice(case,scope='master',design=False):
     """One sentence when the box limits cannot be checked, else an empty text."""
     if sources(case,scope,design):
@@ -267,7 +292,7 @@ def notice(case,scope='master',design=False):
     if not any(boxes is not None for boxes in found):
         first=_targets(case,scope)[0]
         kept=case.get('MESH_FORMAT',first).value
-        why=(f'SU2Flow reads FFD boxes from SU2 meshes, and MESH_FORMAT is {kept}.' if kept!='SU2'
+        why=(f'SU2Flow reads FFD boxes from .su2 meshes, and MESH_FORMAT is {kept}.' if kept!='SU2'
              else f'The mesh {_name(case,first)} is neither loaded nor in the folder of the case.')
         return why+' FFD box names and point numbers are not checked.'
     broken=next((boxes.problem for boxes in found if boxes and boxes.problem),'')
@@ -316,9 +341,9 @@ def variable(boxes,kind,params,is_polar=False):
             return HARD,f'Index {axis} {float(params[place]):g} is above the degree {limit} of box {tag}. Use 0 to {limit}{also}.',place
     i,j,_=named[0].degree(is_polar)
     if kind=='FFD_CONTROL_SURFACE' and (i<2 or j<4):                        # 2684-2686
-        return ADVISED,f'Box {tag} has degrees {i} and {j}. SU2 moves a control surface only from degree i 2 and j 4.',0
+        return ADVISED,f'Box {tag} has degrees {i} and {j}. The solver moves a control surface only from degree i 2 and j 4.',0
     if all(box.level>=boxes.levels for box in named):                       # 262-268
-        return ADVISED,f'Box {tag} is on level {named[0].level}, but the mesh has {boxes.levels} level(s). SU2 skips it.',0
+        return ADVISED,f'Box {tag} is on level {named[0].level}, but the mesh has {boxes.levels} level(s). The solver skips it.',0
     return None
 
 
@@ -336,16 +361,16 @@ def held(boxes,kind,params,planes,is_polar=False):
             layers={chosen[axis]} if axis in chosen else {0,1} if kind in ('FFD_CAMBER','FFD_THICKNESS') else set()
             if layers&values:
                 place=axes.index(axis)+1 if axis in axes else 0
-                return ADVISED,f'FFD_FIX_{axis.upper()} holds plane {min(layers&values)} of box {params[0]}. SU2 does not move this point.',place
+                return ADVISED,f'FFD_FIX_{axis.upper()} holds plane {min(layers&values)} of box {params[0]}. The solver does not move this point.',place
     return None
 
 
 def plane(boxes,axis,number,is_polar=False):
     """Why SU2 ignores one FFD_FIX value, or an empty text (CSurfaceMovement.cpp 1412-1423)."""
     if number<0:
-        return f'Plane {number:g} is negative. SU2 ignores it.'
+        return f'Plane {number:g} is negative. The solver ignores it.'
     limit=plane_limit(boxes,axis,is_polar)
-    return f'Plane {number:g} is above the degree {limit} of every FFD box. SU2 ignores it.' if number>limit else ''
+    return f'Plane {number:g} is above the degree {limit} of every FFD box. The solver ignores it.' if number>limit else ''
 
 
 def plane_limit(boxes,axis,is_polar=False):
@@ -361,7 +386,7 @@ def orders(boxes,is_polar=False,order=()):
         for place,(axis,size,degree) in enumerate(zip('ijk',used,box.degree(is_polar))):
             if size>degree+1:
                 yield place,(f'Box {box.tag} has {degree+1} control points in {axis}, fewer than the B-spline order {size:g}. '
-                             'SU2 gives them no weight. Use an order from 2 to degree + 1.')
+                             'The solver gives them no weight. Use an order from 2 to degree + 1.')
 
 
 def continuity(boxes,is_polar=False):
@@ -394,7 +419,7 @@ def review(boxes,variables,mode=None,planes=None,blending=None,is_polar=False):
     notes.extend(text for _,text in orders(boxes,is_polar))
     if blending and any(bool(box.order)!=(blending=='BSPLINE_UNIFORM') for box in boxes.items):     # 5069-5080
         notes.append(f'The mesh boxes use {"B-splines" if boxes.items[0].order else "Bezier curves"}. '
-                     f'SU2 writes FFD_BLENDING= {blending} from the case into the deformed mesh.')
+                     f'The solver writes FFD_BLENDING= {blending} from the case into the deformed mesh.')
     return shorten(errors),shorten(notes)
 
 

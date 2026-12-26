@@ -32,31 +32,31 @@ def parse(raw):
     def row():
         item = next(records, "").strip()
         if not item or "%" in item:
-            raise ValueError("Expected a complete native FEM record without inline comments.")
+            raise ValueError("Expected a complete high-order record without inline comments.")
         lines.append(item + "\n")
         return item
 
     def section(key, pattern=r"[0-9]+"):
         match = re.fullmatch(key + r"=\s*(" + pattern + ")", row())
         if not match:
-            raise ValueError("Invalid native FEM section " + key)
+            raise ValueError("Invalid high-order section " + key)
         return match.group(1)
 
     def count(key):
         value = int(section(key))
         if not 0 < value <= 2147483647:
-            raise ValueError("Invalid native FEM count " + key)
+            raise ValueError("Invalid high-order count " + key)
         return value
 
     def ids():
         values = row().split()
         if not all(v.isdigit() and len(v) <= 10 for v in values):
-            raise ValueError("Invalid native FEM connectivity.")
+            raise ValueError("Invalid high-order connectivity.")
         return list(map(int, values))
 
     dim = count("NDIME")
     if dim not in (2, 3):
-        raise ValueError("Expected 2D or 3D native FEM geometry.")
+        raise ValueError("Expected 2D or 3D high-order geometry.")
     from . import dg_curved_general
 
     records_in = []
@@ -76,7 +76,7 @@ def parse(raw):
                 re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", x) for x in point[:dim]
             )
         ):
-            raise ValueError("Expected native FEM coordinates and ordered point IDs.")
+            raise ValueError("Expected high-order coordinates and ordered point IDs.")
         geometry.append([float(x) for x in point[:dim]])
     markers = []
     for _ in range(count("NMARK")):
@@ -150,28 +150,28 @@ def _straight(raw, dim, elements, rows, lines, markers):
                 or len(face) != width
                 or oriented(face) not in boundary
             ):
-                raise ValueError("Invalid native FEM boundary face or orientation.")
+                raise ValueError("Invalid high-order boundary face or orientation.")
             boundary.remove(oriented(face))
     if boundary:
-        raise ValueError("Incomplete native FEM boundary.")
+        raise ValueError("Incomplete high-order boundary.")
     mesh = MultiZoneMesh.parse(lines)
     reports = mesh_tools.check(mesh)
     zone = mesh.zones[0]
     if reports[0]["unused_points"] or reports[0]["coincident_points"]:
-        raise ValueError("Coincident or unused native FEM points.")
+        raise ValueError("Coincident or unused high-order points.")
     points = np.asarray(zone.points)[:, :dim]
     tol = max(np.ptp(points, axis=0).max(), 1e-12) * 1.0e-9
     for (kind, *nodes), degree in zip(zone.elements, degrees, strict=True):
         xy = points[nodes]
         if dim == 3:
             if kind == 13 and np.linalg.det(xy[1:4] - xy[0]) >= 0:
-                raise ValueError("Inverted native FEM prism.")
+                raise ValueError("Inverted high-order prism.")
             basis(kind, xy, tol * degree)
             continue
         u, v = xy[1] - xy[0], xy[-1] - xy[0]
         scale = np.max(np.abs([u, v]))
         if not np.isfinite(scale) or u[0] * v[1] - u[1] * v[0] <= 1.0e-12 * scale**2:
-            raise ValueError("Inverted or degenerate native FEM cell.")
+            raise ValueError("Inverted or degenerate high-order cell.")
         if kind == 9 and np.max(np.abs(xy[2] - xy[0] - u - v)) > 1.0e-10 * scale:
             raise NotAffine("The quadrilateral is not a parallelogram.")
     unique = sorted(set(degrees))
@@ -212,7 +212,7 @@ def validate(case, path, raw, metadata):
             "Native FEM requires its unchanged mesh and a stationary direct single-zone DG configuration."
         )
     if case.is_set("MESH_FILENAME") and Path(case.get("MESH_FILENAME").value).name != path.name:
-        raise ValueError("MESH_FILENAME differs from the loaded native FEM mesh.")
+        raise ValueError("MESH_FILENAME differs from the loaded high-order mesh.")
 
 
 def install():
@@ -252,7 +252,7 @@ def install():
                              f"solution degree to P{meta['display_degree']} points. "
                              "DG element fields show the written samples.")
                 window.appendConsole(
-                    f"SU2 {shape} FEM · {meta['native_elements']} native elements · "
+                    f"{shape} FEM · {meta['native_elements']} native elements · "
                     f"{meta['native_points']} geometry nodes · "
                     f"{meta['display_cells']} display subcells. Probe IDs use display subcells. {mixed}\n"
                 )
@@ -275,7 +275,7 @@ def install():
 
             data = result[0][name]["internalMesh"].dataSet
             if not data.GetFieldData().HasArray(XYZ):
-                raise ValueError("Expected a native FEM restart containing all DG element samples.")
+                raise ValueError("Expected a high-order restart containing all DG element samples.")
         return result
 
     su2_results.prepare_region = prepare

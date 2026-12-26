@@ -45,7 +45,7 @@ class Motion(QWidget):
         if not model:
             return None
         if getattr(self.window,'su2_transform',None):
-            raise ValueError('Review the transformed axis and origin in SU2 settings.')
+            raise ValueError('Review the transformed axis and origin on the Dynamic Mesh page.')
         if self.window.su2_job.active:
             raise ValueError('Finish the active solver run before changing mesh motion.')
         raw = self.speed.text().strip()

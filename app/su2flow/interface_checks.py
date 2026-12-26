@@ -141,7 +141,7 @@ def pair(a, b, names, settings=None):
         distances[f'{donor} to {target}'] = worst
         if far:
             notes.append(f'{far} points of {target} are farther from the nearest point of {donor} than the faces there '
-                         'are long. SU2 extrapolates or copies the nearest value without an error')
+                         'are long. The solver extrapolates or copies the nearest value without an error')
     motions = settings.get('motion') or (None, None)
     rate, _, shift = _relative(*motions)
     result = dict(same_side=same, nearest_point=distances)
@@ -156,7 +156,7 @@ def pair(a, b, names, settings=None):
             spans = [_span(s, turning) for s in (a, b)]
             result['angle_covered_deg'] = dict(zip(names, spans))
             if any(v is not None and v < 359 for v in spans):
-                notes.append('the surfaces do not cover a full circle. SU2 does not repeat periodic sectors across a '
+                notes.append('the surfaces do not cover a full circle. The solver does not repeat periodic sectors across a '
                              'moving zone interface, so the sides separate as the zone turns')
     result['advisories'] = notes
     return result
@@ -186,7 +186,7 @@ def disk(zone, left, right):
             notes.append('both boundaries have their cells on the same side of the disk')
     distance = float(cKDTree(b['points']).query(a['points'])[0].max())
     if reason and distance <= DISK_TOLERANCE:
-        notes.append(f'the boundaries do not match, and SU2 would still pair them because all points lie within '
+        notes.append(f'the boundaries do not match, and the solver would still pair them because all points lie within '
                      f'{DISK_TOLERANCE:g} (largest distance {distance:.4g})')
     return dict(owner=left, neighbour=right, size=area, centre=centre.tolist(),
                 normal=None if normal is None else normal.tolist(), depth=depth,

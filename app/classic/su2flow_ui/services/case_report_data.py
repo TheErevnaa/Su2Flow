@@ -48,7 +48,7 @@ RSEC = [
         ('media', 'Images and plots', 'The images and plots ticked in Images, with captions.'),
     ]),
     ('Appendix', [
-        ('dicts', 'Generated files, verbatim', 'Current SU2 configuration preview for the master and each zone.'),
+        ('dicts', 'Generated files, verbatim', 'Current case settings preview for the master and each zone.'),
     ]),
 ]
 SECTION_KEYS = [k for _g, its in RSEC for k, _t, _d in its]
@@ -169,7 +169,8 @@ def expandName(pattern, case_dir=None, now=None):
     """Expand ``{case}`` (the case folder's name) and ``{date}`` (YYYY-MM-DD)
     in a report file name; characters a file name cannot hold become ``_``."""
     now = now or datetime.datetime.now()
-    case = Path(case_dir).name if case_dir else 'case'
+    from su2flow.report_fields import project_name      # A28: the inner folder is always "case"
+    case = project_name() or (Path(case_dir).name if case_dir else 'case')
     text = (str(pattern or '').strip() or DEFAULT_NAME)
     text = text.replace('{case}', case).replace('{date}', now.strftime('%Y-%m-%d'))
     return _UNSAFE.sub('_', text).strip(' .') or 'case_report'

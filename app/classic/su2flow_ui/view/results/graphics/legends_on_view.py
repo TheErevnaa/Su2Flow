@@ -133,6 +133,9 @@ def _canvasSize(view) -> tuple[int, int]:
     if canvas is None or not hasattr(canvas, 'width'):
         return 0, 0
     w, h = canvas.width(), canvas.height()
+    from su2flow_ui.view.results.graphics import split_parts
+    if split_parts.extras(view):
+        w, h = split_parts._canvasPart(canvas, canvas.renderer())
     return (w, h) if w >= 50 and h >= 50 else (0, 0)
 
 
@@ -272,6 +275,8 @@ def _signature(view, wanted) -> tuple:
 def restack(view) -> None:
     """Show, name and place every legend of ``view``."""
     wanted, rest = entries(view)
+    wanted, joined, twins = joinEqual(view, wanted)
+    rest += twins
     front = view.__dict__.get('_legendFront')
     if front is not None:
         wanted.sort(key=lambda e: e.key != front)
@@ -284,7 +289,7 @@ def restack(view) -> None:
         (placed if stored else stack).append(entry)
         if not stored:
             _setLabels(entry, _labelCount(entry))    # all its numbers; the place found below may hold fewer
-    avoid = []
+    avoid, upright = [], []
     from su2flow_ui.view.results.graphics.graphic_view import _placeStored
     for entry in placed:
         entry.show(True)
@@ -293,6 +298,10 @@ def restack(view) -> None:
         else:
             rect = _placeOwn(entry, entry.graphic.renderOptions, avoid)
         avoid.append(tuple(rect))
+        options = entry.graphic.renderOptions
+        if 'colormap.x' not in options and legend_layout.orientationOf(options) == 'vertical':
+            upright.append(tuple(rect))
+    view.__dict__['_legendUpright'] = upright
     signature = _signature(view, stack) + (tuple(avoid),)
     if signature != view.__dict__.get('_legendSignature'):
         view.__dict__['_legendSignature'] = signature
@@ -304,7 +313,8 @@ def restack(view) -> None:
         if index < len(slots):
             entry.place(*slots[index])
             _fitLabels(view, entry, slots[index][2])
-    name(view, wanted, placed + stack[:len(slots)])
+    name(view, wanted, placed + stack[:len(slots)], joined)
+    _plates(view, placed + stack[:len(slots)])
     boxes = [entry.rect() for entry in placed + stack[:len(slots)]]
     view_corners.setLegendBoxes([(x, y, x + w, y + h) for x, y, w, h in boxes])
     _syncButtons(view, wanted, stack[len(slots):])
@@ -335,7 +345,69 @@ def replace(view) -> None:
     view._restackScalarBars()
 
 
-def name(view, wanted, drawn) -> None:
+def _look(view, entry) -> tuple:
+    """What a person sees of a legend: title, component, range and colours. Equal looks need one bar."""
+    from su2flow_ui.base.graphic import colour_sharing
+    actor = entry.actor()
+    title = str(actor.GetTitle() or '').rstrip('\n')
+    before = view.__dict__.get('_legendSuffix', {}).get(entry.key, '')
+    if before and title.endswith(before):
+        title = title[:-len(before)]
+    component = colour_sharing.quantity(entry.graphic)[1] if entry.own and entry.graphic is not None else None
+    table = actor.GetLookupTable()
+    low, high = table.GetRange()[:2]
+    last = table.GetNumberOfTableValues() - 1
+    colours = tuple(tuple(round(c, 3) for c in table.GetTableValue(last * i // 4)) for i in range(5))
+    return (title, None if component == 'MAGNITUDE' else component, f'{low:.6g}', f'{high:.6g}', last,
+            bool(table.UsingLogScale()), colours)
+
+
+def joinEqual(view, wanted) -> tuple[list, dict, list]:
+    """(drawn, {key of a bar: names of all graphics it stands for}, the bars left out).
+
+    A bar the user placed is never left out. In a split view each part keeps a bar of its own."""
+    from su2flow_ui.view.results.graphics import split_parts
+    looks, kept, joined, twins = {}, [], {}, []
+    for entry in sorted(wanted, key=lambda e: not _placed(e)):
+        try:
+            look = _look(view, entry) + (split_parts.partsOf(view, entry.graphic),)
+        except (AttributeError, TypeError, ValueError):
+            look = None
+        first = looks.get(look) if look is not None else None
+        if first is None or _placed(entry):
+            if look is not None:
+                looks.setdefault(look, entry)
+            kept.append(entry)
+            continue
+        twins.append(entry)
+        names = joined.setdefault(first.key, [first.graphic.name] if first.graphic is not None else [])
+        if entry.graphic is not None and entry.graphic.name not in names:
+            names.append(entry.graphic.name)
+    return [e for e in wanted if e in kept], joined, twins
+
+
+def _placed(entry) -> bool:
+    return 'colormap.x' in (getattr(entry.graphic, 'renderOptions', None) or {})
+
+
+def _plates(view, drawn) -> None:
+    """A legend that must lie on the model gets a light plate in the colour of the background."""
+    from su2flow_ui.base.render import colormap_options
+    model = modelBox(view) if _canvasSize(view)[0] else None
+    for entry in drawn:
+        actor = entry.actor()
+        if not hasattr(actor, 'SetDrawBackground') or colormap_options.BACKGROUND in (
+                getattr(entry.graphic, 'renderOptions', None) or {}):
+            continue                        # the user chose it
+        on = model is not None and _covered([entry.rect()], 0.0, model) > 0
+        if on:
+            plate = actor.GetBackgroundProperty()
+            plate.SetColor(*view._view.renderer().GetBackground())
+            plate.SetOpacity(0.75)
+        actor.SetDrawBackground(int(on))
+
+
+def name(view, wanted, drawn, joined=None) -> None:
     """With two or more legends drawn, each graphic's own says which graphic it belongs to; a legend several graphics
     share names none of them (its tooltip does). The one rule for the end of a title: the title itself has no line
     break, its component title (the [fixed] / [locked] mark) ends with one, the free line above the numbers."""
@@ -344,7 +416,8 @@ def name(view, wanted, drawn) -> None:
     for entry in wanted:
         actor = entry.actor()
         title, mark = str(actor.GetTitle() or ''), str(actor.GetComponentTitle() or '')
-        if not entry.own or entry.graphic is None:
+        shared = (joined or {}).get(entry.key)
+        if (not entry.own or entry.graphic is None) and not shared and not suffixes.get(entry.key):
             if mark.rstrip('\n') + '\n' != mark:       # RG-172: the title of a particle legend lay on its numbers
                 actor.SetComponentTitle(mark.rstrip('\n') + '\n')
             continue
@@ -352,8 +425,12 @@ def name(view, wanted, drawn) -> None:
         before = suffixes.get(entry.key, '')
         if before and plain.endswith(before):
             plain = plain[:-len(before)]
-        alone = len(drawn) < 2 or entry not in drawn or legendSharers(view, entry.graphic)
-        suffixes[entry.key] = suffix = '' if alone else f'  ({entry.graphic.name})'
+        alone = entry.graphic is None or not entry.own or len(drawn) < 2 or entry not in drawn \
+            or legendSharers(view, entry.graphic)
+        suffix = '' if alone else f'  ({entry.graphic.name})'
+        if shared:
+            suffix = f'  ({", ".join(shared)})'
+        suffixes[entry.key] = suffix
         if plain + suffix != title:
             actor.SetTitle(plain + suffix)
         if mark.rstrip('\n') + '\n' != mark:
@@ -450,7 +527,12 @@ class LegendButtons(QWidget):
             y = int((1 - top) * height) - self.height() - TITLE_PIXELS
             if y < 0:
                 y = int((1 - min(r[1] for r in rects)) * height) + 4
-            self.move(int(x * width), max(0, min(y, height - self.height())))
+            left = top = 0
+            from su2flow_ui.view.results.graphics import split_parts
+            if split_parts.extras(view):            # the first part, between the panels
+                x0, _y0, _x1, y1 = view._view.renderer().GetViewport()
+                left, top = int(x0 * view._view.width()), int((1 - y1) * view._view.height())
+            self.move(left + int(x * width), top + max(0, min(y, height - self.height())))
             self.raise_()
 
     def _bringForward(self, key):
@@ -575,7 +657,11 @@ def hit(view, pos):
     width, height = _canvasSize(view)
     if not width:
         return None
-    x, y = pos.x() / width, 1 - pos.y() / height
+    from su2flow_ui.view.results.graphics import split_parts
+    if split_parts.extras(view):
+        x, y = split_parts.locate(view, pos.x() / view._view.width(), 1 - pos.y() / view._view.height())
+    else:
+        x, y = pos.x() / width, 1 - pos.y() / height
     for entry in entries(view)[0]:
         if entry.visible():
             left, bottom, w, h = entry.rect()
@@ -667,17 +753,24 @@ def leaveRoom(view, canvas) -> bool:
     from su2flow_ui.view.shell.interfaces import Rect
     slots, model, size = view.__dict__.get('_legendSlots'), modelBox(view), _canvasSize(view)
     rects = viewport_framing.clearRects()
-    if not slots or model is None or rects is None or not size[0] or getattr(canvas, '_cubeAxesActor', None) is not None:
-        return False
-    pad = max(labelPad(e.actor()) for e in entries(view)[0]) / size[0]
-    gap = GAP_PIXELS / size[1]              # the title reaches the top of its rectangle
-    if _covered([(x, y, w, h + gap) for x, y, w, h in slots], pad, model) <= 0:
+    upright = view.__dict__.get('_legendUpright') or []
+    if not (slots or upright) or model is None or rects is None or not size[0] \
+            or getattr(canvas, '_cubeAxesActor', None) is not None:
         return False
     clear, port = rects
-    roof = port.bottom - int(max(y + h for _x, y, _w, h in slots) * port.h) - GAP_PIXELS
-    if roof - clear.y < FIT_SHARE * clear.h:
+    right, roof = clear.right, clear.bottom
+    for bar in upright:                     # an upright bar stands at the right: the model lies left of it
+        if _covered([bar], 0.0, model) > 0:
+            right = min(right, port.x + int(bar[0] * port.w) - GAP_PIXELS)
+    if slots:
+        pad = max(labelPad(e.actor()) for e in entries(view)[0]) / size[0]
+        gap = GAP_PIXELS / size[1]          # the title reaches the top of its rectangle
+        if _covered([(x, y, w, h + gap) for x, y, w, h in slots], pad, model) > 0:
+            roof = port.bottom - int(max(y + h for _x, y, _w, h in slots) * port.h) - GAP_PIXELS
+    if (right, roof) == (clear.right, clear.bottom) or roof - clear.y < FIT_SHARE * clear.h \
+            or right - clear.x < FIT_SHARE * clear.w:
         return False
-    viewport_framing.framing().fit(canvas.renderer(), Rect(clear.x, clear.y, clear.w, roof - clear.y), port)
+    viewport_framing.framing().fit(canvas.renderer(), Rect(clear.x, clear.y, right - clear.x, roof - clear.y), port)
     from su2flow_ui.base.render import camera_lens
     if getattr(canvas, '_fitted', None) is not None:
         canvas._fitted = (camera_lens.place(canvas.renderer().GetActiveCamera()), *canvas._fitted[1:])

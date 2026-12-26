@@ -43,7 +43,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import (
     Property, QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal)
-from PySide6.QtGui import QColor, QFontMetrics, QGuiApplication, QPainter, QPen
+from PySide6.QtGui import QColor, QFontMetrics, QGuiApplication, QPainter, QPen, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractButton, QApplication, QHBoxLayout, QMainWindow, QMenuBar, QSizePolicy,
     QWidget)
@@ -361,8 +361,9 @@ class TitleBar(QWidget):
             return 'icon'
         menubar = self.menubar
         if menubar.isVisible() and menubar.geometry().contains(local):
-            action = menubar.actionAt(menubar.mapFrom(self, local))
-            return 'client' if action is not None else 'caption'
+            inside = menubar.mapFrom(self, local)
+            action = menubar.actionAt(inside)
+            return 'client' if action is not None or menubar.childAt(inside) is not None else 'caption'
         known = {self._icon, self._title, menubar, *self._buttons.values()}
         for child in self.children():
             if (isinstance(child, QWidget) and child not in known and child.isVisible()
@@ -476,11 +477,18 @@ class TitleBar(QWidget):
         return bool(handle is not None and handle.startSystemMove())
 
     def _fit_menubar(self) -> None:
-        """The menu bar is exactly as wide as its titles, so Qt never puts
-        them behind its "..." extension button; the title gives way instead."""
+        """The menu bar is as wide as its titles; the title gives way first.
+        In a row too narrow for all of them it takes the whole room, and Qt
+        puts the menus that do not fit in its >> button."""
         menubar = self.menubar
         menubar.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        menubar.setFixedWidth(menubar.sizeHint().width())
+        width = menubar.sizeHint().width()
+        if self.isVisible():
+            width = max(MENUS_MINIMUM, min(width, self.width() - ICON_CELL_WIDTH - TITLE_GAP
+                                           - (TRAILING_GAP if self.meters() is not None else 0)
+                                           - _shownButtons(self) * BUTTON_WIDTH))
+        menubar.setFixedWidth(width)
+        _nameMoreButton(menubar)
 
     def _follow_window_state(self, force: bool = False) -> None:
         button = self._buttons['maximize']
@@ -634,6 +642,7 @@ class TitleBar(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self._fit_menubar()
         self._arrange()
 
     def event(self, event) -> bool:
@@ -644,6 +653,8 @@ class TitleBar(QWidget):
         return done
 
 
+#: The menu bar never gets narrower than its >> button and a menu.
+MENUS_MINIMUM = 80
 #: The gap between the meters and the window buttons.
 TRAILING_GAP = 8
 #: While the name is cut shorter than this, the meters give way to it.
@@ -666,6 +677,18 @@ def fit(room: int, name: int, meters) -> None:
     else:
         level = 2
     meters.setLevel(level)
+
+
+def _nameMoreButton(menubar) -> None:
+    """Qt's button for the menus that do not fit has only an icon, which no theme of the program draws: give it >>
+    and a hint."""
+    more = menubar.findChild(QAbstractButton, 'qt_menubar_ext_button')
+    if more is None or more.text():
+        return
+    more.setText('»')
+    more.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+    more.setToolTip(menubar.tr('More menus'))
+    more.setAccessibleName(menubar.tr('More menus'))
 
 
 class MenuRowCorner(QWidget):
@@ -712,20 +735,36 @@ class MenuRowCorner(QWidget):
         done = super().event(event)
         if event.type() == QEvent.Type.LayoutRequest:
             self.arrange()
+            QTimer.singleShot(0, self, self._takeRoom)
         return done
+
+    def _takeRoom(self) -> None:
+        """The menu bar gives its corner a new width only when the bar itself is resized."""
+        if self.width() != self.sizeHint().width():
+            menubar = self._window.menuBar()
+            QApplication.sendEvent(menubar, QResizeEvent(menubar.size(), menubar.size()))
 
     def arrange(self) -> None:
         meters = self._meters
-        if meters is None or meters.isHidden():
-            return
+        if meters is not None and meters.isHidden():
+            meters = None
         menubar = self._window.menuBar()
+        _nameMoreButton(menubar)
         titles = [menubar.actionGeometry(action).right()
                   for action in menubar.actions() if action.isVisible()]
         previous = self._previous
-        taken = (previous.sizeHint().width() + GAP_SECTION
-                 if previous is not None and not previous.isHidden() else 0)
-        fit(self._window.width() - max(titles, default=0) - 2 * GAP_SECTION - taken,
-            0, meters)
+        room = self._window.width() - max(titles, default=0) - 2 * GAP_SECTION
+        taken = 0
+        if previous is not None and not previous.isHidden():
+            # the name gives way before a menu does
+            name = min(previous.sizeHint().width(),
+                       max(0, room - (meters.widthAt(1) + GAP_SECTION if meters is not None else 0)))
+            if name < previous.sizeHint().width():
+                previous.setMaximumWidth(name)
+            elif previous.maximumWidth() < 16777215:
+                previous.setMaximumWidth(16777215)
+            taken = name + GAP_SECTION
+        fit(room - taken, 0, meters)
 
 
 # -- inside an Erevnaa.AI tab (handover "one tab behaviour", 2026-12-19) ----- #

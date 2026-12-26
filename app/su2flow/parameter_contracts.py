@@ -63,6 +63,8 @@ def adapter_contracts(op, parameters):
         add("values", "object", description="Recipe settings in the active Animations page. No folder paths.")
         add("kind", "string", choices=["time", "orbit", "camera", "sweep"])
         add("confirm", "boolean")
+    elif op == "results.units.set":
+        add("show_scaled", "boolean")
     elif op == "results.scenes.repeats.set":
         from .desktop_scene_repeats import describe
         return describe(op, parameters)
@@ -83,7 +85,7 @@ def adapter_contracts(op, parameters):
         from .desktop_scene_tools import describe
         return describe(op, parameters)
     elif op.startswith(("workspace.scene.", "results.scenes.")):
-        add("scene name graphic", "string")
+        add("scene name graphic view", "string")
         add("tab", "string", choices=["saved","tools","shot"])
         add("graphics", "array", schema={"items":{"type":"string"},"minItems":1,"uniqueItems":True})
         add("members", "array", schema={"items":{"type":"object","required":["graphic"],
@@ -140,6 +142,19 @@ def adapter_contracts(op, parameters):
         elif op == "fields.set" and "key" in parameters:
             add("value", "any", schema={"oneOf":[{"type":t} for t in ("number","string","boolean","array","object")]},
                 description="Use fields.get for the key's format. Raw mode takes SU2 text.")
+    elif op == "design.variables.series":
+        add("kind", "string")
+        add("side", "string", choices=["solver","optimizer","both"])
+        add("values", "object")
+        add("markers", "array", schema={"items":{"type":"string"}})
+        add("scale value", "number")
+        add("scope", "string")
+    elif op == "design.variables.import":
+        add("text scope", "string")
+    elif op.startswith("design.boxes."):
+        add("marker scope", "string")
+        add("margin", "number")
+        add("planar", "boolean")
     elif op.startswith("design."):
         add("kind scope", "string")
         add("side", "string", choices=["solver","optimizer"])
@@ -165,6 +180,8 @@ def adapter_contracts(op, parameters):
         add("mode", "string", choices=list(MODES))
         add("optimizer", "string", choices=list(OPTIMIZERS))
         add("gradient", "string", choices=list(GRADIENTS))
+        from .adjoint_start import HELP
+        add("start_from", "string", description=HELP)
     elif op.startswith("reports.case."):
         add("author format notes organisation paper title", "string")
         add("images sections", "array", schema={"items":{"type":"string"}})
@@ -179,6 +196,8 @@ def adapter_contracts(op, parameters):
             add("gradient", "string", choices=list(GRADIENTS))
             add("optimizer", "string", choices=list(OPTIMIZERS))
             add("extras", "array", schema={"items":{"type":"string"}})
+            from .adjoint_start import HELP
+            add("start_from", "string", description=HELP)
         add("confirm show custom_pressure_units last_per_step", "boolean")
         add("name field marker time detrend window output", "string")
         add("pressure fields", "array", schema={"minItems":1,"items":{"type":"string"}})

@@ -60,7 +60,7 @@ def read(path):
     for block in top:
         match = re.fullmatch(r'Zone (\d+)(?: \([^()]+\))?', block.get('name') or '')
         if block.tag != 'Block' or not match:
-            raise ValueError('Expected SU2 zone blocks named Zone 0, Zone 1 and so on.')
+            raise ValueError('Expected zone blocks named Zone 0, Zone 1 and so on.')
         name = f'zone{int(match[1])}'
         parts = {}
         for part in block:

@@ -1,9 +1,10 @@
 # Attribution and licences
 
-FoamFlow's material library is **derived data**: it was generated offline by the scripts in
-`FoamFlow_V1.0/tools/material_library/` from the third-party sources below, then fitted, tabulated and
-re-formatted (`foamflow-material/1`). Nothing in the library needs the sources at run time. The library
-is distributed with FoamFlow under GPL-3.0. The MIT and Apache-2.0 notices below must be kept with any
+SU2Flow ships this data. Source: CoolProp, ht, the NIST Cryogenic Material Properties database, NASA Glenn
+(NASA CEA) and hand-cited literature, listed below. It is **derived data**, generated offline by the FoamFlow
+material library tools, then fitted, tabulated and re-formatted (`foamflow-material/1`). Nothing in the library
+needs the sources at run time. The library is distributed under GPL-3.0. The MIT and Apache-2.0 notices below
+must be kept with any
 redistribution of the library. The terms of the NIST cryogenic data are not settled, see that section.
 
 Change in SU2Flow, 23 December 2026: the library files are unchanged. The program withholds parts of eight
@@ -234,5 +235,5 @@ END OF TERMS AND CONDITIONS
 
 ## FoamFlow
 
-The tools that generated this library (`FoamFlow_V1.0/tools/material_library/`) and the fitted
+The tools that generated this library and the fitted
 coefficients, tables and index files are FoamFlow work, released under GPL-3.0 together with FoamFlow.

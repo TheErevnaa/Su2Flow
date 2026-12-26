@@ -70,7 +70,7 @@ def differences(stream, cancelled=None):
                 expected = None
             for k in KEYS:
                 if k not in seen and k + '=' in text:
-                    faults.append(f'Line {row} is a comment with {k}=, which SU2 takes for the keyword.')
+                    faults.append(f'Line {row} is a comment with {k}=, which the solver takes for the keyword.')
             continue
         value = clean.partition('=')[2].strip()
         exact = text[len(key) + 1:]
@@ -78,17 +78,17 @@ def differences(stream, cancelled=None):
             read = exact.replace(' ', '')
             shown = clean.split('=')[1].strip() if '=' in clean else ''
             if read != shown:
-                names.append(f'SU2 reads the boundary "{shown}" (line {row}) as "{read}".')
+                names.append(f'The solver reads the boundary "{shown}" (line {row}) as "{read}".')
             elif ENDS.search(shown):
                 names.append(f'A configuration cannot hold the boundary name "{shown}" (line {row}).')
         elif _number(exact) != _number(value) or (key != 'MARKER_ELEMS' and key + '=' not in text):
-            faults.append(f'Line {row}: SU2 needs {key}= at the start of the line, in capitals and without a blank '
+            faults.append(f'Line {row}: the solver needs {key}= at the start of the line, in capitals and without a blank '
                           f'before the equals sign. The line is "{text.strip()[:60]}".')
         if key == 'IZONE':
             seen -= {'NDIME', 'NPOIN', 'NELEM', 'NMARK'}
         seen.add(key)
         if expected is not None and row != expected:
-            faults.append(f'Line {expected} is no boundary entry. SU2 reads one there.')
+            faults.append(f'Line {expected} is no boundary entry. The solver reads one there.')
             expected = None
         if key in BLOCKS:
             until, block = row + _number(value), BLOCKS[key]
@@ -105,7 +105,7 @@ def differences(stream, cancelled=None):
 
 def refusal(name, faults):
     more = f' {len(faults) - 3} more lines are of this kind.' if len(faults) > 3 else ''
-    return MeshTextError(f'SU2 would read another mesh from {name} than SU2Flow shows, because it reads this file line '
+    return MeshTextError(f'The solver would read another mesh from {name} than SU2Flow shows, because it reads this file line '
                          f"by line. {' '.join(faults[:3])}{more} Correct or remove these lines in the file and load it "
                          'again.')
 

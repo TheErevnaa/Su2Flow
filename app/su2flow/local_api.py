@@ -22,9 +22,11 @@ from queue import Queue, Empty
 from .job_steps import ACTIVE, FILE_READS, NotFound, Step, explain, report, snapshot, text
 from .argument_types import STRICT, clearer, refuse_types
 from .plot_cancel import CURRENT, PLOT, PlotRequest
+from .run_control import STOPS
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QApplication
 
+WHILE_LOADING = STOPS | {'run.status','run.console','run.cancel','window.project.status','mesh.cgns.cancel','mesh.import.cancel'}
 FILES = {
     'mesh.open':('.su2',), 'config.open':('.cfg',), 'config.save':('.cfg',),
     'console.open':('.txt','.log','.out'), 'results.table':('.csv','.dat','.plt'),
@@ -427,7 +429,17 @@ class Bridge(QObject):
                 # leaves the window free. The wrapper of Show steps reads widgets: go past it.
                 direct=getattr(self.commands,'unshown',self.commands)
                 return asyncio.to_thread(direct.execute,op,**params)
+        run=getattr(getattr(self.commands,'w',None),'su2_job',None)
+        first=getattr(run,'auto',None)
+        if op not in WHILE_LOADING and first is not None and not first.done():
+            return self._after(run,op,params)
         return self.commands.execute(op,**params)
+
+    async def _after(self,run,op,params):
+        """The result of the run that has just ended is being loaded. The command waits for it."""
+        await run.auto_loaded()
+        value=self.commands.execute(op,**params)
+        return await value if asyncio.iscoroutine(value) else value
 
     def finish_success(self,jid,future,value,size):
         with self.lock:

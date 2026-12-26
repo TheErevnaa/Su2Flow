@@ -80,7 +80,7 @@ def take(path, elsewhere):
     from .open_here import open_here, project
     batch = getattr(app.window, 'su2_batch', None)
     if batch is not None and batch.active:
-        return 'busy', 'A batch of SU2 runs is in progress in this window. Wait until it ends or stop it.'
+        return 'busy', 'A batch of runs is in progress in this window. Wait until it ends or stop it.'
     if elsewhere and project() != path.resolve():
         return 'file_refused', f'{path.name} is open in another SU2Flow window. Nothing was opened here.'
     return open_here(path, chosen=True)

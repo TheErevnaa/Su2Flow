@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QStatusBar, QToolButto
 
 from su2flow_ui.view.setup.models.themed_style import themedStyle
 from su2flow_ui.view.theming import status_colors
+from su2flow_ui.view.widgets.narrow_widgets import ElidedLabel
 
 
 def outputText(state: Any) -> str:
@@ -37,7 +38,7 @@ def outputText(state: Any) -> str:
 
 #: mockup `.st`: the solver's state sits beside the environment, at the left
 SOLVER_TEXT = {'NONE': 'Solver idle', 'WAITING': 'Solver waiting', 'RUNNING': 'Solver running',
-               'ENDED': 'Solver finished', 'ERROR': 'Solver stopped with an error'}
+               'ENDED': 'Solver finished', 'STOPPED': 'Solver stopped', 'ERROR': 'Solver stopped with an error'}
 
 
 def solverText(status: Any) -> str:
@@ -47,6 +48,9 @@ def solverText(status: Any) -> str:
 _PRESET_NAMES = {'classic': 'Classic', 'setup': 'Setup', 'run': 'Run',
                  'results': 'Results', 'focus': 'Focus'}
 
+
+#: the least room of a message in the bar
+MESSAGE_WIDTH = 240
 
 #: V-03: the layout is the view arrangement, not the page, so it reads "View: Results"
 VIEW_PREFIX = 'View: '
@@ -79,6 +83,17 @@ class StatusWidgets(QObject):
         self._solver.setObjectName('shell.status.solver')
         sl.addWidget(self._solver)
 
+        # Qt draws a message left of the first permanent part, where no room is: it has its own place
+        self._messageBox = QWidget()
+        self._messageBox.setObjectName('shell.status.messageBox')
+        self._messageBox.setMinimumWidth(MESSAGE_WIDTH)
+        ml = QHBoxLayout(self._messageBox)
+        ml.setContentsMargins(6, 0, 6, 0)
+        self._message = ElidedLabel('')
+        self._message.setObjectName('shell.status.message')
+        ml.addWidget(self._message)
+        self._messageBox.hide()
+
         self._box = QWidget()
         self._box.setObjectName('shell.status.box')
         lay = QHBoxLayout(self._box)
@@ -107,18 +122,36 @@ class StatusWidgets(QObject):
         if self._bar is not None:
             self._bar.removeWidget(self._box)
             self._bar.removeWidget(self._solverBox)
+            self._bar.removeWidget(self._messageBox)
         if self._bar is not statusBar:
             statusBar.installEventFilter(self)
+            statusBar.messageChanged.connect(self._showMessage)
         self._bar = statusBar
-        statusBar.insertWidget(1, self._solverBox)
+        # permanent: a message hides every other part of a status bar
+        statusBar.insertPermanentWidget(1, self._solverBox)
+        statusBar.insertPermanentWidget(2, self._messageBox, 1)
         statusBar.addPermanentWidget(self._box)
+        self._smallest()
         self._seatStrip()
         self._solverBox.show()
         self._box.show()
         self._watchSolver()
-        self._output.show()
-        self._layout.show()
         self._notif.show()
+        self._showMessage(statusBar.currentMessage())
+
+    def _smallest(self) -> None:
+        """Only the notifications. ``fit`` shows the rest where room is: shown first, they would widen the window."""
+        self._output.hide()
+        self._layout.hide()
+        self._box.setMinimumWidth(self._notif.sizeHint().width())
+
+    def _showMessage(self, text: str) -> None:
+        self._message.setText(text)
+        if text and self._messageBox.isHidden() and self._bar is not None:
+            self._smallest()
+            room = self._bar.width() - self._bar.minimumSizeHint().width() - 12
+            self._messageBox.setMinimumWidth(max(40, min(MESSAGE_WIDTH, room)))
+        self._messageBox.setVisible(bool(text))
         self.fit()
 
     def setStrip(self, widget: QWidget) -> None:

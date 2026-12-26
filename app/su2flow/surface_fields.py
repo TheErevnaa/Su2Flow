@@ -14,7 +14,8 @@ class PointField(BasicField):
 
     @property
     def text(self):
-        return self.name
+        from .field_names import shown
+        return shown(self.name)
 
 
 def _decode(category, code):

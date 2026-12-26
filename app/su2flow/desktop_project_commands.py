@@ -44,7 +44,7 @@ def run_folder(window):
 def _run(window):
     folder = run_folder(window)
     if folder is None:
-        raise ValueError('This project has no SU2 run folder for its mesh yet.')
+        raise ValueError('This project has no run folder for its mesh yet.')
     return folder
 
 
@@ -61,15 +61,15 @@ def _paths(window):
     def case_file():
         file = _run(window) / 'case.cfg'
         if not file.is_file():
-            raise ValueError('The current SU2 run folder has no case.cfg.')
+            raise ValueError('The current run folder has no case.cfg.')
         return str(file)
 
     def outputs():
         return str(_run(window))
     return {'project.path': (path, 'Absolute path of the open project folder.'),
-            'case.root': (root, 'Absolute path of the SU2Runs folder, which holds one folder for each SU2 run.'),
-            'case.config_file_path': (case_file, 'Absolute path of case.cfg in the current SU2 run folder.'),
-            'case.post_processing_path': (outputs, 'Absolute path of the current SU2 run folder, where SU2 writes '
+            'case.root': (root, 'Absolute path of the SU2Runs folder, which holds one folder for each run.'),
+            'case.config_file_path': (case_file, 'Absolute path of case.cfg in the current run folder.'),
+            'case.post_processing_path': (outputs, 'Absolute path of the current run folder, where the solver writes '
                                                    'its history and output files.')}
 
 
@@ -251,7 +251,7 @@ def install():
 def quit_ready(window, values):
     """The window answers these with a message box and stays open."""
     if window.su2_job.active and not getattr(window.su2_job, 'left_run', False):
-        raise ValueError('An SU2 job is active. Cancel it or wait for it to finish.')
+        raise ValueError('A run is active. Cancel it or wait for it to finish.')
     from .desktop_api import project_busy
     if reason := project_busy(window):
         raise ValueError(reason)

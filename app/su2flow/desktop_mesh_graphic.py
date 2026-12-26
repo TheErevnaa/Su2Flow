@@ -11,13 +11,13 @@ from vtkmodules.vtkCommonDataModel import (
 
 def _children(group):
     if not isinstance(group, vtkMultiBlockDataSet):
-        raise ValueError("The SU2 graphic has no matching boundary group.")
+        raise ValueError("The graphic has no matching boundary group.")
     children = {}
     for i in range(group.GetNumberOfBlocks()):
         if group.HasMetaData(i):
             key = group.GetMetaData(i).Get(vtkCompositeDataSet.NAME())
             if key in children:
-                raise ValueError(f"Ambiguous SU2 graphic block {key!r}.")
+                raise ValueError(f"Ambiguous graphic block {key!r}.")
             children[key] = group.GetBlock(i)
     return children
 
@@ -32,7 +32,7 @@ def _pairs(blocks, snapshot, markers):
         if flat and region == "":
             region = next(iter(blocks))
         if region not in blocks:
-            raise ValueError(f"Region {region!r} is unavailable in the SU2 graphic.")
+            raise ValueError(f"Region {region!r} is unavailable in the graphic.")
         if region not in groups:
             node = root if flat else _children(root.get(region))
             groups[region] = _children(node.get("boundary"))
@@ -40,7 +40,7 @@ def _pairs(blocks, snapshot, markers):
         actor = blocks[region]["boundary"].get(name)
         if actor is None or not isinstance(patch, vtkPolyData):
             raise ValueError(
-                f"Boundary {name!r} is unavailable in SU2 region {region!r}."
+                f"Boundary {name!r} is unavailable in region {region!r}."
             )
         expected = actor.dataSet
         if (
@@ -48,7 +48,7 @@ def _pairs(blocks, snapshot, markers):
             or patch.GetNumberOfPoints() != expected.GetNumberOfPoints()
         ):
             raise ValueError(
-                f"Boundary {name!r} has changed since the SU2 mesh was loaded."
+                f"Boundary {name!r} has changed since the mesh was loaded."
             )
         pairs.append(("" if flat else region, name))
     return pairs
@@ -120,7 +120,7 @@ def install():
             return await original(scaffold, mBlock)
         if not su2_results.active(window):
             raise ValueError(
-                "Load an SU2 mesh in this project before displaying its boundaries."
+                "Load a mesh in this project before displaying its boundaries."
             )
         try:
             markers = [(BoundaryDB.getBoundaryRegion(bcid), BoundaryDB.getBoundaryName(bcid))

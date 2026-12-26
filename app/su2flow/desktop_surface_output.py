@@ -49,7 +49,7 @@ class Fields(QPushButton):
         self.editor = editor
         self.names = []
         self.setObjectName(editor._foFields.objectName() + ".select")
-        self.setAccessibleName("SU2 surface output fields")
+        self.setAccessibleName("Surface output fields")
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         self.setAutoDefault(False)
         self.setMenu(QMenu(self))

@@ -59,7 +59,7 @@ def write_recovery(db,data,xml,epoch):
             return sum(map(size,value))
         return 0
     ensure_free_space(dest.parent,2*(before[1] if before else 0)+len(xml)+size(data)+db.SAVE_SPACE_MARGIN,
-                      'write an SU2 recovery copy')
+                      'write a recovery copy')
     with NamedTemporaryFile(dir=dest.parent,prefix=dest.name+'.',suffix='.tmp',delete=False) as tmp:
         from pathlib import Path
         stage=Path(tmp.name)

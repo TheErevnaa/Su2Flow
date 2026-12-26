@@ -95,6 +95,23 @@ class BoxAxes:
         """[(text, (left, bottom, right, top) in pixels)] of what is written now."""
         return [(a.GetInput(), self._rect(a)) for a in self._texts if a.GetVisibility()]
 
+    def room(self) -> tuple:
+        """Pixels the numbers and titles take at the left of the box and below it."""
+        probe = vtkTextActor()
+        probe.GetTextProperty().SetFontSize(FONT_SIZE)
+
+        def size(text) -> tuple:
+            box = [0.0] * 4
+            probe.SetInput(text)
+            probe.GetBoundingBox(self._renderer, box)
+            return box[1] - box[0], box[3] - box[2]
+
+        numbers = [t for axis in range(3)
+                   for t in numberTexts(niceTicks(*self._bounds[2 * axis:2 * axis + 2], MAX_NUMBERS))]
+        widest = max((size(t)[0] for t in numbers), default=0.0)
+        title, height = size(f'Y ({self._unit})')
+        return GAP + widest + 2 * GAP + title, GAP + height + 2 * GAP + height
+
     # ------------------------------------------------------------- placing
     def _project(self, points):
         width, height = self._renderer.GetSize()

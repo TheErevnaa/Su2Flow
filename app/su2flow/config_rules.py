@@ -56,7 +56,7 @@ def _general(get,add,note,mode):
         add('REF_DIMENSIONALIZATION','CoolProp needs DIMENSIONAL.','3794-3796')
     if get.yes('TIME_DOMAIN'):
         if get('SOLVER') in (*COMPRESSIBLE,*INC,*NEMO,'HEAT_EQUATION') and get('TIME_MARCHING') in (None,'NO','STEADY'):
-            note('TIME_MARCHING','SU2 solves every time step as a steady state, so TIME_STEP has no effect on the solution. '
+            note('TIME_MARCHING','The solver treats every time step as a steady state, so TIME_STEP has no effect on the solution. '
                  'Choose dual time stepping for a time-accurate run.','7655-7657')
         restart=number('RESTART_ITER') if get.yes('RESTART_SOL') else 0
         total=number('TIME_ITER')
@@ -65,6 +65,8 @@ def _general(get,add,note,mode):
         window=number('WINDOW_START_ITER')
         if get.given('WINDOW_START_ITER') and None not in (window,restart) and window<restart:
             add('WINDOW_START_ITER',f'{window:g} must be at least RESTART_ITER ({restart:g}).','4168-4171')
+        elif get.given('WINDOW_START_ITER') and None not in (window,total) and window>=total:
+            note('WINDOW_START_ITER',f'{window:g} is not below TIME_ITER ({total:g}), so no time step is averaged.','4168-4171')
     centers,axes=rows('MARKER_ACTDISK_BEM_CG'),rows('MARKER_ACTDISK_BEM_AXIS')
     if centers and axes:
         names=[[(getattr(r,'marker',None),getattr(r,'partner',None)) for r in part] for part in (centers,axes)]
@@ -106,7 +108,7 @@ def _turbomachinery(get,add,zones):
     counts=[len(get.rows(key)) for key in ('TURBOMACHINERY_KIND','TURBO_PERF_KIND')]
     if 0 in counts:
         add('TURBO_PERF_KIND','Set TURBOMACHINERY_KIND and TURBO_PERF_KIND, one value per zone. '
-            'SU2 counts both together.','1795-1798, 4600')
+            'The solver counts both together.','1795-1798, 4600')
     elif all(count//zones!=1 for count in counts):
         add('TURBO_PERF_KIND',f'Give one value for each of the {zones} zones.','4600')
 
@@ -122,7 +124,7 @@ def _gas_models(get,add):
         if gas=='AIR-7' and get.rows('CATALYTIC_WALL'):
             add('CATALYTIC_WALL','Catalytic walls are not available for AIR-7.','4578-4580')
         if solver in NEMO and gas is not None and gas not in TCLIB_GASES:
-            add('GAS_MODEL',f'{gas} is not in the SU2 gas library. Use {", ".join(TCLIB_GASES)}.','6912-6922')
+            add('GAS_MODEL',f'{gas} is not in the gas library. Use {", ".join(TCLIB_GASES)}.','6912-6922')
     if solver in INC and fluid=='DATADRIVEN_FLUID' and get('INC_DENSITY_MODEL')=='FLAMELET':
         add('FLUID_MODEL','DATADRIVEN_FLUID is for compressible flow only.','5571-5573')
     if solver in NEMO:
@@ -160,7 +162,7 @@ def _species(get,add):
                ('VISCOSITY_MODEL',('CANTERA',),'4507-4510'),
                ('DIFFUSIVITY_MODEL',('CANTERA',),'4512-4515')),'FLUID_CANTERA')
     if model in ('SPECIES_TRANSPORT','FLAMELET') and count>MAX_SPECIES:
-        add('SPECIES_INIT',f'{count} equations. SU2 supports at most {MAX_SPECIES} unless it is recompiled.','6071-6080')
+        add('SPECIES_INIT',f'{count} equations. The solver supports at most {MAX_SPECIES} unless it is recompiled.','6071-6080')
     if model!='FLAMELET':
         return
     needs((('FLUID_MODEL',('FLUID_FLAMELET',),'4521-4524'),
@@ -213,7 +215,7 @@ def _solver_run(get,add,note,mode,gradient):
         add('LOW_MACH_CORR','Not supported with centered schemes. Set NO or use an upwind scheme.',
             '377-378, 1818','CEulerSolver.cpp')
     if get('DIRECT_DIFF') not in (None,'NONE'):
-        add('DIRECT_DIFF','Needs the program SU2_CFD_DIRECTDIFF, which SU2Flow does not start. Use NONE.','5400-5406')
+        add('DIRECT_DIFF','Needs another build of the solver (SU2_CFD_DIRECTDIFF), which SU2Flow does not start. Use NONE.','5400-5406')
     if (mode=='check' and problem=='DISCRETE_ADJOINT' and get.yes('TIME_DOMAIN')
             and (number('UNST_ADJOINT_ITER') or 0)<(number('TIME_ITER') or 0)):
         add('UNST_ADJOINT_ITER','Must be at least TIME_ITER.','5809')
@@ -279,7 +281,7 @@ def _library(get):
 
 
 def _build_note(what,library,lines=None):
-    return (f'{what} need an SU2 8.6.0 build with {library}. The installed build is not checked here.'
+    return (f'{what} need a build with {library}. The installed build is not checked here.'
             +(f' ({CONFIG} {lines})' if lines else ''))
 
 
@@ -315,9 +317,9 @@ def audit_run(case,mode,ranks,exe):
             builds[f"FLUID_MODEL / {get('FLUID_MODEL')}"]=(library,None)
     if cuda:
         if ranks>1:
-            errors.append(_line('ENABLE_CUDA','Use one MPI rank. SU2 exchanges halo values on the host only.','3711-3716'))
+            errors.append(_line('ENABLE_CUDA','Use one MPI rank. The solver exchanges halo values on the host only.','3711-3716'))
         if exe=='SU2_CFD_AD' or mode=='adjoint':
-            errors.append(_line('ENABLE_CUDA','Not available in SU2_CFD_AD. Set NO for an adjoint run.','3720-3726'))
+            errors.append(_line('ENABLE_CUDA','Not available in the solver. Set NO for an adjoint run.','3720-3726'))
         else:
             builds['ENABLE_CUDA / GPU kernels']=('CUDA','3727-3731')
     if auto and exe!='SU2_CFD_AD':
@@ -394,7 +396,7 @@ def _moving_interfaces(master,values):
     dg=('FEM_EULER','FEM_NAVIER_STOKES','FEM_LES','FEM_RANS')
     for scope,get in values.items():
         if get('SOLVER') in dg and _names(get,SUPPORT)&{end for pair in links for end in pair}:
-            errors.append(f'{scope} / '+_line('MARKER_ZONE_INTERFACE','SU2 cannot couple a DG zone with another zone and is expected to '
+            errors.append(f'{scope} / '+_line('MARKER_ZONE_INTERFACE','The solver cannot couple a DG zone with another zone and is expected to '
                                                'crash. Use a finite volume solver or remove the interface.','2549-2558',DRIVER))
     for solid,get in values.items():
         if get('SOLVER')!='ELASTICITY':

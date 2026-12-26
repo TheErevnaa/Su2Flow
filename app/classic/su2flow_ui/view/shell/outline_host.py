@@ -34,25 +34,26 @@ from su2flow_ui.view.theming.theme_manager import themeManager
 GROUPS = (
     ('setup', 'Setup', MenuItem.MENU_SETUP),
     ('solution', 'Solution', MenuItem.MENU_SOLUTION),
+    ('optimization', 'Optimization', MenuItem.MENU_OPTIMIZATION),
     ('results', 'Results', MenuItem.MENU_RESULTS),
 )
 RAIL_ICONS = {'setup': 'settings-outline', 'solution': 'calculator-outline',
-              'results': 'bar-chart-outline'}
+              'optimization': 'options-outline', 'results': 'bar-chart-outline'}
 #: the mockup's rail draws each group as a 16 px glyph (`TREE[].ic`)
-RAIL_GLYPHS = {'setup': '\u2699', 'solution': '\u2211', 'results': '\u25e9'}
+RAIL_GLYPHS = {'setup': '\u2699', 'solution': '\u2211', 'optimization': '\u25ce', 'results': '\u25e9'}
+#: the rail is 34 px wide: a name that does not fit gets a short form, the tooltip has it all
+RAIL_TEXT = {'optimization': 'Optim.'}
 #: mockup `.rb`: 34 px wide, 44 tall (the expand `.rb.exp` 30 tall)
 RAIL_BTN_W, RAIL_BTN_H, RAIL_EXP_H = 34, 44, 30
-#: objects the pop-up of a group lists at most (R11.26 RG-145)
-FLYOUT_OBJECTS = 5
 
 
-def _glyphIcon(ch: str, off: str, on: str, px: int = 16) -> QIcon:
+def _glyphIcon(ch: str, off: str, on: str, px: int = 16, dot: str = '') -> QIcon:
     """`ch` drawn in the chrome's glyph face: `off` unchecked, `on` checked
     or hovered (mockup `.rb` muted, `.rb.on` / `:hover` text colour). Drawn
     at the screen's scale and fitted to the glyph's INK, not its line box: a
     tall glyph (the Solution group's n-ary sum) was cut off top and bottom."""
     from su2flow_ui.view.shell.viewport_chrome import paintedGlyphIcon
-    return paintedGlyphIcon(ch, off, on, px)
+    return paintedGlyphIcon(ch, off, on, px, dot)
 _GRIP_W = 6        # S-04: one grab width for every divider
 
 
@@ -177,7 +178,7 @@ class OutlineHost(QWidget):
         self._collapse.setObjectName('shell.outline.collapse')
         self._collapse.setText('«')
         self._collapse.setAutoRaise(True)
-        self._collapse.setToolTip(self.tr('Collapse to Setup / Solution / Results icons (Ctrl+B)'))
+        self._collapse.setToolTip(self.tr('Collapse to Setup / Solution / Optimization / Results icons (Ctrl+B)'))
         self._collapse.clicked.connect(self.toggleCollapsed)
         hl.addWidget(self._title, 1)
         hl.addWidget(self._collapse)
@@ -208,8 +209,9 @@ class OutlineHost(QWidget):
         rl.addSpacing(6)                 # .rb.exp margin-bottom: 6px
         for key, title, top in GROUPS:
             b = self._makeButton(self._railPage, 'shell.outline.group.' + key,
-                                 self.tr(title), compact=True)
+                                 self.tr(RAIL_TEXT.get(key, title)), compact=True)
             b.setToolTip(self.tr('%1: click for its pages').replace('%1', title))
+            b.setAccessibleName(self.tr(title))
             self._railIcons[key] = RAIL_ICONS[key]
             b.clicked.connect(lambda _=False, k=key: self.showFlyout(k))
             rl.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -351,12 +353,8 @@ class OutlineHost(QWidget):
         self._syncEnabled()
 
     def flyoutMenu(self, group: str) -> QMenu:
-        """The rail's pop-up for `group`: its pages, and under a Results page
-        the objects published through replaceResultsObjects.
-
-        R11.26 RG-145: at most five objects in all, the newest; a case with many
-        graphics filled the screen and hid the pages between them. The lists on
-        the pages have every object."""
+        """The rail's pop-up for `group`: its pages. Saved objects are in the pages themselves and in the wide
+        outline; listed here they made the list another one after each picture."""
         menu = QMenu(self)
         menu.setObjectName('shell.outline.flyout.' + group)
         top = dict((k, t) for k, _n, t in GROUPS)[group]
@@ -364,8 +362,6 @@ class OutlineHost(QWidget):
         if topItem is None:
             return menu
         pages = [topItem.child(i) for i in range(topItem.childCount())]
-        last = {str(ref.uid) for ref in [ref for child in pages if self._isPage(child)
-                                    for ref in self._objectsBelow(child)][-FLYOUT_OBJECTS:]}
         for child in pages:
             if not self._isPage(child):
                 continue
@@ -376,14 +372,6 @@ class OutlineHost(QWidget):
             act.setCheckable(True)
             act.setChecked(self._nav.currentMenu() == value)
             act.triggered.connect(lambda _=False, v=value: self._nav.setCurrentMenu(v))
-            for ref in self._objectsBelow(child):
-                if str(ref.uid) not in last:
-                    continue
-                label = '    ' + ref.label()
-                oa = menu.addAction(label)
-                oa.setObjectName('shell.outline.flyout.object.' + str(ref.uid))
-                oa.triggered.connect(
-                    lambda _=False, u=ref.uid: self._nav.selectResultObject(u))
         return menu
 
     def showFlyout(self, group: str) -> None:
@@ -410,9 +398,9 @@ class OutlineHost(QWidget):
             'QToolButton[shellRole="railBtn"]:checked{background:%s;color:%s;}'
             'QToolButton[shellRole="railBtn"]:disabled{color:%s;}'
         ) % (fg, hover, sel, accent, muted, muted, hover, fg, _mix(bg, accent, .22), fg, muted)
-        for key in self._railIcons:
-            try:
-                self._groupButtons[key].setIcon(_glyphIcon(RAIL_GLYPHS[key], muted, fg))
+        for key, button in self._groupButtons.items():
+            try:        # an optimization case: a dot on the icon; only the open page is lit
+                button.setIcon(_glyphIcon(RAIL_GLYPHS[key], muted, fg, dot=accent if button.property('kindMark') else ''))
             except Exception:  # noqa: BLE001
                 logging.getLogger(__name__).debug('restyle: ignored', exc_info=True)
         self.setStyleSheet(
@@ -434,6 +422,7 @@ class OutlineHost(QWidget):
         self._ribbon.setStyleSheet(
             'QFrame#shell\\.outline\\.ribbon{background:%s;border-bottom:1px solid %s;}' % (bg, border)
             + 'QLabel{color:%s;font-weight:600;padding:0 4px;}' % muted
+            + 'QLabel[kindMark="true"]{color:%s;border-left:3px solid %s;}' % (accent, accent)
             + css)
 
     # ------------------------------------------------------------- internals
@@ -494,20 +483,6 @@ class OutlineHost(QWidget):
     def _isPage(item) -> bool:
         return item.data(0, _NODE_KIND_ROLE) == NavigatorNodeKind.MENU_PAGE.value
 
-    def _objectsBelow(self, pageItem) -> list:
-        refs = []
-
-        def walk(it):
-            for i in range(it.childCount()):
-                c = it.child(i)
-                if c.data(0, _NODE_KIND_ROLE) == NavigatorNodeKind.RESULT_OBJECT.value:
-                    ref = c.data(0, _RESULT_REF_ROLE)
-                    if ref is not None:
-                        refs.append(ref)
-                walk(c)
-        walk(pageItem)
-        return refs
-
     def _rebuildRibbon(self) -> None:
         lay = self._ribbonLayout
         while lay.count():
@@ -529,8 +504,12 @@ class OutlineHost(QWidget):
                 lay.addWidget(b)
                 self._pageButtons[item.value] = b
         lay.addStretch(1)
+        self._syncMark()
 
     def _navConnections(self) -> None:
+        changed = getattr(self._nav, 'markChanged', None)
+        if changed is not None:
+            changed.connect(lambda *_: (self._syncMark(), self.restyle()))
         self._nav.currentMenuChanged.connect(lambda *_: self._syncCurrent())
         if self._tree is not None:
             self._tree.itemChanged.connect(lambda *_: self._syncEnabled()); self._tree.currentItemChanged.connect(lambda *_: self._syncCurrent())
@@ -550,6 +529,22 @@ class OutlineHost(QWidget):
         for key, b in self._groupButtons.items():
             b.setChecked(key == topOfCur)
 
+    def _syncMark(self) -> None:
+        """The mark of the Optimization heading on its rail button and ribbon label."""
+        read = getattr(self._nav, 'mark', None)
+        mark = read() if read is not None else None
+        marked = mark is not None and mark.highlighted
+        key, title = 'optimization', self.tr('Optimization')
+        button = self._groupButtons[key]
+        button.setProperty('kindMark', marked)
+        tip = self.tr('%1: click for its pages').replace('%1', title)
+        button.setToolTip(f'{title} \u00b7 {mark.text}\n{tip}' if mark else tip)
+        button.setAccessibleDescription(mark.text if mark else '')
+        label = self._ribbon.findChild(QLabel, 'shell.outline.ribbonGroup.' + key)
+        if label is not None:
+            label.setProperty('kindMark', marked)
+            label.setToolTip(mark.text if mark else '')
+
     def _syncEnabled(self) -> None:
         for _k, item, _text, enabled in self.pages():
             b = self._pageButtons.get(item.value)
@@ -565,4 +560,6 @@ def _currentPage(host):
     item = host._tree.currentItem() if host._tree is not None else None
     while item is not None and not host._isPage(item):
         item = item.parent()
-    return host._nav.currentMenu() if item is None else item.type()
+    if item is None or item.parent() is None:     # a heading is not a page
+        return host._nav.currentMenu()
+    return item.type()

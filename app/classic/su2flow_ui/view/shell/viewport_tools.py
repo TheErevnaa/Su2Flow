@@ -160,8 +160,12 @@ class ViewportTools(QObject):
         sink = getattr(getattr(self._window, '_statusWidgets', None), 'showToast', None)
         if sink is not None:
             self._viewer.notice.connect(sink)
-        a = self._action('charts', self.tr('Charts'), self.tr('Open the chart viewer'))
-        a.triggered.connect(lambda: self._cmd('viewport.tool.trigger', 'triggerTool', tool='charts'))
+        a = self._action('charts', self.tr('Charts'), self.tr('Open or close the chart viewer'), True)
+
+        def press():
+            self._cmd('viewport.tool.trigger', 'triggerTool', tool='charts')
+            a.setChecked(self._viewer.isOpen())     # pressed while the window is open
+        a.triggered.connect(press)
 
     def openChartViewer(self, source=None) -> None:
         if self._viewer is not None:
@@ -173,14 +177,13 @@ class ViewportTools(QObject):
         self._chrome.setSlotWidget('split', self._split)
 
     #: mockup `showDD('view')`: look along an axis, isometric, fit, snap
-    VIEWS = (('+X', (1, 0, 0), (0, 0, 1)), ('−X', (-1, 0, 0), (0, 0, 1)),
-             ('+Y', (0, 1, 0), (0, 0, 1)), ('−Y', (0, -1, 0), (0, 0, 1)),
-             ('+Z', (0, 0, 1), (0, 1, 0)), ('−Z', (0, 0, -1), (0, 1, 0)))
+    from su2flow.view_names import VIEWS
 
     def _installView(self) -> None:
         from PySide6.QtWidgets import QMenu, QToolButton
         b = QToolButton()
         b.setObjectName('shell.tool.view')
+        from su2flow import view_names
         from su2flow_ui.view.theming.icons import drawnIcon, themedIcon
         drawnIcon(b, 'cube-outline', self.tr('View') + ' ▾')
         b.setToolTip(self.tr('Look along an axis'))
@@ -188,18 +191,25 @@ class ViewportTools(QObject):
         menu = QMenu(b)
         menu.setObjectName('shell.tool.view.menu')
         menu.addSection(self.tr('Look along'))
-        for label, direction, up in self.VIEWS:
+        for label, name, direction, up in self.VIEWS:
             a = menu.addAction(label)
-            a.setObjectName(f'shell.view.{label}')
+            a.setObjectName(f'shell.view.{name}')
             a.triggered.connect(lambda _c=False, d=direction, u=up: self.lookAlong(d, u))
         menu.addSeparator()
         menu.addAction(themedIcon('cube-outline'), self.tr('Isometric')).triggered.connect(
             lambda: self.lookAlong((-1, -1, -1), (0, 0, 1)))
         menu.addAction(themedIcon('expand-outline'), self.tr('Fit')).triggered.connect(lambda: self._cmd('viewport.camera.fit', 'fit'))
+        body = menu.addAction(self.tr('Fit to the body'))
+        body.setObjectName('shell.view.fitBody')
+        body.triggered.connect(lambda: self._cmd('viewport.camera.fit', 'fit', what='body'))
+        from su2flow_ui.view.results.graphics import picture_fit
+        menu.aboutToShow.connect(lambda: body.setEnabled(picture_fit.wallBounds() is not None))
         menu.addAction(themedIcon('graphicsIcons/alignAxis'), self.tr('Snap to the closest axis')).triggered.connect(
             lambda: self._cmd('viewport.camera.snap_axis', 'snapAxis'))
+        menu.aboutToShow.connect(lambda: view_names.refresh(menu, self._canvas()))
         b.setMenu(self._addViewSettings(menu))   # WP-J: the View Settings tools
         self._chrome.setSlotWidget('view', b)
+        self._viewButton = b
 
     def _camera(self, method: str, *args) -> None:
         canvas = self._canvas()
@@ -288,8 +298,16 @@ class ViewportTools(QObject):
 
     def _syncViewSettings(self) -> None:
         canvas = self._graphicCanvas()
+        from su2flow import background
+        renderer = background.renderer_of(self._canvas())
+        in_use = background.current(renderer) if renderer is not None else None
         for key, a in self._viewSettingActions.items():
-            a.setEnabled(canvas is not None)
+            if key.startswith('background.'):      # works without results, ticked when in use
+                a.setEnabled(renderer is not None)
+                a.setCheckable(True)
+                a.setChecked(key == f'background.{in_use}')
+            else:
+                a.setEnabled(canvas is not None)
         log = self._viewSettingActions.get('colormap.log')
         if log is not None:
             on = False
@@ -513,6 +531,10 @@ class ViewportTools(QObject):
         page = self._shell.lastPage()
         results = isResultsPage(page)
         widget = self._timeStrip if results else None
+        canvas = self._canvas() if widget is not None else None
+        if canvas is not None and hasattr(canvas, 'timeControllerChanged'):
+            widget.bindView(canvas)     # the view can have been made anew
+            widget._takeAgain()
         if widget is not self._chrome.bottomWidget():
             self._chrome.setBottomWidget(widget)
         self._chrome.setBottomAllowed(results)
@@ -641,7 +663,12 @@ def _chartArea(self):
 def _followFrame(self) -> None:
     changed = getattr(self._shell.frame(), 'regionsChanged', None)
     if changed is not None:
-        changed.connect(lambda *_: self._viewer.reposition())
+        from PySide6.QtCore import QTimer
+
+        def follow(*_):
+            self._viewer.reposition()
+            QTimer.singleShot(0, self._viewer.reposition)      # a restored Output has its size only now
+        changed.connect(follow)
     self._viewer.closed.connect(self._chartClosed)
     self._viewer.opened.connect(self._chartOpened)
     self._outputAside = False
@@ -658,6 +685,9 @@ def _openLarge(self, source=None) -> None:
 def _chartOpened(self) -> None:
     """Output is a window above the 3D area. Where it leaves no room for a chart it is
     minimised, and comes back when the chart is closed (RG-47)."""
+    if self._display is not None:
+        self._display.setChartFills(True)
+    self._greyViewTools(True)
     area = self._chartArea()
     host = self._shell.outputHost()
     if area is None or host is None or area.height() >= CHART_MIN_HEIGHT:
@@ -672,10 +702,35 @@ def _chartOpened(self) -> None:
 
 
 def _chartClosed(self) -> None:
+    if self._display is not None:
+        self._display.setChartFills(False)
+    self._greyViewTools(False)
+    action = self._actions.get('charts')
+    if action is not None:
+        action.setChecked(False)
     aside, self._outputAside = self._outputAside, False
     host = self._shell.outputHost()
     if aside and host is not None and host.isMinimised():
         host.restore()
+
+
+def _greyViewTools(self, on) -> None:
+    """The tools of the 3D view while a chart fills it."""
+    if on:
+        action = self._actions.get('charts')
+        if action is not None:
+            action.setChecked(True)
+        if self._greyed:
+            return
+        tools = [self._actions.get(n) for n in ('select', 'probe', 'clip', 'display')]
+        tools += [getattr(self, '_viewButton', None), getattr(self, '_split', None)]
+        self._greyed = [(t, t.isEnabled()) for t in tools if t is not None]
+        for tool, _was in self._greyed:
+            tool.setEnabled(False)
+    else:
+        for tool, was in self._greyed:
+            tool.setEnabled(was)
+        self._greyed = []
 
 
 def showPlot(self, dock) -> bool:
@@ -684,7 +739,10 @@ def showPlot(self, dock) -> bool:
     if source is None or self._viewer is None:
         return False
     self._lastPlot = source
+    compared = self._viewer.endComparison()      # a new plot is shown large, not in the row of small ones
     self._viewer.open(source)
+    if compared:
+        self._viewer.offerComparison(compared)
     return True
 
 
@@ -722,7 +780,8 @@ def closeChartViewer(self) -> None:
         self._viewer.closeLocal()
 
 
-for _fn in (_sourceOf, _chartArea, _followFrame, _openLarge, _chartOpened, _chartClosed, showPlot, refreshPlot,
+ViewportTools._greyed = []
+for _fn in (_greyViewTools, _sourceOf, _chartArea, _followFrame, _openLarge, _chartOpened, _chartClosed, showPlot, refreshPlot,
             hidePlot, _plotGone, closeChartViewer):
     setattr(ViewportTools, _fn.__name__, _fn)
 del _fn
@@ -976,8 +1035,11 @@ class ViewportCommandHost:
         self._graphicCanvas()._setStandardView(view)
         return self.camera()
 
-    def fit(self) -> dict:
-        self._view().fitCamera()
+    def fit(self, what='all') -> dict:
+        if what != 'body':
+            self._view().fitCamera()
+        elif not self._view().fitBody():
+            raise _refused('no_wall', 'the case has no wall to fit to')
         return self.camera()
 
     def snapAxis(self) -> dict:
@@ -1052,7 +1114,13 @@ class ViewportCommandHost:
         preset. View > Background kept them, so a later load could bring them back over the preset.
         ``clear_custom_colours`` is still taken (recorded calls pass it); it no longer picks a path."""
         from su2flow_ui.view.results.graphics import scene_tools
-        scene_tools.setBackgroundStyle(self._graphicCanvas(), preset)
+        from su2flow import background
+        canvas = self._tools._canvas()
+        renderer = background.renderer_of(canvas)
+        if self._tools._graphicCanvas() is None and renderer is not None and preset in background.NAMES:
+            background.apply(renderer, preset)
+        else:
+            scene_tools.setBackgroundStyle(self._graphicCanvas(), preset)
         return self.state()['background']
 
     def setLogColormap(self, on) -> dict:
@@ -1187,7 +1255,10 @@ class ViewportCommandHost:
         if tool == 'charts':
             if self._tools._viewer is None:
                 raise _refused('no_chrome', 'the chart viewer exists in the free layouts only')
-            self._tools._viewer.open()
+            if self._tools._viewer.isOpen():
+                self._tools._viewer.closeLocal()
+            else:
+                self._tools._viewer.open()
             return {'tool': tool, 'open': bool(self._tools._viewer.isOpen())}
         if self._tools._display is None:
             raise _refused('no_chrome', 'the display list exists in the free layouts only')

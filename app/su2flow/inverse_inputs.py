@@ -16,7 +16,7 @@ def audit(case, scope, mode, require, errors, warnings, extras):
 
     prefix = scope + ' / INV_DESIGN_CP / '
     if get('SOLVER') not in ('EULER','NAVIER_STOKES','RANS','NEMO_EULER','NEMO_NAVIER_STOKES'):
-        warnings.append(prefix + 'The SU2 8.6.0 Cp target reader is in the compressible flow and NEMO outputs. '
+        warnings.append(prefix + 'The Cp target reader is in the compressible flow and NEMO outputs. '
                         'Check this solver before interpreting Cp_Diff.')
         return
     if optimizing and not get('INV_DESIGN_CP'):
@@ -29,7 +29,7 @@ def audit(case, scope, mode, require, errors, warnings, extras):
         require('TargetCp.dat', reason)
         return
     if optimizing:
-        errors.append(prefix + 'The SU2 8.6.0 shape driver registers TargetCp.dat only. '
+        errors.append(prefix + 'The shape driver registers TargetCp.dat only. '
                       'It cannot supply numbered time-step targets automatically.')
         return
     start = int(case.get('RESTART_ITER').value or 0) if case.get('RESTART_SOL').value else 0

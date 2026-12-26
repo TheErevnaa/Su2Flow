@@ -53,7 +53,7 @@ def parse(lines):
 
 def read(root):
     if root is None:
-        raise ValueError('Select an SU2 run first.')
+        raise ValueError('Select a run first.')
     path=Path(root)/'console.log'
     if not path.is_file() or path.is_symlink():
         raise ValueError('This run has no local console.log.')

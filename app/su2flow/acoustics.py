@@ -197,13 +197,13 @@ def analyze(root, name, pressure, time=None, sample_rate=None, pressure_scale=No
         data = positioned_history(path)
         if data is None:
             if path.suffix.lower() != '.csv':
-                raise ValueError('Select an SU2 TECPLOT history.')
+                raise ValueError('Select a TECPLOT history.')
             data = su2.read_history(path)
     else:
         data = read(root, name)
     indices = physical_rows(data)
     if last_per_step and indices is None:
-        raise ValueError('Last-row extraction needs repeated SU2 steps with Cur_Time and iteration counters.')
+        raise ValueError('Last-row extraction needs repeated steps with Cur_Time and iteration counters.')
     if indices is not None and not last_per_step:
         raise ValueError('Repeated inner iterations. Select the last recorded row per physical step (last_per_step=true).')
     signals, axes, reason = history_options(name, data, root)

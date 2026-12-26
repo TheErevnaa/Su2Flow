@@ -177,33 +177,53 @@ class ShownObjects(QObject):
             scaffold = self._db.findScaffold(UUID(key))
             if scaffold is not None:
                 name = scaffold.name
-                mesh = await self.mesh()
+                mesh = await self.mesh(scaffold)
                 if mesh is not None:
                     data = await scaffold.getDataSet(mesh)
+                    reason = self.tr('its values do not occur in the model.') if hasattr(scaffold, 'isoValues') or hasattr(scaffold, 'minValue') \
+                        else self.tr('it lies outside the model.')
+                else:
+                    reason = self.tr('no result is loaded.')
+            else:
+                reason = self.tr('it was deleted.')
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 - told below, and the eye goes off
             logger.exception('surface %s could not be drawn', key)
-            reason = str(error)
+            reason = self.tr('the calculation failed ({0}).').format(error)
         if self._disposed or self._generation.get(key) != generation or key not in self._wanted:
             return
         if data is None or data.GetNumberOfPoints() == 0:
             self.dropSurface(key)
             self._refresh()
             from su2flow_ui.view.results.graphics import results_notice
-            text = QCoreApplication.translate('ShownObjects', '"{0}" cannot be shown: {1}').format(
-                name, reason or QCoreApplication.translate(
-                    'ShownObjects', 'it does not cut the mesh, or there are no results yet.'))
+            text = QCoreApplication.translate('ShownObjects', '"{0}" cannot be shown: {1}').format(name, reason)
             results_notice.tell(text)
             return
         sheet = sheetActor(key, data)
         self._service.layers.replace(LAYER + key, [sheet, borderActor(key, sheet)])
 
     # ---------------------------------------------------------------- mesh
-    async def mesh(self):
-        """The mesh of the graphic on the canvas, else the case mesh at the latest time (None without results)."""
+    def _steadyMesh(self, scaffold):
+        """The mesh of a loaded steady result, or of a mesh alone: neither has a list of times. None for a series."""
+        from su2flow_ui.app import app
+        window = getattr(app, 'window', None)
+        if scaffold is None or not getattr(window, 'su2_blocks', None) or getattr(window, 'su2_frames', None):
+            return None
+        import su2_results
+        if not su2_results.active(window):
+            return None
+        from su2flow import desktop_surface_actions
+        from su2flow_ui.view.results.workspace.surface_editor import kindOf
+        return desktop_surface_actions._mesh(window.su2_blocks, su2_results.region(window), kindOf(scaffold), scaffold)
+
+    async def mesh(self, scaffold=None):
+        """The mesh of the graphic on the canvas, else that of the loaded result (None without one)."""
         graphic = getattr(self._service.canvas, '_graphic', None)
         mesh = getattr(graphic, 'polyMesh', None)
+        if mesh is not None:
+            return mesh
+        mesh = self._steadyMesh(scaffold)
         if mesh is not None:
             return mesh
         if self._caseMesh is not None:
@@ -283,22 +303,18 @@ class ShownObjects(QObject):
                 label.setText(re.sub(r'(<b>Time:</b> )[^<]*', lambda m: m.group(1) + str(graphic.time), label.text()))
 
     def _storeThumb(self) -> None:
-        """A picture of every graphic on screen, for the Images page.  One alone gives
-        its own picture; several together give the picture of them all to each that has
-        none yet (RG-105: they said "Not displayed yet" while they were on screen)."""
+        """The picture of a graphic on screen, for the Images page (thumb_follow). The open page follows the view
+        itself; for a closed one the last frame is kept, and nothing is drawn."""
         view = getattr(self._page._viewport, '_view', None)
-        graphic = getattr(view, '_graphic', None)
-        if self._disposed or graphic is None or not view.isVisible():
+        if self._disposed or getattr(view, '_graphic', None) is None or not view.isVisible():
             return
-        from su2flow_ui.view.results.workspace import images_page, saved_thumbs
-        others = getattr(view, '_overlayGraphics', None) or {}
-        keys = ['gfx:' + str(uid) for uid in dict.fromkeys([graphic.uuid, *others])]
-        if others:
-            keys = [key for key in keys if saved_thumbs.loadThumb(key) is None]
-        image = saved_thumbs.grabRenderWindow(view._view.renderer().GetRenderWindow()) if keys else None
-        for key in keys if image is not None else ():
-            if saved_thumbs.storeThumb(key, image):
-                images_page.dropThumbnails(key)
+        from su2flow_ui.view.results.workspace import thumb_follow
+        if thumb_follow.pageOpen():
+            thumb_follow.poke()
+        elif thumb_follow.settled(view):
+            thumb_follow.keepShown(view)
+        else:
+            QTimer.singleShot(THUMB_DELAY_MS, self, self._storeThumb)
 
     def _writeStatus(self) -> None:
         if not self._disposed:

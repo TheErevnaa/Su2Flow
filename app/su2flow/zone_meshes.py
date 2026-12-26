@@ -2,6 +2,7 @@
 from hashlib import sha256
 from pathlib import Path
 import json
+import os
 import re
 
 from core.source_store import StoredBytes
@@ -21,14 +22,38 @@ def layout(case):
     pairs=[]
     for scope in scopes:
         if case.zone_missing(scope):
-            raise ValueError(f'Missing configuration for {scope}.')
+            raise ValueError(f'Missing configuration for {case.zone_filename(scope)}.')
         if case.get('MESH_FORMAT',scope).value!='SU2' or 'MESH_FILENAME' not in case.keys(scope):
-            raise ValueError(f'{scope} must specify its own SU2 mesh. For a shared mesh use Load Mesh → SU2.')
+            raise ValueError(f'{case.zone_filename(scope)} has no mesh file of its own. '
+                             'Choose one for it, or use Load Mesh → SU2 mesh (*.su2) for a shared mesh.')
         filename=portable(mesh_file_name(case.get('MESH_FILENAME',scope).value,'SU2'))
         pairs.append((case.zone_filename(scope),filename))
     if len({p.casefold() for _,p in pairs})!=len(pairs):
         raise ValueError('Expected a distinct mesh file for each zone.')
     return pairs
+
+
+def mesh_names(case,chosen):
+    """(folder, {zone: mesh name}) for the files chosen for the zones. ``chosen`` maps a zone to a path or ''.
+
+    A name is written relative to the folder of the case. Meshes that stand elsewhere are named inside the
+    folder that holds all of them, as the folder choice does."""
+    root=Path(case.path).resolve().parent if case.path else None
+    files={}
+    for scope in case.zone_scopes():
+        text=str(chosen.get(scope) or '').strip()
+        path=Path(text) if text else None
+        if path is not None and not path.is_absolute() and root is not None:
+            path=root/path
+        if path is None or not path.is_file():
+            raise ValueError(f'Choose a mesh file for {case.zone_filename(scope)}.')
+        files[scope]=path.resolve()
+    if root is None or not all(p.is_relative_to(root) for p in files.values()):
+        try:
+            root=Path(os.path.commonpath([str(p.parent) for p in files.values()]))
+        except ValueError:
+            raise ValueError('Put the mesh files of the zones on one drive.') from None
+    return root,{scope:path.relative_to(root).as_posix() for scope,path in files.items()}
 
 
 def combined(raw):
@@ -59,7 +84,7 @@ def build(folder,pairs):
 
 def unpack(raw,case=None):
     if not combined(raw):
-        raise ValueError('Load separate SU2 zone meshes first.')
+        raise ValueError('Load separate zone meshes first.')
     header,_,body=raw.partition(b'\n')
     pairs=json.loads(header[len(TAG):])
     if not isinstance(pairs,list) or len(pairs)<2:

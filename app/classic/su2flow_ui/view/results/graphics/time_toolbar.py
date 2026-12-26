@@ -313,6 +313,8 @@ class TimeToolbar(QDialog):
                 self._recordButton.setChecked(False)
             elif self._video.settings.get('recordRange'):
                 tasks.spawn(self._recordConfiguredRange(), owner=self, name='record time range')
+            else:
+                self._video.grab()      # a film without any movement has this picture
         else:
             self._video.stop(self._dialogParent())
         self.syncRecordingState()
@@ -347,6 +349,8 @@ class TimeToolbar(QDialog):
             self._controller.pause()
             if self._controller.playbackRange() == time_playback.ALL_TIMES:     # RG-97: a film too
                 await oneRange.hold(time_playback.shownGraphics(self.parent()), self._clock.times())
+            while self._busy and self._video is not None and not self._video.cancelRequested:
+                await asyncio.sleep(0.01)       # an earlier time is still being drawn: not a picture of the film
             for index in range(start, end + 1):
                 if (self._video is None or not self._video.recording
                         or self._video.cancelRequested):
@@ -364,9 +368,9 @@ class TimeToolbar(QDialog):
                     await asyncio.sleep(0.01)
                 if self._video is None or self._video.cancelRequested:
                     break
-            if self._video is not None and self._video.recording:
-                self._video.stop(self._dialogParent())
         finally:
+            if self._video is not None and self._video.recording:       # also after an error: the film is closed
+                self._video.stop(self._dialogParent())
             oneRange.release()
             self._controller.setRangeRecording(False)
             self._recordButton.setEnabled(True)
@@ -659,6 +663,8 @@ def _toggleRecordRouted(self, checked):
             QMessageBox.warning(self._dialogParent(), self.tr('Record Video'),
                                 self.tr('Recording could not start:\n{}').format(res['error'].get('message', '')))
         self._recordButton.setChecked(False)
+    elif not options['recordRange']:
+        video.grab()                    # a film without any movement has this picture
     self.syncRecordingState()
 
 

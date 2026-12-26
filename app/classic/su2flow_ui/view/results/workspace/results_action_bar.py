@@ -55,7 +55,7 @@ _MORE_GRAPHICS = (
     ('vortex', 'Vortex cores (Q, λ2)', ('sub', (
         ('vortex.Q', 'Q-criterion iso-surface', ('view', '_createQIso')),
         ('vortex.lambda2', 'λ2 iso-surface', ('view', '_createLambda2Iso'))))),
-    ('oilFlow', 'Oil-flow (wall) pathlines', ('view', '_openOilFlowDialog')),
+    ('oilFlow', 'Oil-flow lines on a wall', ('view', '_openOilFlowDialog')),
     ('zones', 'Zone surfaces', ('view', '_openZonesPanel')),
     ('meshQuality', 'Mesh-quality fields', ('view', '_generateMeshQualityFields')),
     ('mesh', 'Mesh display', ('menu', '_newGraphicButton', 'Mesh Display')),

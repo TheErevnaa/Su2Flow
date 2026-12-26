@@ -14,7 +14,8 @@ from .box_captions import BoxGrid
 from .desktop_energy import document
 from .desktop_walls import WallFunctions
 from .desktop_config import MODELS,apply_widgets,decode
-from .plain_names import of
+from .operating import flow_type,note_start,start_edits
+from .plain_names import of,option
 from .setting_combo import SettingCombo
 from .turbulence import INPUTS,INTENSITY,check_options,correlations,number
 
@@ -39,7 +40,10 @@ def bind(page):
                 return 'FEM LES · '+str(doc.session.case.get('KIND_SGS_MODEL').value)
             if doc and doc.session.case.get('SOLVER').value in ('HEAT_EQUATION','ELASTICITY'):
                 return 'Off'                    # neither solver has a flow
-            return 'Solver settings'
+            solver=doc.session.case.get('SOLVER').value if doc else None
+            if solver in (None,'NONE'):
+                return 'Choose the Flow Type first'
+            return 'Choose SA or SST' if solver in ('RANS','INC_RANS') else 'Solver settings'
         lm=doc.session.case.get('KIND_TRANS_MODEL').value=='LM'
         return LABELS[state[2]]+(' + LM' if lm else '')
     item._load=status
@@ -64,7 +68,7 @@ class Turbulence(ResizableDialog):
             message=str(exc)
         super().__init__(parent)
         self.setObjectName('TurbulenceModelDialog')
-        self.setWindowTitle('Turbulence')
+        self.setWindowTitle('Viscous model')
         self.original=doc.session.case
         self.state=decode(self.original)
         self.build()
@@ -74,12 +78,21 @@ class Turbulence(ResizableDialog):
             return
         self.family('Basic',[(k,LABELS[k]) for k in ('inviscid','laminar')])
         self.family('RANS',[(k,LABELS[k]) for k in ('SpalartAllmaras','kOmegaSST')])
+        if not self.state and self.original.get('SOLVER').value in ('RANS','INC_RANS'):
+            self.state=(flow_type(self.original),bool(self.original.get('TIME_DOMAIN').value),None)  # still to choose
         if message or not self.state:
-            if not message and self.original.get('SOLVER').value in (None,'NONE'):
-                message='Choose a solver in General → SU2 settings first.'
-            elif not message and self.original.get('SOLVER').value in ('RANS','INC_RANS'):
-                message='Select SA or SST in Models → SU2 settings first.'
-            self.error.setText(message or 'Use SU2 settings for this solver or multizone configuration.')
+            if not message:
+                from .desktop_general import link
+                empty=self.original.get('SOLVER').value in (None,'NONE')
+                message=('Choose the Flow Type on the General page first.' if empty else
+                         'Use More settings for this solver or multizone configuration.')
+                if self.original.get('SOLVER').value in ('HEAT_EQUATION','ELASTICITY'):
+                    message='This solver has no turbulence model.'
+                else:
+                    self.go.setText(link('general','Open General') if empty else
+                                    link('master/KIND_TURB_MODEL','Open More settings of Models'))
+                    self.go.show()
+            self.error.setText(message)
             self._ui.ok.setEnabled(False)
             self._resetButton.setEnabled(False)
             self.selector.setEnabled(False)
@@ -116,7 +129,9 @@ class Turbulence(ResizableDialog):
             for value in doc.session.options(key):
                 if value=='NONE':
                     continue
-                check=choices[value]=QCheckBox(value)
+                words,code=option(key,value)
+                check=choices[value]=QCheckBox(words)
+                check.setToolTip(code)
                 check.setChecked(value in current)
                 check.toggled.connect(self.update_preview)
                 form.addRow(check)
@@ -133,7 +148,7 @@ class Turbulence(ResizableDialog):
         self.correlation.addItem('Default','DEFAULT')
         for name in doc.session.options('LM_OPTIONS'):
             if name not in ('NONE','DEFAULT','LM2015'):
-                self.correlation.addItem(name,name)
+                self.correlation.addItem(option('LM_OPTIONS',name)[0],name)
         if len(selected)>1:
             self.correlation.addItem('Resolve multiple correlations',None)
             self.correlation.setCurrentIndex(self.correlation.count()-1)
@@ -142,6 +157,9 @@ class Turbulence(ResizableDialog):
         layout.addRow('Correlation',self.correlation)
         self.lm2015=QCheckBox('LM2015 (3D only)')
         self.lm2015.setChecked('LM2015' in flags)
+        if 'LM2015' not in flags and self.is_2d():
+            from .button_state import state
+            state(self.lm2015,'LM2015 needs a 3D mesh. This mesh is 2D.')
         layout.addRow(self.lm2015)
         self.sa_intensity=QLineEdit(self.inputs[INTENSITY].text())
         self.sa_intensity.setToolTip(self.inputs[INTENSITY].toolTip())
@@ -163,7 +181,8 @@ class Turbulence(ResizableDialog):
             box.textChanged.connect(self.update_preview)
         self.written()
         self.group.buttonClicked.connect(self.show_settings)
-        self.buttons[self.state[2]].setChecked(True)
+        if self.state[2]:
+            self.buttons[self.state[2]].setChecked(True)
         self.show_settings()
 
     def build(self):
@@ -196,7 +215,7 @@ class Turbulence(ResizableDialog):
         settings=QWidget()
         self.right=QVBoxLayout(settings)
         self.right.setContentsMargins(0,0,0,0)
-        self.heading=QLabel('Turbulence')
+        self.heading=QLabel('Viscous model')
         font=self.heading.font()
         font.setBold(True)
         font.setPointSizeF(font.pointSizeF()*1.15)
@@ -205,6 +224,11 @@ class Turbulence(ResizableDialog):
         self.error=QLabel()
         self.error.setWordWrap(True)
         self.right.addWidget(self.error)
+        from .desktop_general import Links
+        self.go=Links()
+        self.go.hide()
+        self.go.linkActivated.connect(self.follow)
+        self.right.addWidget(self.go)
         self.right.addStretch()
         self.scroll=VScrollArea(self)
         self.scroll.setWidget(settings)
@@ -214,7 +238,7 @@ class Turbulence(ResizableDialog):
         row.addStretch()
         self._resetButton=QPushButton('Reset to Defaults')
         self._resetButton.setObjectName('reset')
-        self._resetButton.setToolTip('Restore the visible SU2 closure inputs and corrections.')
+        self._resetButton.setToolTip('Restore the visible closure inputs and corrections.')
         ok,cancel=QPushButton('OK'),QPushButton('Cancel')
         ok.setObjectName('ok')
         cancel.setObjectName('cancel')
@@ -252,7 +276,7 @@ class Turbulence(ResizableDialog):
     def setup_fem(self,doc):
         self.caption.setText('SU2 8.6.0 · Finite-element LES')
         self.heading.setText('LES wall treatment')
-        self.family('Subgrid model',[(k,k.replace('_',' ')) for k in doc.session.options('KIND_SGS_MODEL')])
+        self.family('Subgrid model',[(k,option('KIND_SGS_MODEL',k)[0]) for k in doc.session.options('KIND_SGS_MODEL')])
         current=self.original.get('KIND_SGS_MODEL').value
         if current in self.buttons:
             self.buttons[current].setChecked(True)
@@ -289,19 +313,24 @@ class Turbulence(ResizableDialog):
         self.rough.setObjectName(ROUGH)
         self.rough.setToolTip('Wall condition of SST on walls that have a roughness height\n'+ROUGH)
         for key in doc.session.options(ROUGH):
-            self.rough.addItem(key.replace('LIMITER_','Limiter ').replace('WILCOX','Wilcox ').replace('KNOPP','Knopp')
-                               .replace('AUPOIX','Aupoix'),key)
+            self.rough.addItem(option(ROUGH,key)[0],key)
         self.rough.setCurrentIndex(self.rough.findData(self.original.get(ROUGH).value))
         self.rough.currentIndexChanged.connect(self.update_preview)
         self.panels['SST'].layout().addRow('Rough walls',self.rough)
 
     def selection(self):
-        return next(k for k,b in self.buttons.items() if b.isChecked())
+        return next((k for k,b in self.buttons.items() if b.isChecked()),None)
+
+    def follow(self,target):
+        from .desktop_general import follow
+        window=document().window
+        self.reject()
+        follow(window,target)
 
     def show_settings(self,*args):
         key=self.selection()
-        model=MODELS[key][1]
-        self.heading.setText('Settings for '+LABELS[key])
+        model=MODELS[key][1] if key else None
+        self.heading.setText('Settings for '+LABELS[key] if key else 'Viscous model')
         for name,panel in self.panels.items():
             panel.setVisible(name==model)
         self.walls.setVisible(model in INPUTS or bool(self.original.get("MARKER_WALL_FUNCTIONS").value) or self.walls.standard())
@@ -359,6 +388,8 @@ class Turbulence(ResizableDialog):
             if not any(b.isChecked() for b in self.buttons.values()):
                 raise ValueError('Select an LES subgrid model.')
             return dict(KIND_SGS_MODEL=self.selection(),**self.walls.values(False))
+        if not self.selection():
+            raise ValueError('Choose SA or SST for this RANS case, or another model.')
         solver,model=MODELS[self.selection()]
         values={'SOLVER':('' if self.state[0] else 'INC_')+solver,'KIND_TURB_MODEL':model}
         active=model in INPUTS and self.lm.isChecked()
@@ -383,7 +414,7 @@ class Turbulence(ResizableDialog):
             options=[name for name,box in self.checks[model].items() if box.isChecked()]
             decoded=self.original.get(model+'_OPTIONS')
             if decoded.read_only or (decoded.is_set and decoded.value is None):
-                raise ValueError('Review '+model+'_OPTIONS in SU2 settings before applying.')
+                raise ValueError('Review '+model+'_OPTIONS under More settings before applying.')
             check_options(model,options)
             values[model+'_OPTIONS']=options
             if model=='SA':
@@ -417,7 +448,7 @@ class Turbulence(ResizableDialog):
     def _accept(self):
         doc=document()
         if doc.pending or doc.session.case is not self.original:
-            self.error.setText('Settings changed. Cancel and reopen Turbulence.')
+            self.error.setText('Settings changed. Cancel and reopen Viscous model.')
             return
         try:
             changes=[]
@@ -430,13 +461,17 @@ class Turbulence(ResizableDialog):
                     continue
                 changes.append(dict(key=key,value=value))
             if changes:
-                doc.session.apply_fields(changes)
+                solver=next((row['value'] for row in changes if row['key']=='SOLVER'),None)
+                start=start_edits(self.original,solver) if solver else []
+                doc.session.apply_fields(changes+start)
+                if start:
+                    note_start(doc.session.case,start)
                 state=decode(doc.session.case)
                 try:
                     apply_widgets(doc.window,state)
                 except Exception:
                     doc.session.history()
-                    apply_widgets(doc.window,self.state)
+                    apply_widgets(doc.window,decode(self.original))
                     raise
                 doc.bound=state
                 doc.loaded=True

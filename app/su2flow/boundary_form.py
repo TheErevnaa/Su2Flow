@@ -10,6 +10,8 @@ ROLES=(('monitoring','Forces and heat flux'),('plotting','Surface output'),('ana
 NOT_USED='Not used for this type'
 # These records join markers of two zones, so Master holds them.
 INTERFACES=('cht_interface','fluid_interface')
+# kind: (field, setting) of the type that a kind has for each boundary
+ALIGNED_KINDS=dict(inlet=('inc_inlet_type','INC_INLET_TYPE'),outlet=('inc_outlet_type','INC_OUTLET_TYPE'))
 # SU2 finds the roughness by marker name, so a CHT wall keeps it (CTurbSSTSolver, CTurbSASolver).
 # Wall functions stop SU2 on an incompressible CHT wall (CIncNSSolver.cpp:676), so they are not offered.
 KIND_COMPANIONS={**KIND_COMPANIONS,'cht_interface':('roughness',)}
@@ -24,8 +26,8 @@ def inherited(case,scope,key):
 
 
 def refuse_inherited(key):
-    raise ValueError(f'This zone uses the {key} list from Master. A zone list would replace it. '
-                     'Edit the condition in Master or move the list to the zone first.')
+    raise ValueError(f'This zone uses the {key} list from Whole case. A zone list would replace it. '
+                     'Edit the condition for the whole case or move the list to the zone first.')
 
 
 def names_of(entry):
@@ -96,7 +98,7 @@ def scope_for(case,zone_ids,region):
         return scopes[0] if len(scopes)==1 else 'master'
     names=['zone'+str(i) for i in zone_ids]
     if region not in names or len(scopes)!=len(names):
-        raise ValueError('Link one SU2 configuration to each mesh zone in Manage SU2 zones first.')
+        raise ValueError('Link one case settings file to each mesh zone in Zones and meshes first.')
     return scopes[names.index(region)]
 
 
@@ -125,11 +127,11 @@ def caption(session,scope,marker):
     owner,values=condition(session,scope,marker)
     if not values or not values['kind']:
         if scope!='master' and any(marker in map(str,pair) for pair in session.case.get('MARKER_ZONE_INTERFACE').value or ()):
-            return 'Zone interface · Master'
-        return 'No SU2 condition'
+            return 'Zone interface · Whole case'
+        return 'No condition set'
     kind=KIND_BY_NAME.get(values['kind'])
     name=kind.label if kind else values['kind'].replace('_',' ').capitalize()
-    return name+(' · Master' if owner!=scope else '')
+    return name+(' · Whole case' if owner!=scope else '')
 
 
 def kinds(session,scope,current=None):
@@ -150,6 +152,8 @@ class _Case:
         value=self._case.get(key,scope)
         if key!=self._key:
             return value
+        if self._index is None:         # one type for all records, ACTDISK_TYPE
+            return _Value(value,self._choice)
         values=list(value.value or ())
         values+=[None]*(self._index+1-len(values))
         values[self._index]=self._choice
@@ -200,7 +204,14 @@ def boxes(session,scope,key,index,values,choice=None):
     view=session
     if choice and key in alignment:
         view=_Session(session,_Case(session.case,alignment[key],index,choice))
+    elif choice and key=='MARKER_ACTDISK':
+        view=_Session(session,_Case(session.case,'ACTDISK_TYPE',None,choice))
     return columns(view,key,scope,index,values)[2 if key in PAIRED else 1:]
+
+
+def not_used(label):
+    """A number that the chosen type leaves out. SU2 still wants it in the record."""
+    return label.startswith(NOT_USED) or label.endswith('(unused)')
 
 
 def number(label,text,integer=False):
@@ -313,15 +324,15 @@ def values_kind(values):
     return values['kind'] if values else None
 
 
-def notes(session,scope,marker,kind):
-    """What stays behind after a change, so the user can clear it."""
+def notes(session,scope,marker,kind,partner=None,adds=False):
+    """What stays behind after a change, so the user can clear it. ``adds``: apply is called with ``linked``."""
     case=session.case
     from .boundary_support import finding
     place='master' if kind in INTERFACES and scope not in case.zone_scopes() else scope
     problem=finding(case,place,KIND_BY_NAME[kind].key) if kind in KIND_BY_NAME else None
     found=[problem.text] if problem else []
     from .heat_guidance import open_end
-    found+=open_end(case,marker,kind)
+    found+=open_end(case,marker,kind,partner,adds)
     from .page_hints import far_field
     found+=far_field(case,scope,kind)
     owner,values=condition(session,scope,marker)
@@ -360,6 +371,41 @@ def item_of(case,scope,marker):
     return next((o for o in case.objects('Boundary',scope) if o.id==marker),None)
 
 
+def partner_condition(session,scope,marker,kind,partner):
+    """(what the partner is now, True when it is joined to another marker), or None when it loses nothing."""
+    for place in partner_places(session.case,scope,kind):
+        item=item_of(session.case,place,partner)
+        fields=item.fields() if item is not None else {}
+        spec=KIND_BY_NAME.get(fields.get('kind'))
+        if spec is None or fields.get('partner')==marker:
+            continue
+        if spec.partner:
+            return f'{partner} is already joined to {fields["partner"]}. Change that pair first.',True
+        from .page_hints import short_values,values_of
+        try:
+            values=short_values(values_of(session,place,partner))
+        except (ValueError,IndexError,KeyError,TypeError):
+            values=''                       # an unfinished record keeps its name only
+        name=spec.label[0].lower()+spec.label[1:]
+        return f'{partner} is {"an" if name[0] in "aeiou" else "a"} {name}'+(f', {values}' if values else '')+'.',False
+    return None
+
+
+def link(case,marker,partner,old=None):
+    """List a coupled pair for the transfer between the zones. The pair of the old partner goes when nothing couples it."""
+    from .contact_pairs import pairs
+    key='MARKER_ZONE_INTERFACE'
+    if not case.zone_scopes():
+        return
+    now=pairs(case,key)
+    coupled={frozenset(p) for k in ('MARKER_CHT_INTERFACE','MARKER_FLUID_INTERFACE') for p in pairs(case,k)}
+    kept=[p for p in now if not (old and old!=partner and frozenset(p)==frozenset((marker,old)) and frozenset(p) not in coupled)]
+    if frozenset((marker,partner)) not in map(frozenset,kept):
+        kept.append((marker,partner))
+    if kept!=now:
+        case.set(key,tuple(kept))
+
+
 def partner_places(case,scope,kind):
     return list(case.scopes()) if kind in INTERFACES else [scope]
 
@@ -373,8 +419,36 @@ def adopt_types(case,scope):
                 case.set(key,types,scope)
 
 
+def averaged(case):
+    """MARKER_ANALYZE of each configuration. SU2 takes the pressure drop as the second boundary minus the first."""
+    return {place:tuple(case.get('MARKER_ANALYZE',place).value or ()) for place in case.scopes()}
+
+
+def outlet_first(case,place,old,now):
+    """The averaged boundaries with a new pair of inlet and outlet turned round, so that the drop is inlet minus outlet
+    (CFlowOutput.cpp 521-528). A list that had two or more already has its order."""
+    def among(*keys):
+        return {str(getattr(e,'marker',e)) for p in {place,'master'} for key in keys for e in case.get(key,p).value or ()}
+    if (len(old)<2<=len(now) and str(now[0]) in among('MARKER_INLET','MARKER_SUPERSONIC_INLET')
+            and str(now[1]) in among('MARKER_OUTLET','MARKER_SUPERSONIC_OUTLET')):
+        return (now[1],now[0],*now[2:])
+    return tuple(now)
+
+
+def order_pair(case,before):
+    for place,now in averaged(case).items():
+        if (turned:=outlet_first(case,place,before.get(place,()),now))!=now:
+            case.set('MARKER_ANALYZE',turned,place)
+
+
 def write(case,scope,marker,kind,values=None,optional=None,roles=None,keep=()):
     """Change one marker inside a transaction. keep names optional records that stay when kind is None."""
+    before=averaged(case)
+    _write(case,scope,marker,kind,values,optional,roles,keep)
+    order_pair(case,before)
+
+
+def _write(case,scope,marker,kind,values,optional,roles,keep):
     values=dict(values or {})
     current=item_of(case,scope,marker)
     old=current.fields() if current is not None else None
@@ -451,10 +525,11 @@ def set_optional(case,scope,marker,optional):
 
 def set_shared(case,scope,owner,marker,optional,roles):
     """Outputs and optional records of a marker whose condition sits in Master, in the list its zone reads.
-    A new output list goes to the zone: in Master it would close that list for every other marker of the zones."""
+    A new output list goes to the zone: for the whole case it would close that list for every other marker of the zones."""
     for field,value in (optional or {}).items():
         place=scope if COMPANIONS[field][0] in case.keys(scope) else owner
         set_optional(case,place,marker,{field:value})
+    before=averaged(case)
     for name,_ in ROLES if roles is not None else ():
         key=ROLE_KEYS[name]
         place=owner if inherited(case,scope,key) else scope
@@ -467,6 +542,7 @@ def set_shared(case,scope,owner,marker,optional,roles):
                 case.set(key,left,place)
             else:
                 case.unset(key,place)
+    order_pair(case,before)
 
 
 def free_partner(case,scope,marker,kind,partner):
@@ -481,10 +557,11 @@ def free_partner(case,scope,marker,kind,partner):
         write(case,place,partner,None,keep=KIND_COMPANIONS.get(kind,()))
 
 
-def apply(session,scope,marker,kind,values=None,optional=None,roles=None,home=None):
-    """``home`` is the zone of a marker whose condition sits in Master: its outputs and optional records go there."""
+def apply(session,scope,marker,kind,values=None,optional=None,roles=None,home=None,linked=False,settings=()):
+    """``home`` is the zone of a marker whose condition sits in Master: its outputs and optional records go there.
+    ``linked`` also lists an interface pair in MARKER_ZONE_INTERFACE. ``settings`` are (key, value) of the same undo step."""
     if kind is not None and kind not in KIND_BY_NAME and kind not in WEAK_KINDS:
-        raise ValueError('Choose an SU2 boundary condition.')
+        raise ValueError('Choose a boundary condition.')
     now=condition(session,scope,marker)[1] or {}
     # A pair of two zones sits in Master. Its successor goes to the list that the zone reads.
     leaves=scope!='master' and now.get('kind') in INTERFACES and kind not in INTERFACES
@@ -501,10 +578,16 @@ def apply(session,scope,marker,kind,values=None,optional=None,roles=None,home=No
         for field,(key,_) in ALIGNED.items():
             if field in values and key in session.case.keys(home):
                 if shown.get('kind')!=kind or shown.get(field)!=values.pop(field):
-                    raise ValueError(f'{home} has its own {key} list, so a type in Master has no effect there. '
+                    raise ValueError(f'{home} has its own {key} list, so a type for the whole case has no effect there. '
                                      f'Change or clear {key} of this zone first.')
     before=session.case
     def change(case):
+        for name,value in settings:
+            session.write_field(case,name,value,scope,False)
+        write_all(case)
+        if linked and partner and kind in INTERFACES:
+            link(case,marker,partner,now.get('partner') if now.get('kind') in INTERFACES else None)
+    def write_all(case):
         if leaves and item_of(case,'master',marker) is not None:
             write(case,'master',marker,None,keep=KIND_COMPANIONS.get(kind,()))
         if partner:
@@ -542,7 +625,7 @@ def copy_losses(session,scope,source,targets):
 def copy(session,scope,source,targets):
     owner,values=condition(session,scope,source)
     if not values or values['kind'] not in KIND_BY_NAME:
-        raise ValueError('Set an SU2 condition on '+source+' first.')
+        raise ValueError('Set a boundary condition on '+source+' first.')
     kind=KIND_BY_NAME[values['kind']]
     if kind.partner:
         raise ValueError(kind.label+' joins two boundaries and cannot be copied.')

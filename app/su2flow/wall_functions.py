@@ -7,7 +7,7 @@ OFF='NO_WALL_FUNCTION'
 EQ='EQUILIBRIUM_WALL_MODEL'
 LOG='LOGARITHMIC_WALL_MODEL'
 FEM=(EQ,LOG)
-MIXED='Mixed wall treatments. SU2 uses a global wall-function switch in SA and SST. Review near-wall turbulence on the remaining walls.'
+MIXED='Mixed wall treatments. The solver uses a global wall-function switch in SA and SST. Review near-wall turbulence on the remaining walls.'
 
 
 def choices(session,scope,held=()):
@@ -23,11 +23,11 @@ def choices(session,scope,held=()):
 def reason(case,scope,method):
     if method==STANDARD:
         if case.get('WALL_ROUGHNESS',scope).value:
-            return 'STANDARD_WALL_FUNCTION cannot be combined with WALL_ROUGHNESS in SU2 8.6.0.'
+            return 'STANDARD_WALL_FUNCTION cannot be combined with WALL_ROUGHNESS in the solver.'
         return 'STANDARD_WALL_FUNCTION requires RANS or INC_RANS.'
     if method in FEM:
         return method+' requires FEM_LES or FEM_NAVIER_STOKES.'
-    return method+' is unavailable in SU2 8.6.0.'
+    return method+' is unavailable in the solver.'
 
 
 def check_methods(session,scope,methods):
@@ -129,7 +129,7 @@ def audit(case,scope='master'):
             if row.kind==EQ:
                 notes.append('Equilibrium wall modeling requires a direct SU2 build with LAPACK or MKL.')
             else:
-                notes.append('The logarithmic wall law uses only exchange distance. SU2 requires all three inputs.')
+                notes.append('The logarithmic wall law uses only exchange distance. The solver requires all three inputs.')
         if row.marker in names:
             errors.append('Duplicate wall treatment for '+row.marker+'. Review '+KEY+'.')
         names.add(row.marker)

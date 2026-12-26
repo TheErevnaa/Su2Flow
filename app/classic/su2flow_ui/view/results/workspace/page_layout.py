@@ -19,7 +19,8 @@ import logging
 from contextlib import contextmanager
 
 from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QPushButton, QWidget
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QPlainTextEdit, QPushButton, QTextEdit,
+                               QWidget)
 
 from su2flow_ui.view.widgets import quiet_events
 
@@ -69,15 +70,23 @@ def placeBeside(dialog, page) -> None:
 
 
 class EditorWindow(QDialog):
-    """Hosts an editor. Enter in a field takes the value typed there; it presses no button (it used to press the
-    first button of the editor, "Advanced...")."""
+    """Hosts an editor. Enter in a box presses the main button, but not from a table or a text of several lines, and
+    never a button that is not the main one (it used to press the first button of the editor, "Advanced...")."""
 
     def keyPressEvent(self, event) -> None:
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) \
-                and not isinstance(self.focusWidget(), QPushButton):
+                and not isinstance(self.focusWidget(), QPushButton) and not self._entersMain():
             event.accept()
             return
         super().keyPressEvent(event)
+
+    def _entersMain(self) -> bool:
+        widget = self.focusWidget()
+        while widget is not None and widget is not self:
+            if isinstance(widget, (QAbstractItemView, QPlainTextEdit, QTextEdit)):
+                return False
+            widget = widget.parentWidget()
+        return any(button.isDefault() and button.isEnabled() for button in self.findChildren(QPushButton))
 
 
 def _windowOf(page, editor) -> EditorWindow:
@@ -226,6 +235,8 @@ def install(page) -> None:
 
 def shownField(graphic) -> str:
     """The name of what the graphic is coloured by."""
+    if (getattr(graphic, 'renderOptions', None) or {}).get('custom.kind') == 'zone':
+        return 'Zones'
     return getattr(graphic, 'fieldDisplayName', '') or getattr(getattr(graphic, 'field', None), 'text', '') or '-'
 
 
@@ -257,9 +268,11 @@ def _installPanel(Panel, page) -> None:
         if self._optionsBar is not None:
             graphic = ref.payload
             items = list(getattr(graphic, 'displayItems', {}).values())
-            shown = sum(1 for item in items if getattr(item, 'visibility', False))
+            from su2flow import side_bar
+            from su2flow_ui.view.results.workspace.surface_details import shownTime
+            shown = side_bar.shown_count(items)
             field = shownField(graphic)
-            facts = [(self.tr('Field'), field), (self.tr('Time'), getattr(graphic, 'time', '-'))]
+            facts = [(self.tr('Field'), field), (self.tr('Time'), shownTime(graphic))]
             if items:
                 facts.append((self.tr('Surfaces'), self.tr('{0} of {1} shown').format(shown, len(items))))
             if ref.subtitle and ref.subtitle != field and ref.kind != 'contour':    # there it is the field at the last load

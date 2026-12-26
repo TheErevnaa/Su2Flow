@@ -24,7 +24,7 @@ def decode(ref):
                 return field
         except (KeyError, ValueError, TypeError, AttributeError):
             pass
-    raise ValueError('Choose an available SU2 point field.')
+    raise ValueError('Choose an available point field.')
 
 
 def public(params):
@@ -47,10 +47,10 @@ def stored(values):
     name = values.get('field')
     fields = available()
     if not fields:
-        raise ValueError('Load an SU2 solution and select its region before choosing a point field.')
+        raise ValueError('Load a result and select its region before choosing a point field.')
     field = next((f for f in fields if f.name == name), None)
     if field is None:
-        raise ValueError('Choose an exact SU2 point field in the selected region.')
+        raise ValueError('Choose an exact point field in the selected region.')
     comp = values.get('component')
     if not isinstance(comp, str) or comp not in COMPONENTS:
         raise ValueError('Choose magnitude, x, y or z.')
@@ -135,7 +135,7 @@ def selection(editor):
     from .surface_fields import PointField
     field = editor.edit('field').currentData()
     if not isinstance(field, PointField):
-        raise ValueError('Load an SU2 solution and choose an available point field.')
+        raise ValueError('Load a result and choose an available point field.')
     comp = editor.edit('comp').currentData()
     if field.type == FieldType.VECTOR and comp is None:
         raise ValueError('Select a vector component or magnitude.')

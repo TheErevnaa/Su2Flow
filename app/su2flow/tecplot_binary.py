@@ -16,7 +16,7 @@ from .tecplot_volume import PADDING
 VARIABLE = 'SU2FLOW_TECIO'
 MAGIC = b'#!SZPLT'
 ZONES = {3: (9, 4, 2), 5: (12, 8, 3)}     # TecIO zone type: VTK default, width, dimension
-MISSING = ('Binary Tecplot (.szplt) needs the TecIO library from Tecplot or an SU2 build. Set the '
+MISSING = ('Binary Tecplot (.szplt) needs the TecIO library from Tecplot or a build. Set the '
            f'{VARIABLE} environment variable to its full path, or write PARAVIEW or TECPLOT_ASCII.')
 _H, _I, _L = C.c_void_p, C.c_int32, C.c_int64
 
@@ -75,12 +75,12 @@ class _File:
 def read(path, lib=None):
     """names, value matrix, zero-based connectivity rows, dimension and solution time."""
     if Path(path).is_file() and not recognized(path):
-        raise ValueError('This is no SZPLT file. SU2 8.6.0 writes .szplt and never .plt. '
+        raise ValueError('This is no SZPLT file. The solver writes .szplt and never .plt. '
                          'Export PARAVIEW or TECPLOT_ASCII.')
     lib = lib or library()
     with _File(lib, path) as f:
         if f.get('tecDataSetGetNumZones', _I) != 1:
-            raise ValueError('Expected the single volume zone that SU2 writes.')
+            raise ValueError('Expected the single volume zone that the solver writes.')
         zone = _I(1)
         kind = f.get('tecZoneGetType', _I, zone)
         if kind not in ZONES:
@@ -105,7 +105,7 @@ def read(path, lib=None):
             names.append(name)
             columns.append(values)
         if len(set(names)) != len(names) or names[:dim] != list('xyz'[:dim]) or len(names) <= dim:
-            raise ValueError('Expected coordinates and point fields from SU2.')
+            raise ValueError('Expected coordinates and point fields from the solver.')
         if f.get('tecZoneNodeMapGetNumValues', _L, zone, _L(m)) != m * width:
             raise ValueError('Incomplete Tecplot connectivity.')
         wide = f.get('tecZoneNodeMapIs64Bit', _I, zone)
@@ -116,7 +116,7 @@ def read(path, lib=None):
         time = f.get('tecZoneGetSolutionTime', C.c_double, zone) if f.get('tecZoneGetStrandID', _I, zone) > 0 else None
     values = np.column_stack(columns)
     if not np.isfinite(values).all():
-        raise ValueError('Nonfinite SU2 Tecplot field value.')
+        raise ValueError('Nonfinite Tecplot field value.')
     nodes = nodes.astype(np.int64).reshape(m, width) - 1
     if nodes.min() < 0 or nodes.max() >= n:
         raise ValueError('Tecplot connectivity names points outside the zone.')
@@ -137,7 +137,7 @@ def cells(nodes, dim):
         kinds[match] = kind
         rows[kind] = nodes[match][:, first]
     if not kinds.all():
-        raise ValueError('Invalid SU2 Tecplot element padding or shape.')
+        raise ValueError('Invalid Tecplot element padding or shape.')
     return kinds, rows
 
 

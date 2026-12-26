@@ -760,3 +760,7 @@ def _initWithRegionFields(self, parent, graphic: Graphic, times: list[str]):
 
 
 GraphicDialog.__init__ = _initWithRegionFields
+
+
+from su2flow_ui.view.results.workspace import new_surface_button  # noqa: E402
+new_surface_button.install(GraphicDialog)

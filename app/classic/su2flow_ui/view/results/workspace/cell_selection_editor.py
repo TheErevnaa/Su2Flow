@@ -1591,8 +1591,10 @@ class CellSelectionEditor(QWidget):
         """A save-file dialog shown with open() (no nested modal loop); '' when cancelled."""
         loop = asyncio.get_running_loop()
         future = loop.create_future()
-        dialog = QFileDialog(self, title, suggested, pattern)
+        from su2flow.file_places import EXPORT, remember, start
+        dialog = QFileDialog(self, title, start(self, suggested, EXPORT, pattern), pattern)
         dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.fileSelected.connect(lambda p: remember(p, EXPORT, pattern))
         dialog.fileSelected.connect(lambda p: future.done() or future.set_result(p))
         dialog.rejected.connect(lambda: future.done() or future.set_result(''))
         dialog.open()

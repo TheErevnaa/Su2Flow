@@ -205,6 +205,7 @@ def effectiveRange(graphic):
     if graphic is None:
         return None
     if getattr(graphic, 'useCustomRange', False):
+        _storedRange(graphic, 0.0, 0.0)     # brings a range saved in another unit into the one shown now
         try:
             lo, hi = float(graphic.customRangeMin), float(graphic.customRangeMax)
             if lo < hi:

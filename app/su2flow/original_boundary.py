@@ -519,7 +519,7 @@ def fields_get(window, marker, scope, kind=None, choice=None):
                 partner=held.get('partner') or None, outputs=list(held.get('roles') or ()), values=[], options=[],
                 notes=[])
     if name is None:
-        base['notes'] = ['No SU2 condition is set. Give type to see the values one needs.']
+        base['notes'] = ['No condition is set. Give type to see the values one needs.']
         return base
     spec = KIND_BY_NAME[name]
     base.update(key=spec.key, label=spec.label, needs_partner=spec.partner)
@@ -1345,12 +1345,13 @@ def offers(window, flow_rate=None, marker=None):
 
 
 def import_summary(window):
+    from .mesh_handoff import grade
     info = handoff(window)
     m = info['manifest']
     return dict(filename=info['filename'], producer=m.get('producer'), revision=m['mesh']['revision'],
                 mesh=mesh_info(window), regions=m.get('regions') or [], filled=dict(info['written']),
                 left_for_you=list(info['notes']), without_condition=[k for k, v in info['roles'].items() if not v],
-                validation=m.get('validation') or {}, revision_review=info.get('revision_review'))
+                validation=m.get('validation') or {}, mesh_grade=grade(m), revision_review=info.get('revision_review'))
 
 
 def import_plan(window, format, path):
@@ -1802,7 +1803,9 @@ def commands(window):
                                               'its own call.', state=TEXT, mesh=dict(type='object'), handoff=FLAG), {}),
         'mesh.import.summary': (summary, result('Summary of the FoamMesh file of this case.', filename=TEXT,
                                                 filled=dict(type='object'), left_for_you=NAMES, without_condition=NAMES,
-                                                validation=dict(type='object')), {}),
+                                                validation=dict(type='object'), mesh_grade=dict(
+                                                    type=['object', 'null'], description=(
+                                                        'level (good, fair or poor) and text, or null.'))), {}),
         'mesh.quality.last': (quality_last, dict(type=['object', 'null'], description=(
             'Last result of the mesh quality dialog, or null. mesh.quality results are returned by that call only.')), {}),
         'mesh_interfaces.coupling.get': (coupled, result('Coupled marker pairs and the coupling settings.', zones=NAMES,

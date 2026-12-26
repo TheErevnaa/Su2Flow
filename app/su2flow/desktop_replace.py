@@ -139,7 +139,7 @@ class Replacement:
             raise ValueError('The project changed. Review the deformation again.')
         case=self.w.su2_document.session.case
         matches=sha256(case.to_bytes('master')).hexdigest()==config if config else None
-        metadata=dict(run=path.parent.name,checksum_verified=checked,configuration_matches=matches)
+        metadata=dict(run=path.parent.relative_to(project.resolve()/'SU2Runs').as_posix(),checksum_verified=checked,configuration_matches=matches)
         return await self.prepare(path.name,raw,deformed=metadata)
 
     async def prepare(self,name,raw,deformed=False):
@@ -220,7 +220,7 @@ class Replacement:
                 controller.clearMeasurements()
             except ValueError:
                 pass
-            w.appendConsole(shown('Replaced SU2 mesh · '+report['name']+'\n'+'\n'.join(notes(report))+'\n'))
+            w.appendConsole(shown('Replaced mesh · '+report['name']+'\n'+'\n'.join(notes(report))+'\n'))
             return report
         finally:
             w.su2_transform_busy=False
@@ -234,7 +234,7 @@ def notes(report):
         lines.append("Zone {zone} · {points[0]} → {points[1]} points · {cells[0]} → {cells[1]} cells".format(**zone))
     if 'deformation' in report:
         d=report['deformation']
-        lines.append('SU2_DEF run   '+d['run'])
+        lines.append(('Last finished design   ' if '/' in d['run'] else 'A mesh deformation run   ')+d['run'])
         if d['configuration_matches'] is False:
             lines.append('Current configuration differs from this run. Review design settings before applying.')
         elif d['configuration_matches'] is None:

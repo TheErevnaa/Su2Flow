@@ -119,7 +119,9 @@ async def offerRestore(parent, directory: Path, ask=_ask, askUnsaved=_askUnsaved
         if not restore:
             return True   # open the saved version; the copy goes on the next save or close
     else:
-        text = _tr('configuration.h5 is missing or damaged. Restore from {0} (saved {1})?').format(
+        text = _tr('The saved project has lost its mesh and settings. The copy {0} (saved {1}) still has them. '
+                   'Restore it?' if mainIsFine else
+                   'configuration.h5 is missing or damaged. Restore from {0} (saved {1})?').format(
             candidate.path.name, saved)
         if not await ask(parent, _tr('Open project'), text):
             return False

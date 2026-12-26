@@ -142,7 +142,12 @@ class ResultsTree(QTreeWidget):
         section = self._groupSection.get(groupKey)
         parent = (self._sectionItems[(category, section)] if section
                   else self._categoryItems[category])
-        item = QTreeWidgetItem(parent, [self.tr(title or key)])
+        # a section whose one group has its own name shows one row, which is both
+        alone = section and next((g for _k, _t, g in SURFACE_SECTIONS if _k == section), ())
+        if category is ResultsCategory.SURFACES and alone == ((key, parent.text(0)),):
+            item = parent
+        else:
+            item = QTreeWidgetItem(parent, [self.tr(title or key)])
         item.setData(0, _GROUP_ROLE, key)
         item.setFlags(Qt.ItemFlag.ItemIsEnabled)
         item.setExpanded(True)
@@ -341,12 +346,12 @@ class ResultsTree(QTreeWidget):
         return self._model
 
     def bindActions(self, addSurface=None, newGraphic=None,
-                    duplicateGraphic=None) -> None:
+                    duplicateGraphic=None, moreGraphics=None) -> None:
         """Connect the "+" / duplicate buttons to the page's EXISTING actions:
         ``addSurface(kind)``, ``newGraphic(preset)`` and ``duplicateGraphic(ownerUid)``
         (``_addSurface``, ``_queueNewGraphic``, ``_queueDuplicateGraphic``)."""
         self._actions = {'addSurface': addSurface, 'newGraphic': newGraphic,
-                         'duplicateGraphic': duplicateGraphic}
+                         'duplicateGraphic': duplicateGraphic, 'moreGraphics': moreGraphics}
 
     def eyeState(self, target) -> Optional[str]:
         """'on' / 'off' / 'mix' shown by the eye of a QTreeWidgetItem, a
@@ -481,7 +486,7 @@ class ResultsTree(QTreeWidget):
         item.setText(ACTION_COLUMN, glyph)
         item.setToolTip(ACTION_COLUMN, tip)
         if item.data(0, _SECTION_ROLE) is not None:
-            item.setHidden(item.childCount() == 0)
+            item.setHidden(item.childCount() == 0 and not isGroup)
         for i in range(item.childCount()):
             self._decorate(item.child(i), category)
 
@@ -556,6 +561,9 @@ class ResultsTree(QTreeWidget):
             top = top.parent()
         category = next((c for c, it in self._categoryItems.items()
                          if it is top), None)
+        if key == 'more' and category is ResultsCategory.GRAPHICS and self._actions.get('moreGraphics'):
+            self._execMenu(self._actions['moreGraphics']())
+            return True
         if key is not None and category is not None:
             self.newRequested.emit(category, key)
             return True
@@ -571,6 +579,12 @@ class ResultsTree(QTreeWidget):
         else:
             entries = [(title, key) for key, title in GRAPHICS_GROUPS]
         for label, key in entries:
+            if key == 'more' and self._actions.get('moreGraphics'):
+                more = self._actions['moreGraphics']()
+                more.setTitle(self.tr(label))
+                more.setParent(menu, more.windowFlags())
+                menu.addMenu(more)
+                continue
             menu.addAction(self.tr(label),
                            lambda _c=False, k=key: self.newRequested.emit(category, k))
         self._execMenu(menu)
@@ -779,9 +793,9 @@ def _p4SurfClickAction(self, item) -> bool:
 
 
 def _p4SurfBindActions(self, addSurface=None, newGraphic=None, duplicateGraphic=None,
-                       duplicateSurface=None) -> None:
+                       duplicateSurface=None, moreGraphics=None) -> None:
     _P4SurfBindActions(self, addSurface=addSurface, newGraphic=newGraphic,
-                       duplicateGraphic=duplicateGraphic)
+                       duplicateGraphic=duplicateGraphic, moreGraphics=moreGraphics)
     if duplicateSurface is None:       # the page that owns addSurface duplicates surfaces too
         duplicateSurface = getattr(getattr(addSurface, '__self__', None), '_duplicateSurface', None)
     self._actions['duplicateSurface'] = duplicateSurface

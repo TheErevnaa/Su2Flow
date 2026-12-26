@@ -1,6 +1,10 @@
 """Names and boundary roles for transported flamelet variables in SU2 8.6."""
 
 
+INACTIVE=' · inactive'
+REASON='The solver uses the temperature or the heat flux of this wall. It does not use the grey values.'
+
+
 def scalar(case, scope, index):
     """Keep the input slot tied to the table's controlling variable order."""
     controls=case.get('CONTROLLING_VARIABLE_NAMES',scope).value or ()
@@ -24,7 +28,7 @@ def boundary(case,scope,key,index,row):
             row[0].strip()==record.marker
             for setting in ('MARKER_HEATFLUX','MARKER_ISOTHERMAL')
             for record in case.get(setting,scope).value or ()):
-        return name+' · inactive'
+        return name+INACTIVE
     return name
 
 
@@ -41,6 +45,6 @@ def guidance(case,scope,key):
                     'Check that it agrees with the inlet temperature.')
     if key=='MARKER_WALL_SPECIES' and mode=='FLOW_MARKERS':
         return ('FLOW_MARKERS uses wall temperature or heat flux on isothermal and heat-flux '
-                'walls. SU2 bypasses the scalar conditions here for those walls. '
+                'walls. The solver bypasses the scalar conditions here for those walls. '
                 'Review FLAME_ENTHALPY_BC before using species boundary values.')
     return ''

@@ -88,6 +88,8 @@ def main():
     from su2flow_ui.view.widgets import number_guard,wheel_guard
     wheel_guard.install(qt)
     number_guard.install(qt)
+    from su2flow import box_hints
+    box_hints.install()
     app.setPlug(AppPlugIn())
     app.qApplication=qt
     themeManager.initialize(qt)
@@ -118,7 +120,7 @@ def main():
         unexpected=[]
         def report_modal():
             for box in qt.topLevelWidgets():
-                if isinstance(box,QMessageBox) and box.isVisible():
+                if isinstance(box,QMessageBox) and box.isVisible() and not box.property('expectedByCheck'):
                     if ('--verify-temp-reopen' in sys.argv and box.windowTitle()=='Recover unsaved project'
                             and box.button(QMessageBox.Yes)):
                         assert 'SU2Flow closed' in box.text() and 'discards' in box.text()
@@ -286,7 +288,7 @@ def main():
             window=app.window
             from su2flow_ui.view.setup.general.general_page import GeneralPage
             page=window.findChild(GeneralPage)
-            assert 'Generated SU2' in page._solverPreview._title
+            assert 'Case settings as text' in page._solverPreview._title
             print(page._solverPreviewSummary.text())
             print('Active model',su2_adapter.TurbulenceModelsDB.getModel())
             for compressible in (True,False):
@@ -503,10 +505,10 @@ def main():
             assert times(window)['selected']=='0'
             assert window.su2_blocks['region0']['internalMesh'].dataSet.GetPointData().GetArray('Pressure').GetRange()==ranges[0]
             from su2flow_ui.base.plot.plot_definition import PlotDefinitionManager
-            saved_probe=next(p for p in PlotDefinitionManager.plots() if p.name=='SU2 test probe')
+            saved_probe=next(p for p in PlotDefinitionManager.plots() if p.name=='Test probe')
             saved_path=Path(saved_probe.options['paths'])
             assert saved_path.is_file() and dest in saved_path.parents,saved_path
-            print('Saved SU2 probe plot reopened inside the new project')
+            print('Saved probe plot reopened inside the new project')
             verify_saved(window,saved_image)
             await verify_case_report.check_api(window,saved_image)
             print('Series restored and View time selection passed')
@@ -516,7 +518,7 @@ def main():
             assert len(regionCache._boundaries)==len(window.su2_geometry[1].zones[0].markers)
             assert configs(window.su2_document.current().case)==expected
             assert window._project.path==dest
-            print('Embedded SU2 project restored',key)
+            print('Embedded project restored',key)
             assert await window._project.fileDB().saveInBackground()
             async def discard_test_project(*args,**kwargs):
                 return QMessageBox.Discard

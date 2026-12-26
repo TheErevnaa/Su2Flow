@@ -665,6 +665,7 @@ class SectionToolController(QObject):
             return
         self._panel.setPlane(self._plane.origin(), self._plane.normal, self._plane.d,
                              offset_range(self._plane, self._bounds), self._step)
+        self._panel.setOnlyPlane(self._onlyPlane())
 
     def _onRescaleToggled(self, on: bool) -> None:
         self._rescale = bool(on)
@@ -672,6 +673,47 @@ class SectionToolController(QObject):
     def _onStepSize(self, step: float) -> None:
         if step > 0:
             self._step = float(step)
+
+    # -- a flat model ------------------------------------------------------- #
+    def _flatAxis(self, normal):
+        """The thin direction of a flat model when ``normal`` points along it, else None."""
+        b = self._bounds
+        if b is None:
+            return None
+        spans = [b[2 * i + 1] - b[2 * i] for i in range(3)]
+        axis = min(range(3), key=spans.__getitem__)
+        flat = spans[axis] <= 1e-9 * max(spans)
+        return axis if flat and abs(normal[axis]) >= 1.0 - 1e-9 else None
+
+    def _onlyPlane(self) -> bool:
+        return self._plane is not None and self._flatAxis(self._plane.normal) is not None
+
+    def _inFlatModel(self, plane):
+        """A flat model has one plane only: a plane of its own direction stays in it."""
+        axis = self._flatAxis(plane.normal)
+        if axis is None:
+            return plane
+        origin, normal = list(plane.origin()), [0.0, 0.0, 0.0]
+        origin[axis], normal[axis] = self._bounds[2 * axis], math.copysign(1.0, plane.normal[axis])
+        return planeFrom(origin, normal)
+
+    def _redrawSaved(self, control) -> None:
+        """The live cut of ``control`` is empty: draw the graphic from the saved plane, as its eye and Refresh do."""
+        async def redraw():
+            from su2flow_ui.base.scaffold.scaffolds_db import ScaffoldsDB
+            scaffold = ScaffoldsDB().findScaffold(self._uuid)
+            mesh = getattr(control._graphic, 'polyMesh', None)
+            if scaffold is None or mesh is None:
+                return
+            data = await scaffold.getDataSet(mesh)
+            if self._burst or getattr(control, '_closed', False) or data is None or not data.GetNumberOfCells():
+                return
+            control.displayItem.dataSet = data
+            await control.updateScaffoldInfo()
+            rendering = self._rendering()
+            if rendering is not None:
+                rendering.refresh()
+        self.scheduler(redraw())
 
     # -- gizmo events ------------------------------------------------------ #
     def _onGizmoStarted(self) -> None:
@@ -681,14 +723,16 @@ class SectionToolController(QObject):
 
     def _onGizmoMoved(self, origin, normal) -> None:
         try:
-            self._plane = planeFrom(origin, normal)
+            self._plane = self._inFlatModel(planeFrom(origin, normal))
         except ValueError:
             return
         self._moved(syncGizmo=False, deferred=True)
 
     def _onGizmoFinished(self, origin, normal) -> None:
         try:
-            self._plane = planeFrom(origin, normal)
+            self._plane = self._inFlatModel(planeFrom(origin, normal))
+            if self._gizmo is not None and self._onlyPlane():
+                self._gizmo.setPlane(self._plane.origin(), self._plane.normal)
         except ValueError:
             pass
         self._dragging = False
@@ -706,7 +750,7 @@ class SectionToolController(QObject):
     def _setPlane(self, plane: SectionPlane) -> None:
         if not self._settleSweep():
             return
-        self._plane = plane
+        self._plane = self._inFlatModel(plane)
         self._beginBurst()
         self._moved(syncGizmo=True)
         panel = self._panel
@@ -1074,7 +1118,13 @@ class SectionToolController(QObject):
             self._burst = False
             self._suppression.end()
             self._dropNameMemo()
+        same = _saveKey(origin, normal) == self._lastSaved
         self._save(origin, normal)
+        if endGesture and same:                 # nothing was saved, so nothing else draws the graphic again
+            for control in self._controls():
+                data = control.displayItem.dataSet
+                if data is not None and not data.GetNumberOfCells():
+                    self._redrawSaved(control)
 
     def isOutside(self) -> bool:
         """True when the plane no longer cuts the model (empty contour)."""

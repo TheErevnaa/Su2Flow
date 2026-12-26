@@ -39,6 +39,21 @@ _FORMULAS = _object(
     rows=_list({"type": "object"}), targets={}, functions=_list(_TEXT),
     variables=dict(type="object", additionalProperties=_TEXT), unsupported=_REFUSED)
 
+_OFFER = _object(
+    "What one library entry writes into each property group of the case.",
+    entry=_TEXT, name=_TEXT, scope=_TEXT, state={"type": "object", "description": "Phase, pressure in Pa, composition and temperatures in K."},
+    needs_density={"type": "boolean", "description": "The library has no density for this solid. Give your own."},
+    rows=_list(_object(
+        group=_TEXT, title=_TEXT, model={"type": ["string", "null"]}, ok={"type": "boolean"},
+        reason=dict(_TEXT, description="Why the entry cannot fill this group, or empty."),
+        fields=_list(_object(key=_TEXT, label=_TEXT, unit=_TEXT, value={}, current={}, is_set={"type": "boolean"})),
+        error={"type": ["number", "null"], "description": "Largest relative error over the interval."},
+        errors={"type": "object"}, notes=_NOTES, source=_TEXT, curve={"type": "object"}, unknown_range={"type": "boolean"},
+        spread=_list({"type": "object"}, "For every curve: one value, polynomial or formula, its range in K, pressure in Pa, the ends of "
+                                         "the library data there, how far the solver is off, and the same in words."),
+        better={"type": ["object", "null"], "description": "A polynomial that can replace the constant: model, error, range in K. Give it as models."},
+        before=dict(_TEXT, description="Model of the case that models replaces."))))
+
 from . import solution_ops  # noqa: E402
 
 RESULTS = {
@@ -54,6 +69,13 @@ RESULTS = {
     "materials.mixture.preview": _MIXTURE,
     "materials.mixture.apply": _MIXTURE,
     "materials.mixture.review": _object(review={"type": ["object", "null"]}, note=_TEXT),
+    "materials.offer.kinds": _object(
+        "What the case can take from the library.",
+        groups=_list(_object(group=_TEXT, title=_TEXT, model={"type": ["string", "null"]}, reason=_TEXT)),
+        imports=_list(_object(model=_TEXT, title=_TEXT, name=_TEXT, reason=dict(_TEXT, description="Empty when it can be used now.")))),
+    "materials.offer.states": _object("States of one library entry.", states=_list({"type": "object"}), needs_density={"type": "boolean"}, start={"type": "object"}),
+    "materials.offer.preview": _OFFER,
+    "materials.offer.apply": _OFFER,
     "materials.compatibility": _object(
         "One page of library records.", total={"type": "integer"}, offset={"type": "integer"},
         records=_list(_object(id=_TEXT, name=_TEXT, category=_TEXT, targets={},

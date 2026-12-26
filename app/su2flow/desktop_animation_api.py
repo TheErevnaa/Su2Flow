@@ -41,7 +41,7 @@ def _action(window, op, **args):
     page = getattr(provider, '_page', None)
     if (page is None or page.window() is not window or not page.isVisibleTo(window)
             or not su2_results.active(window)):
-        raise ValueError("Open Results → Animations with a loaded SU2 mesh.")
+        raise ValueError("Open Results → Animations with a loaded mesh.")
     if op not in ('state','recipes','cancel') and page.isRendering():
         raise ValueError("Wait for the current animation or cancel it.")
     if op in ('set','duplicate','rename','preview','render') and page.currentRecipe() is None:

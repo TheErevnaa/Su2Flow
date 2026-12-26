@@ -35,7 +35,7 @@ class Route:
 def _store(window, values):
     import su2_results
     if not su2_results.active(window):
-        raise ValueError('Load an SU2 mesh in this project first.')
+        raise ValueError('Load a mesh in this project first.')
 
 
 def _page(window, values):
@@ -119,7 +119,7 @@ def _window(window, values):
 def project_switch(window, values):
     """Refusals of a project change that the window would show as a message box."""
     if window.su2_job.active:
-        raise ValueError('An SU2 job is active. Cancel it or wait for it to finish.')
+        raise ValueError('A run is active. Cancel it or wait for it to finish.')
     for name in ('path', 'location'):
         if name in values and not (isinstance(values[name], str) and Path(values[name]).is_absolute()):
             raise ValueError(f'Supply {name} as an absolute folder path.')
@@ -204,7 +204,7 @@ def _object(value, name):
 def _item_look(patch, name):
     for key in _object(patch, name):
         if key in FLOW_TAGS or key == 'properties':
-            raise ValueError(f'{name}.{key}: use results.graphics.flow.set, which checks it for SU2 fields.')
+            raise ValueError(f'{name}.{key}: use results.graphics.flow.set, which checks it for fields.')
         if key not in ITEM_LOOK:
             raise ValueError(f'{name}.{key} is not an appearance setting.')
 
@@ -212,11 +212,11 @@ def _item_look(patch, name):
 def graphic_look(window, values):
     for key in _object(values.get('patch'), 'patch'):
         if key in FIELD_TAGS:
-            raise ValueError(f'patch.{key}: choose SU2 fields and times with results.graphics.contour.set, '
+            raise ValueError(f'patch.{key}: choose fields and times with results.graphics.contour.set, '
                              'results.graphics.flow.set or results.select_time.')
     for key in _object(values.get('render_options'), 'render_options'):
         if key not in APPEARANCE_KEYS and not str(key).startswith(APPEARANCE):
-            raise ValueError(f'render_options.{key} is not an appearance setting supported for SU2 results.')
+            raise ValueError(f'render_options.{key} is not an appearance setting supported for results.')
     for key, patch in _object(values.get('items'), 'items').items():
         _item_look(patch, f'items.{key}')
 
@@ -232,7 +232,7 @@ def graphic_spec(window, values):
     patch = _object(values.get('patch', values.get('spec')), 'patch')
     unknown = sorted(set(patch) - SPEC_KEYS)
     if unknown:
-        raise ValueError(f'{unknown[0]} is not accepted here. Set SU2 fields, times, vectors and streamlines '
+        raise ValueError(f'{unknown[0]} is not accepted here. Set fields, times, vectors and streamlines '
                          'with results.graphics.contour.set or results.graphics.flow.set.')
 
 
@@ -246,7 +246,7 @@ def spec_item(window, values):
 
 def graphic_preset(window, values):
     if values['preset'] == 'custom':
-        raise ValueError('Unknown preset. Use one of the contour, vector, pathline or mesh presets.')
+        raise ValueError('Unknown preset. Use one of the contour, vector, streamline or mesh presets.')
     if values['preset'] != 'mesh' and _page(window, values)._userSurfaceCount() == 0:
         raise ValueError('Create a surface first. A graphic is drawn on one or more surfaces.')
 
@@ -369,6 +369,9 @@ ROUTES = {
     'workspace.display_state.save': _P,
     'workspace.display_state.update': _P,
     'workspace.display_state.delete': R('page', confirm=True),
+    'workspace.display_state.rename': _P,
+    'results.scenes.view_rename': _P,
+    'results.scenes.view_delete': R('page', confirm=True),
     'workspace.scene.rename': _P,
     'workspace.object.edit': _P,
     'workspace.surface.new': _P,
@@ -531,7 +534,7 @@ TEXT = {
 # What a check accepts, stated in the contract of the argument it reads.
 ACCEPTS = {
     graphic_look: {
-        'patch': 'Stored appearance values by name. Fields and time have their own SU2 operations.',
+        'patch': 'Stored appearance values by name. Fields and time have their own operations.',
         'render_options': 'Appearance options only: colormap, contour, light, lights, camera, scene.stamp, '
                           'scene.background, edge.color and lod.disabled.',
         'items': 'Appearance changes keyed by surface UUID: ' + ', '.join(sorted(ITEM_LOOK)) + '.'},

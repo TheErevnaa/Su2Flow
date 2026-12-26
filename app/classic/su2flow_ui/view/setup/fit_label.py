@@ -12,12 +12,14 @@ from PySide6.QtWidgets import QLabel
 
 
 class FitLabel(QLabel):
+    floor = 0       # the least height, for a row that shares it with its name
     def __init__(self, text='', parent=None):
         super().__init__(text, parent)
         self.setWordWrap(True)
 
     def _fitHeight(self):
         need = self.heightForWidth(self.width()) if self.width() > 0 else 0
+        need = max(need, self.floor)
         if need > 0 and need != self.minimumHeight():
             self.setMinimumHeight(need)
 

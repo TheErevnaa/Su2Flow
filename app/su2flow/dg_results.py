@@ -40,7 +40,7 @@ def corner_order(zone,ids):
 
 def vertex_fields(zone,columns,*,corners=None):
     if getattr(zone,'su2_fem',None) and len(columns.get('x',()))!=zone.su2_fem['dofs']:
-        raise ValueError('DG restart sample count differs from the native FEM solution degree.')
+        raise ValueError('DG restart sample count differs from the high-order solution degree.')
     if hasattr(zone, 'su2_fem_curved'):
         from .dg_curved_general import extract
         return extract(zone, columns, corners)

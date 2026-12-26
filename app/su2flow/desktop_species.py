@@ -13,12 +13,15 @@ from PySide6.QtWidgets import (
 from su2flow_ui.base.model.model import Models
 from su2flow_ui.view.theming import status_colors
 from su2flow_ui.view.setup.models.themed_style import themedStyle
-from su2flow_ui.view.widgets.layout_sizing import configure_form_layout, configure_responsive_tabs
+from su2flow_ui.view.widgets.layout_sizing import configure_form_layout, configure_responsive_tabs, rows_height
 from su2flow_ui.view.widgets.resizable_dialog import ResizableDialog
 from .boundary_names import shown
 from .desktop_energy import document
 from .desktop_model_checks import ModelChecks
+from .plain_names import option, species
 from . import species as sp
+from . import table_enter
+from .quantity_choices import mark
 
 
 def status():
@@ -101,7 +104,14 @@ class SpeciesDialog(ResizableDialog):
         self._buttonBox.rejected.connect(self.reject)
         right.addWidget(self._buttonBox)
         self.ok = self._buttonBox.button(QDialogButtonBox.Ok)
-        self.ok.setDefault(True)
+        self.ok.setDefault(False)                    # Enter in a box or a table never closes the window
+        self.ok.setAutoDefault(False)
+        self._problem = QLabel()
+        self._problem.setObjectName("problemLabel")
+        self._problem.setWordWrap(True)
+        themedStyle(self._problem, lambda: f"font-weight: bold; color: {status_colors.danger()};")
+        self._problem.hide()
+        right.insertWidget(right.indexOf(self._buttonBox), self._problem)
 
         overview = QWidget()
         page = QVBoxLayout(overview)
@@ -125,8 +135,8 @@ class SpeciesDialog(ResizableDialog):
         self._mixtureSpeciesTable = QTableWidget(0, 2)
         self._mixtureSpeciesTable.setHorizontalHeaderLabels(["Species", "Initial mass fraction (0–1)"])
         self._mixtureSpeciesTable.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self._mixtureSpeciesTable.setMinimumHeight(150)
-        self._mixtureSpeciesTable.setToolTip("SU2 calculates the last species as 1 − the sum of the others.")
+        self._mixtureSpeciesTable.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self._mixtureSpeciesTable.setToolTip("The solver calculates the last species as 1 − the sum of the others.")
         form.addRow(self._mixtureSpeciesTable)
         page.addWidget(self._mixGroup)
         page.addStretch()
@@ -142,7 +152,6 @@ class SpeciesDialog(ResizableDialog):
         form.addRow("Diffusion model", self._diffusionModelCombo)
         self._diffTable = QTableWidget(2, 2)
         self._diffTable.setHorizontalHeaderLabels(["Parameter", "Value"])
-        self._diffTable.setFixedHeight(72)
         self._diffTable.setToolTip("One positive coefficient applies to all transported species.")
         form.addRow(self._diffTable)
         self._sctEdit = QLineEdit()
@@ -152,7 +161,6 @@ class SpeciesDialog(ResizableDialog):
         self._boundGroup = QGroupBox("Inlet mass fractions (0–1, sum at most 1)")
         inlet = QVBoxLayout(self._boundGroup)
         self._boundariesTable = QTableWidget()
-        self._boundariesTable.setMinimumHeight(76)
         inlet.addWidget(self._boundariesTable)
         row = QHBoxLayout()
         self._btnCopyMixture = QPushButton("Copy initial fractions to inlets")
@@ -182,13 +190,26 @@ class SpeciesDialog(ResizableDialog):
             self.tabs.setTabToolTip(self.tabs.addTab(widget, title), tip)
         configure_responsive_tabs(self.tabs, ["Mix", "Tr.", "Check"])
 
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter) and not isinstance(self.focusWidget(), QPushButton):
+            event.accept()
+            if isinstance(self.focusWidget(), QTableWidget):
+                table_enter.advance(self.focusWidget())
+            return
+        super().keyPressEvent(event)
+
     def _load(self):
         self.original = None
+        self._typed = False
+        for table in (self._mixtureSpeciesTable, self._boundariesTable, self._diffTable):
+            table_enter.bind(table)
         try:
             case = document().current().case
             initial, self.markers, self.supplied = sp.read(case)
         except (ValueError, TypeError, AttributeError) as exc:
+            self._offRadio.setChecked(True)          # a model is always chosen
             self._workflowGroup.setEnabled(False)
+            self._workflowGroup.setToolTip(shown(exc))
             self._activeWorkflowLabel.setText(shown(exc))
             self._activeWorkflowLabel.show()
             self._mixGroup.hide()
@@ -199,15 +220,15 @@ class SpeciesDialog(ResizableDialog):
             return
         self.original = case
         mixture = {
-            "STANDARD_AIR": "SU2 compressible standard air",
-            "IDEAL_GAS": "SU2 compressible ideal gas",
-            "CONSTANT_DENSITY": "SU2 constant-density mixture",
+            "STANDARD_AIR": "Compressible standard air",
+            "IDEAL_GAS": "Compressible ideal gas",
+            "CONSTANT_DENSITY": "Constant-density mixture",
         }
         self._mixture.setText(mixture[case.get("FLUID_MODEL").value])
         self.count.setValue(len(initial) or 1)
         if initial:
             guard(
-                self.count, "Change existing species counts and related lists together in SU2 settings."
+                self.count, "Change existing species counts and related lists together under More settings."
             )
         self._mixtureSpeciesTable.itemChanged.connect(self._remainder)
         self._resize()
@@ -219,7 +240,10 @@ class SpeciesDialog(ResizableDialog):
             self._sctEdit.setValidator(SchmidtValidator(self._sctEdit))
             self._sctEdit.setToolTip("Enter one positive turbulent Schmidt number (dimensionless).")
         for key in sp.COEFFICIENT:
-            self._diffusionModelCombo.addItem(key.replace("_", " ").title(), key)
+            self._diffusionModelCombo.addItem(option(sp.DIFF, key)[0], key)
+        flamelet = self._diffusionModelCombo.count()
+        self._diffusionModelCombo.addItem(option(sp.DIFF, "FLAMELET")[0], "FLAMELET")
+        mark(self._diffusionModelCombo, flamelet, "needs the flamelet fluid model")
         self._diffusionModelCombo.setCurrentIndex(
             self._diffusionModelCombo.findData(case.get(sp.DIFF).value)
         )
@@ -246,9 +270,9 @@ class SpeciesDialog(ResizableDialog):
         if coefficient:
             name = table.item(item.row(), 0).text()
         elif table is self._boundariesTable:
-            name = f"{self.markers[item.row()]} Y_{item.column() - 1}"
+            name = f"{self.markers[item.row()]} {self._species(item.column() - 1)}"
         else:
-            name = f"Initial Y_{item.row()}"
+            name = f"Initial {self._species(item.row())}"
         limit = "positive number" if coefficient else "mass fraction from 0 to 1"
         try:
             value = sp.number(item.text(), name, positive=coefficient)
@@ -271,9 +295,14 @@ class SpeciesDialog(ResizableDialog):
         self._activeWorkflowLabel.setVisible(not enabled)
         self._preview()
 
+    def _species(self, index):
+        return species(self.original, index)
+
     def _diffusion(self):
         for row in range(2):
             self._diffTable.setRowHidden(row, row != self._diffusionModelCombo.currentIndex())
+        rows_height(self._diffTable, 1)
+        self._diffTable.setMaximumHeight(self._diffTable.minimumHeight())
 
     def _resize(self):
         count = self.count.value()
@@ -286,7 +315,7 @@ class SpeciesDialog(ResizableDialog):
         values = self.original.get(sp.INITIAL).value or ()
         inlet = self._boundariesTable
         inlet.setColumnCount(count + 1)
-        inlet.setHorizontalHeaderLabels(["Inlet"] + [f"Y_{i}" for i in range(count)])
+        inlet.setHorizontalHeaderLabels(["Inlet"] + [self._species(i) for i in range(count)])
         inlet.setRowCount(len(self.markers))
         for row, marker in enumerate(self.markers):
             inlet.setItem(row, 0, fixed(marker))
@@ -296,23 +325,26 @@ class SpeciesDialog(ResizableDialog):
                         row, i + 1, QTableWidgetItem(str(value) if value == "" else str(float(value)))
                     )
         for i in range(count):
-            table.setItem(i, 0, fixed(f"Y_{i}"))
+            table.setItem(i, 0, fixed(self._species(i)))
             if not table.item(i, 1):
                 table.setItem(i, 1, QTableWidgetItem(str(float(values[i])) if values else ""))
-        table.setItem(count, 0, fixed(f"Y_{count} (remainder)"))
+        table.setItem(count, 0, fixed(f"{self._species(count)} (remainder)"))
         table.setItem(count, 1, fixed(""))
         table.blockSignals(False)
+        rows_height(table)
+        rows_height(inlet)
         self._remainder()
 
     def _initial(self):
         return [self._mixtureSpeciesTable.item(i, 1).text() for i in range(self.count.value())]
 
-    def _remainder(self):
+    def _remainder(self, item=None):
+        self._typed = self._typed or item is not None
         table = self._mixtureSpeciesTable
         try:
             remaining = str(round(1 - fsum(sp.fractions(self._initial(), sp.INITIAL)), 14))
         except ValueError:
-            remaining = "Check fractions"
+            remaining = "Check fractions" if self._typed else ""
         table.blockSignals(True)
         table.item(self.count.value(), 1).setText(remaining)
         table.blockSignals(False)
@@ -373,6 +405,7 @@ class SpeciesDialog(ResizableDialog):
             self._validationList.addItem(shown(exc))
 
     def accept(self):
+        self._problem.hide()
         try:
             changes = self._changes()
             if changes:
@@ -380,11 +413,29 @@ class SpeciesDialog(ResizableDialog):
                 doc.session.apply_fields(changes)
                 doc.refresh()
         except ValueError as exc:
-            self.tabs.setCurrentWidget(self._diagnosticsPanel)
-            self._validationList.clear()
-            self._validationList.addItem(shown(exc))
+            self._point_at(shown(exc))
             return
         QDialog.accept(self)
+
+    def _point_at(self, reason):
+        """Keep the window open, say why, and go to the first cell that holds a wrong value."""
+        wrong = None
+        for tab, table in ((0, self._mixtureSpeciesTable), (1, self._boundariesTable), (1, self._diffTable)):
+            for row in range(table.rowCount()):
+                for column in range(1, table.columnCount()):
+                    item = table.item(row, column)
+                    if item is None or not item.flags() & Qt.ItemIsEditable or table.isRowHidden(row):
+                        continue
+                    self._check_cell(item)
+                    if wrong is None and item.data(Qt.ForegroundRole) is not None:
+                        wrong = tab, table, row, column, item.toolTip()
+        if wrong:
+            tab, table, row, column, cell_reason = wrong
+            self.tabs.setCurrentIndex(tab)
+            table.setCurrentCell(row, column)
+            reason = cell_reason
+        self._problem.setText(reason)
+        self._problem.show()
 
 
 def bind(page):

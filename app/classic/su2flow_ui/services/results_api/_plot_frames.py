@@ -202,14 +202,47 @@ def probe_frame(internal, pts, x, xLabel, wanted=()):
 
 
 def probe_frame_of(valid, columns: dict, pts, x, xLabel):
-    """The probe frame from the columns a ``probe.line`` request gave (R11.14 A2.4 P5)."""
+    """The probe frame from the columns a ``probe.line`` request gave (R11.14 A2.4 P5). A point outside the model
+    keeps its row with empty values, so a curve breaks there."""
+    from su2flow_ui.base.plot import line_gaps
     valid = np.asarray(valid, dtype=bool)
-    return note_outside(pd.DataFrame(columns, index=pd.Index(x, name=xLabel))[valid], len(pts), pts, valid)
+    return note_outside(line_gaps.outsideEmpty(columns, x, xLabel, valid), len(pts), pts, valid)
 
 
-def wall_frame(poly, patch, normalAxis, origin, start, direction, xAxis, wanted=()):
+def joinedLines(poly) -> list:
+    """The point ids of the lines of ``poly``, lines that share an end joined."""
+    from vtkmodules.vtkCommonCore import vtkIdList
+    ids, lines, rest = vtkIdList(), poly.GetLines(), []
+    lines.InitTraversal()
+    while lines.GetNextCell(ids):
+        rest.append([ids.GetId(i) for i in range(ids.GetNumberOfIds())])
+    chains = []
+    while rest:
+        chain = rest.pop(0)
+        grown = True
+        while grown and chain[0] != chain[-1]:
+            grown = False
+            for i, line in enumerate(rest):
+                for piece in (line, line[::-1]):
+                    if piece[0] == chain[-1]:
+                        chain = chain + piece[1:]
+                    elif piece[-1] == chain[0]:
+                        chain = piece[:-1] + chain
+                    else:
+                        continue
+                    rest.pop(i)
+                    grown = True
+                    break
+                if grown:
+                    break
+        chains.append(chain)
+    return chains
+
+
+def wall_frame(poly, patch, normalAxis, origin, start, direction, xAxis, wanted=(), whole=False):
     """``wallFrame``: the patch cut by the plane through ``origin`` normal to
-    ``normalAxis``, ordered by ``plot_paths.wallPath``, indexed by ``xAxis``."""
+    ``normalAxis``, ordered by ``plot_paths.wallPath``, indexed by ``xAxis``.
+    ``whole``: several boundaries were joined; all of the cut must be one line."""
     from vtkmodules.util.numpy_support import vtk_to_numpy
     from su2flow_ui.volume_ops.number_ops import wallCut
 
@@ -224,6 +257,12 @@ def wall_frame(poly, patch, normalAxis, origin, start, direction, xAxis, wanted=
     while lines.GetNextCell(ids):
         if best is None or ids.GetNumberOfIds() > len(best):
             best = [ids.GetId(i) for i in range(ids.GetNumberOfIds())]
+    if whole:
+        chains = joinedLines(out)
+        if len(chains) > 1:
+            raise ValueError('The chosen boundaries make separate pieces at this cut: '
+                             'tick the boundaries that join them, or plot one at a time.')
+        best = chains[0]
     pts = vtk_to_numpy(out.GetPoints().GetData())[best]
     ordered, cols = plot_paths.wallPath(pts, normalAxis, start, direction)
     src = vtk_to_numpy(out.GetPoints().GetData())[best]
@@ -401,7 +440,7 @@ def parse_range(lo, hi):
 def build_figure(data: pd.DataFrame, spec):
     """``_buildFigure``: matplotlib Figure for ``data`` (sizes in pixels at 100 dpi)."""
     from matplotlib.figure import Figure
-    from su2flow_ui.base.plot import plot_charts as _pc
+    from su2flow_ui.base.plot import line_gaps, plot_charts as _pc
     extra = spec.extra
     dpi = 100
     fig = Figure(figsize=(spec.widthPx / dpi, spec.heightPx / dpi), dpi=dpi)
@@ -412,8 +451,7 @@ def build_figure(data: pd.DataFrame, spec):
     nStyles = len(styles)
     for i, column in enumerate(data.columns):
         style = styles[i % nStyles] if nStyles else ('markers' if extra.get('scatter') else 'line')
-        ys = data[column]
-        ys = ys[ys.notna()]
+        ys = line_gaps.drawn(data, column)      # the curve breaks where the line leaves the model
         ax.plot(ys.index.to_numpy(dtype=float), ys.to_numpy(dtype=float),
                 linestyle='none' if style == 'markers' else _pc.lineStyle(i, len(SERIES_COLOURS)),
                 marker=(marker or 'o') if style in ('markers', 'both') else marker,
@@ -457,6 +495,8 @@ def build_figure(data: pd.DataFrame, spec):
         ax.set_title(spec.title, fontsize=size)
     if extra.get('reverseX'):
         ax.invert_xaxis()
+    if extra.get('reverseY'):
+        ax.invert_yaxis()
     chart_palette.styleMplAxes(ax)   # LOOK-18: axis, grid and legend colours from the chart tokens
     fig.tight_layout()
     return fig
@@ -468,6 +508,8 @@ def write_frame(data: pd.DataFrame, path, fmt: str = 'csv') -> Path:
     round-trip float parser (``pd.read_csv(..., float_precision='round_trip')``)
     each value is bit-identical at its own dtype."""
     path = Path(path)
+    if data.attrs.get('gaps'):      # points outside the model hold no value to write
+        data = data.dropna(how='all')
     if fmt == 'csv':
         data.to_csv(path)
     elif fmt == 'txt':
@@ -496,12 +538,12 @@ def note_dropped(frame, name, dropped):
 
 
 def note_outside(frame, total: int, pts=None, valid=None, limit: int = 5):
-    """PLT-09: say how many sample points fell outside the mesh (they are
-    dropped), and which: the first ``limit`` as ``#n (x, y, z)`` (R6)."""
-    dropped = int(total) - len(frame)
+    """PLT-09: say how many sample points fell outside the mesh (their values
+    are empty), and which: the first ``limit`` as ``#n (x, y, z)`` (R6)."""
+    dropped = int(total) - (len(frame) if valid is None else int(np.count_nonzero(valid)))
     if dropped > 0:
         text = (f'{dropped} of {int(total)} sample points are outside the mesh '
-                f'and were left out')
+                f'and have no value')
         if pts is not None and valid is not None and len(pts) == len(valid):
             frame.attrs['outside'] = [int(i) for i in np.flatnonzero(~np.asarray(valid, bool))]
             #  RG-76: a list of coordinates filled the status line; the point numbers stay in

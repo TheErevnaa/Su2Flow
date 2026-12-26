@@ -26,6 +26,7 @@ from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper
 
 from su2flow_ui.base.graphic import props_xml as P
 from su2flow_ui.base.render import representation as R
+from su2flow_ui.view.results.graphics import view_mode
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +98,7 @@ def afterPipeline(control) -> None:
         licField = ''
         if base is not None and P.getBool(props, R.LIC_ON) and rep == '':
             cfg = R.LicConfig.fromProps(props)
+            shown = R.withMadeVelocity(shown)
             licField = R.licVectorField(shown, cfg.field)
             if licField:
                 shown = R.licInputOf(shown, licField)
@@ -124,6 +126,8 @@ def _useLicMapper(control, want: bool) -> None:
         return
     new = R.makeLicMapper() if want else vtkPolyDataMapper()
     R.swapMapper(current, new)
+    from su2flow_ui.view.results.graphics.colormap_scalar_rules import applyBanded
+    applyBanded(new, control._graphic.renderOptions)
     control._scaffoldMapper = new
     control._scaffoldActor.SetMapper(new)
 
@@ -172,6 +176,7 @@ def install(cls) -> None:
     def _applyDisplayMode(self):
         baseApply(self)
         R.applyProperty(self._scaffoldActor.GetProperty(), self._displayItem.properties)
+        view_mode.apply(self)
         _syncOverlayVisibility(self)
     cls._applyDisplayMode = _applyDisplayMode
 
@@ -237,7 +242,7 @@ def install(cls) -> None:
         await _gfx.item_apply(self._displayItem)
         if 'outline' in (rep, previous):
             await self.executePipeline()
-        elif not self._highlighted:
+        else:
             self._applyDisplayMode()
     cls.setRepresentation = setRepresentation
 

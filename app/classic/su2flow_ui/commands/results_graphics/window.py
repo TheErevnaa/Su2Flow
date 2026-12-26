@@ -210,7 +210,7 @@ def operations() -> list:
                Param('max_steps', 'integer', required=False, default=2000, description='max steps (100..100000)',
                      schema={'type': 'integer', 'minimum': 100, 'maximum': 100000})),
               check=_oil, long_running=True, writes=True, transaction='layer', errors=('execution_failed',),
-              description='Oil-flow (wall) pathlines, Apply: store the options (oilflow.on true) and draw '
+              description='Oil-flow lines on a wall, Apply: store the options (oilflow.on true) and draw '
                           'the wall-limited lines from Skin_Friction_Coefficient at the graphic time. Result {patch, seeds, max_steps, points}'),
         _live('results.graphic_view.oil_flow_clear', 'clearOilFlow', writes=True, transaction='layer',
               description='Oil-flow off: remove the lines and store oilflow.on false. Result {on}'),

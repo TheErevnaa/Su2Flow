@@ -181,7 +181,12 @@ def _screenshot(page, options: dict):
         for k, w in checks.items():
             if k in options:
                 w.setChecked(bool(options[k]))
-        return page.saveShot()
+        name = page._shotName.text()
+        page._shotName.setText('')          # a replayed step takes the next numbered file
+        try:
+            return page.saveShot()
+        finally:
+            page._shotName.setText(name)
     finally:
         for k, w in widgets.items():
             w.setValue(old[k])
@@ -253,11 +258,16 @@ def _describe(steps) -> str:
     return ' → '.join(names.get(s.get('op'), lambda s: str(s.get('op')))(s) for s in steps)
 
 
+def _records(page) -> str:
+    return page.tr('Records: applying a saved scene, saving a screenshot, the composed image '
+                   '(add, clear, save) and 3D export.')
+
+
 def _syncStatus(page) -> None:
     rec = page._macroRecorder
     if rec.isRecording():
-        page._macroStatus.setText(page.tr('Recording: {0} step(s) — {1}').format(
-            len(rec.steps), _describe(rec.steps)))
+        text = page.tr('{0} Steps so far: {1}').format(_records(page), len(rec.steps))
+        page._macroStatus.setText(f'{text} — {_describe(rec.steps)}' if rec.steps else text)
     else:
         macro = _selected(page)
         page._macroStatus.setText(_describe(macro['steps']) if macro else
@@ -289,6 +299,13 @@ def toggleRecord(page) -> None:
         saveMacros(path, macros)
         reload(page, select=name)
     _syncStatus(page)
+    if not steps:
+        page._macroStatus.setText(page.tr('Nothing was saved: no step was recorded. {0}').format(_records(page)))
+    elif not path:
+        page._macroStatus.setText(page.tr('Nothing was saved: there is no folder for the macro. '
+                                          'Open a case or choose the screenshot folder.'))
+    elif not name:
+        page._macroStatus.setText(page.tr('Nothing was saved: no name was given.'))
 
 
 def playSelected(page) -> list:

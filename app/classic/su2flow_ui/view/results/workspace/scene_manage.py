@@ -6,7 +6,9 @@ Pure helpers over ``ResultsWorkspaceStateManager`` (the same store the
 Scenes page and the results tree read), plus the two card buttons the Scenes
 page adds to every saved-scene card.
 """
+import json
 import logging
+from types import SimpleNamespace
 
 from su2flow_ui.commands.results_graphics import client as _gclient   # results.scenes.*
 
@@ -60,6 +62,120 @@ def duplicateScene(scene: Scene, manager=ResultsWorkspaceStateManager) -> Scene:
     for twin in manager.scenes():
         if str(twin.uuid) == out['scene']:
             return twin
+
+
+# ---------------------------------------------------------------------- #
+# Saving: one way for the menu, the toolbar, the tree and the Scenes page
+def nextName(base: str, taken) -> str:
+    """``base-1``, or the next number that is free."""
+    n = 1
+    while f'{base}-{n}' in taken:
+        n += 1
+    return f'{base}-{n}'
+
+
+def _pageOf(workspace):
+    """What the capture functions of the Scenes page read, also when that page was never opened."""
+    return SimpleNamespace(_workspace=workspace, _quietView=lambda: workspace._viewport.currentView())
+
+
+def _askName(workspace, scenes):
+    """(name, the scene it replaces or None), or None when the user stops."""
+    text = nextName('scene', {s.name for s in scenes})
+    title = workspace.tr('Save Scene')
+    while True:
+        name, ok = QInputDialog.getText(workspace, title, workspace.tr('Scene name:'), text=text)
+        name = name.strip()
+        if not ok or not name:
+            return None
+        old = next((s for s in scenes if s.name == name), None)
+        if old is None or QMessageBox.question(
+                workspace, title, workspace.tr('A scene called "{0}" already exists. Replace it?').format(name)) \
+                == QMessageBox.StandardButton.Yes:
+            return name, old
+        text = name
+
+
+def saveView(workspace):
+    """Save the view as a scene with its graphics, camera and look, in one step of Undo."""
+    from su2flow_ui.view.results.workspace.scenes_page import ScenesPage, ScenesPageProvider
+    uids = workspace._activeGraphicUidsOrWarn()
+    if not uids:
+        return None
+    answer = _askName(workspace, ResultsWorkspaceStateManager.scenes())
+    if answer is None:
+        return None
+    name, old = answer
+    page = _pageOf(workspace)
+    try:
+        workspace._viewport.serializeCamera()       # a camera that cannot be read stops here and says why
+        scene = Scene.new(name, uids)
+        if old is not None:
+            scene.uuid = old.uuid
+        ScenesPage._captureInto(page, scene, uids)
+        _gclient.scene_update(scene)
+    except Exception as exc:
+        logger.exception('workspace: failed to save scene')
+        QMessageBox.warning(workspace, workspace.tr('Save Scene'), str(exc))
+        return None
+    ScenesPage._storeSceneThumb(page, scene)
+    workspace._populate()
+    for shown in ScenesPageProvider.pages():
+        if shown._workspace is workspace:
+            shown.refresh()
+    return scene
+
+
+# ---------------------------------------------------------------------- #
+# Saved views: named views of a graphic and display states
+def renamedView(views: dict, old: str, new: str) -> dict:
+    """``views`` with ``old`` called ``new``, in the same order. A blank or used name is a ``ValueError``."""
+    new = (new or '').strip()
+    if old not in views:
+        raise ValueError(f'There is no view called "{old}".')
+    if not new:
+        raise ValueError('A view needs a name.')
+    if new != old and new in views:
+        raise ValueError(f'A view called "{new}" already exists.')
+    return {new if name == old else name: camera for name, camera in views.items()}
+
+
+def writeViews(page, views: dict) -> None:
+    graphic = page._workspace._viewport.currentView()._graphic
+    graphic.renderOptions['views.named'] = json.dumps(views)
+    _gclient.save(graphic)
+    page.refresh()
+
+
+def deleteView(page, name: str) -> None:
+    if page._workspace._confirmDelete(page.tr('Delete view'), name):
+        writeViews(page, {k: v for k, v in page._namedViews().items() if k != name})
+
+
+def addViewRename(page, row, objectName: str, kind: str, key: str, payload) -> None:
+    """Rename... on the card of a named view or a display state."""
+    button = QPushButton(page.tr('Rename…'))
+    button.setObjectName(f'{objectName}.rename')
+    button.clicked.connect(lambda: promptRenameView(page, kind, key, payload))
+    row.addWidget(button)
+
+
+def promptRenameView(page, kind: str, key: str, payload) -> bool:
+    old = payload.name if kind == 'state' else key
+    title = page.tr('Rename View')
+    name, ok = QInputDialog.getText(page, title, page.tr('View name:'), text=old)
+    if not ok:
+        return False
+    try:
+        if kind == 'state':
+            _gclient.display_state_rename(payload, name)
+        else:
+            writeViews(page, renamedView(page._namedViews(), key, name))
+    except ValueError as exc:
+        QMessageBox.warning(page, title, str(exc))
+        return False
+    _afterChange(page)
+    return True
 
 
 # ---------------------------------------------------------------------- #

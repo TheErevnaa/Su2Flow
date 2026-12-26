@@ -40,7 +40,7 @@ def plan(case, files, inputs, ranks, warnings):
     if (ranks != 1 or len(scopes) < 2 or any(
             case.get('GRID_MOVEMENT', s).value not in ('NONE','RIGID_MOTION')
             or case.get('MESH_FORMAT', s).value != 'SU2' for s in scopes)):
-        warnings.append('Automatic multizone VTM loading requires serial SU2 meshes with fixed connectivity and supported motion.')
+        warnings.append('Automatic multizone VTM loading requires serial meshes with fixed connectivity and supported motion.')
         return None
     if transient and (case.get('RESTART_SOL').value or float(case.get('UNST_CFL_NUMBER').value)
                       or not float(case.get('TIME_STEP').value) > 0):
@@ -94,7 +94,7 @@ def _frame(folder, report, index, stamp, records, spec):
     if (not isinstance(records, list) or len(records) != len(zones)
             or len(spec['backups']) != len(zones) or not is_output(folder, report, index)
             or index.resolve() != index or index.stat().st_size > 8*1024*1024):
-        raise ValueError('Incomplete VTM receipt.')
+        raise ValueError('The record of the zone files is incomplete. Run the case again.')
     raw = index.read_bytes()
     if b'<!' in raw or b'\x00' in raw:
         raise ValueError('Invalid VTM index.')

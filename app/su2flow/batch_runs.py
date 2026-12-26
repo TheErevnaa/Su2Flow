@@ -48,14 +48,14 @@ def parameter(session, name):
     """The configuration value a parameter name stands for. Refuses what a batch cannot set."""
     match = NAME.fullmatch(str(name).strip())
     if not match:
-        raise ValueError(f'"{name}" is not an SU2 key. Use a name such as AOA, CFL_ADAPT_PARAM[2] or zone:0/AOA.')
+        raise ValueError(f'"{name}" is not a key. Use a name such as AOA, CFL_ADAPT_PARAM[2] or zone:0/AOA.')
     scope, key, index = match[1] or 'master', match[2].upper(), match[3]
     if scope not in session.case.scopes():
         raise ValueError(f'{name}: this case has no {scope}.')
     try:
         spec = session.schema.get(key)
     except KeyError:
-        raise ValueError(f'{key} is not an SU2 8.6.0 key.') from None
+        raise ValueError(f'{key} is not a key.') from None
     if key in FIXED:
         raise ValueError(f'{key} cannot change in a batch. Every case runs on the loaded mesh.')
     if spec.type == 'python' or spec.type.startswith('dv_'):

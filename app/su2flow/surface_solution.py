@@ -47,7 +47,7 @@ def _csv(path):
                     raise ValueError(f'Incomplete surface file at row {rows.line_num}.')
                 table.append([float(v) for v in row])
     if not fields or fields[0] != 'PointID' or not table:
-        raise ValueError('Expected an SU2 surface CSV with a PointID column.')
+        raise ValueError('Expected a surface CSV with a PointID column.')
     return _named(fields, np.asarray(table))
 
 
@@ -72,7 +72,7 @@ def _vtk(path):
     data = dataset(path)
     if not data.IsA('vtkUnstructuredGrid') or any(
             data.GetCellType(i) not in (3, 5, 9) for i in range(data.GetNumberOfCells())):
-        raise ValueError('Expected an SU2 surface made of lines, triangles or quadrilaterals.')
+        raise ValueError('Expected a surface made of lines, triangles or quadrilaterals.')
     xyz = vtk_to_numpy(data.GetPoints().GetData()).astype(float)
     fields = {}
     arrays = data.GetPointData()
@@ -105,7 +105,7 @@ def read(path):
     if kind in OTHER:
         raise ValueError(OTHER[kind])
     if kind not in READERS:
-        raise ValueError('Choose an SU2 surface file.')
+        raise ValueError('Choose a surface file.')
     if path.stat().st_size > LIMIT:
         raise ValueError('The surface file is larger than 512 MiB.')
     xyz, fields = READERS[kind](path)
@@ -273,7 +273,7 @@ def grid_fields(grid):
 def select(window, zone):
     """(name, zone, displayed grid). Moving meshes are matched at the displayed time."""
     if getattr(window, 'su2_geometry', None) is None or not getattr(window, 'su2_blocks', None):
-        raise ValueError('Load an SU2 mesh first.')
+        raise ValueError('Load a mesh first.')
     zones = dict(zip(window.su2_blocks, window.su2_geometry[1].zones))
     if zone is None and len(zones) > 1:
         raise ValueError('Choose the zone of this surface file: ' + ', '.join(zones))
@@ -435,7 +435,7 @@ def commands(window, run=_direct):
                 limit=dict(type='integer', description='Number of points to return, 1 to 5000.'))
     out = {}
     for op, fn, keys, note in (
-            ('results.surface_files.list', listed, (), 'SU2 surface files of the current run.'),
+            ('results.surface_files.list', listed, (), 'Surface files of the current run.'),
             ('results.surface_files.inspect', inspect, ('name', 'zone'),
              'Coverage of each boundary, and minimum, maximum and length or area mean of each field.'),
             ('results.surface_files.compare', check, ('name', 'zone'),

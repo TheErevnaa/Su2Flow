@@ -28,13 +28,13 @@ def backend(kind):
     if kind == 'force':
         from . import quantity_force
         return quantity_force
-    raise qc.QuantityRefusal('Choose an SU2 point, volume, surface, flux, force, collateral or function quantity.')
+    raise qc.QuantityRefusal('Choose a point, volume, surface, flux, force, collateral or function quantity.')
 
 
 def context(window):
     import su2_results
     if not su2_results.active(window):
-        raise qc.QuantityRefusal('Load an SU2 mesh and solution first.')
+        raise qc.QuantityRefusal('Load a mesh and solution first.')
     region = su2_results.region(window)
     return region, window.su2_blocks[region]
 
@@ -121,6 +121,8 @@ def install():
     from . import quantity_function_store, quantity_case_export
     quantity_function_store.install()
     quantity_case_export.install()
+    from . import quantity_boundaries
+    quantity_boundaries.install(qc, app)
     original = qc.compute
     inherited = qc.collateralAvailability
 
@@ -285,9 +287,13 @@ def commands(window):
         if not raw.isdecimal() or not 1 <= int(raw) <= 17:
             raise ValueError('Choose an export precision between 1 and 17.')
         table = result.exportTable(result.computedOverTime)
-        return dict(format=fmt, text=qc.exportText(*table, fmt_=fmt, precision=int(raw),
-                    header=qc.flag(options.get('exportHeader'), True),
-                    unitsRow=qc.flag(options.get('exportUnits'), True)))
+        header = qc.flag(options.get('exportHeader'), True)
+        text = qc.exportText(*table, fmt_=fmt, precision=int(raw), header=header,
+                             unitsRow=qc.flag(options.get('exportUnits'), True))
+        if header:
+            from .report_export import headed, heading
+            text = headed(text, fmt, heading(window, kind, options, result))
+        return dict(format=fmt, text=text)
 
     return {'reports.quantity.catalogue': catalogue, 'reports.quantity.schema': schema, 'reports.quantity.compute': compute,
             'reports.quantity.export': export}

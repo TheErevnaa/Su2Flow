@@ -37,7 +37,7 @@ def _iso(record, grid):
         name = names[record.field]
         vector = record.field == field.VELOCITY
     else:
-        raise ValueError('This isosurface has no verified SU2 point field.')
+        raise ValueError('This isosurface has no verified point field.')
     starts = [float(v) for v in record.isoValues.split()]
     repeat = int(record.surfacePerValue)
     spacing = float(record.spacing)
@@ -87,7 +87,7 @@ def resolve(qc, token):
 def _xyz(record, name):
     xyz = np.array([float(getattr(record, name + axis)) for axis in 'XYZ'])
     if not np.isfinite(xyz).all():
-        raise ValueError('Expected finite scaffold coordinates.')
+        raise ValueError('Expected finite surface coordinates.')
     return xyz
 
 
@@ -195,7 +195,7 @@ def _contour(record, source, grid, orientation, *, details=None, prepared=None, 
     cut = contour.GetOutput()
     if details is not None:
         from vtkmodules.vtkCommonCore import vtkVersion
-        details.append(f'{label} = {level} in native SU2 units. '
+        details.append(f'{label} = {level} in native units. '
                        f'VTK {vtkVersion.GetVTKVersion()} generated')
         if cut.GetNumberOfPolys():
             details.append(f'{cut.GetNumberOfPolys()} triangles. Different VTK triangulations can change integrals.')
@@ -302,7 +302,7 @@ def sample(window, grid, record, token, op, region=None):
     for attrs in (grid.GetPointData(), grid.GetCellData()):
         ghost = attrs.GetArray('vtkGhostType')
         if ghost is not None and vtk_to_numpy(ghost).any():
-            raise ValueError('Merge hidden or duplicate ghost elements before sampling an SU2 cut.')
+            raise ValueError('Merge hidden or duplicate ghost elements before sampling a cut.')
     dim = grid.GetCell(0).GetCellDimension()
     if dim not in (2,3) or (dim != 3 and isinstance(record, sphere)):
         raise ValueError('Use a 2D or 3D mesh, or a 3D mesh for a sphere.')

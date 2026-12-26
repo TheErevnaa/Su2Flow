@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import qasync
-from PySide6.QtWidgets import QMessageBox,QFileDialog
+from PySide6.QtWidgets import QMessageBox,QFileDialog,QWidget
 from core import mesh_tools
 from su2flow_ui.coredb.project import Project
 import su2_mesh
@@ -65,7 +65,7 @@ def dependent(w,kind,values,report):
 
 def current(w):
     if not su2_results.active(w):
-        raise ValueError('Load an SU2 mesh first.')
+        raise ValueError('Load a mesh first.')
     if w.su2_job.active or getattr(w,'su2_transform_busy',False):
         raise ValueError('Finish the current mesh edit or solver run first.')
     if w.su2_solution or getattr(w,'su2_frames',None):
@@ -87,18 +87,18 @@ def restarts_from_this_mesh(w,case,source=None,chosen=False):
             if not found:
                 return False
             names.extend(found)
-    places=[source] if chosen else [source or input_folder.beside(w),input_folder.memory(case).folder]
-    places=[p for p in dict.fromkeys(Path(p).resolve() for p in places if p)
-            if all(input_folder.has(p,name) for name in names)]
-    base=Path(Project.instance().path).resolve()/'SU2Runs'
-    if not names or not places or not base.is_dir():
+    project=Path(Project.instance().path).resolve()
+    paths=[path for name in names for path in
+           input_folder.candidates(case,name,source or input_folder.beside(w),chosen and source is not None,project) or [None]]
+    base=project/'SU2Runs'
+    if not names or None in paths or not base.is_dir():
         return False
     raw=w.su2_raw_mesh
     runs=[]
     for folder,_,report in attempts(base):
         try:
             if report and (job_files.matching_zones(report,raw) if report.get('boundary_check',{}).get('zones')
-                           else report['sha256'][report['mesh']]==digest_of(raw)):
+                           else job_files.is_mesh_of(report,digest_of(raw))):
                 runs.append((folder,report))
         except (KeyError,TypeError,ValueError,AttributeError):
             continue
@@ -111,7 +111,7 @@ def restarts_from_this_mesh(w,case,source=None,chosen=False):
                     if job_files.digest(file)==digest:
                         return True
         return False
-    return all(written(place/name) for place in places for name in names)
+    return all(map(written,paths))
 
 
 def solver_mesh(w,case,source=None,chosen=False,resume=False):
@@ -136,7 +136,7 @@ def solver_mesh(w,case,source=None,chosen=False,resume=False):
     if not edit:
         return None
     if case.get('MESH_FORMAT').value!='SU2' or case.zone_scopes() and not case.get('MULTIZONE_MESH').value:
-        raise ValueError('Review the edited mesh and use one SU2 mesh file for all zones.')
+        raise ValueError('Review the edited mesh and use one mesh file for all zones.')
     if case.is_set('MESH_FILENAME') and Path(case.get('MESH_FILENAME').value).name!=edit.get('filename',edit.get('name')):
         raise ValueError('MESH_FILENAME differs from the edited mesh. Review the mesh selection.')
     if (not resume and any(case.get('RESTART_SOL',s).value for s in case.scopes())
@@ -311,7 +311,7 @@ async def apply(w,kind,values,source,target,settings=()):
             pass
         if undo and record['quality']:
             generate(w,fields=record['quality'])
-        w.appendConsole(f'SU2 mesh {kind} · {notice(kind)}\n')
+        w.appendConsole(f'Mesh {kind} · {notice(kind)}\n')
         if settings and not undo:
             try:
                 write_settings(w,transform_review.edits(settings))
@@ -380,14 +380,17 @@ def install(cls):
                     if not review.exec():
                         return
                     accepted=review.accepted_rows()
-                elif QMessageBox.question(w,'SU2 mesh',shown(message),QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
+                elif QMessageBox.question(w,'Mesh',shown(message),QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
                     accepted=[]
                 else:
                     return
                 await apply(w,kind,values,report['source'],report['target'],accepted)
             except Exception as exc:
-                QMessageBox.warning(w,'SU2 mesh',shown(exc))
+                QMessageBox.warning(w,'Mesh',shown(exc))
                 dialog.open()       # with everything that was typed
+                if isinstance(dialog,QWidget):     # the keys are here again, so Escape closes it
+                    dialog.activateWindow()
+                    dialog.setFocus()
         return run
     for kind in ('scale','translate','rotate'):
         name='_'+kind+'Mesh'
@@ -403,29 +406,51 @@ def install(cls):
             for row in kept:
                 w.appendConsole(shown(f"Mesh undo · {row['scope']} {row['key']} was edited later and stays unchanged\n"))
             text='\n'.join(f"{r['scope']} · {r['key']}: {r['proposed']} → {'absent' if r.get('absent') else r['current']}" for r in back)
-            if back and QMessageBox.question(w,'SU2 mesh',shown('Also restore these settings?\n\n'+text))==QMessageBox.Yes:
+            if back and QMessageBox.question(w,'Mesh',shown('Also restore these settings?\n\n'+text))==QMessageBox.Yes:
                 restore_settings(w,back)
         except Exception as exc:
-            QMessageBox.warning(w,'SU2 mesh',shown(exc))
+            QMessageBox.warning(w,'Mesh',shown(exc))
     def export(w):
         if not su2_results.active(w):
             return
-        name,_=QFileDialog.getSaveFileName(w,'Export SU2 mesh','mesh.su2','SU2 mesh (*.su2)')
+        name,_=QFileDialog.getSaveFileName(w,'Export mesh','mesh.su2','SU2 mesh (*.su2)')
         if name:
             try:
                 export_mesh(w,Path(name))
-                w.appendConsole('Exported SU2 mesh '+name+'\n')
+                w.appendConsole('Exported mesh '+name+'\n')
             except OSError as exc:
-                QMessageBox.warning(w,'Export SU2 mesh',shown(exc))
+                QMessageBox.warning(w,'Export mesh',shown(exc))
+    def asked(original):
+        def open_window(w):
+            """Say before the window opens why the mesh cannot be changed."""
+            try:
+                if su2_results.active(w):
+                    current(w)
+            except ValueError as exc:
+                box=QMessageBox(QMessageBox.Warning,'Mesh',shown(exc),QMessageBox.Close,w)
+                save=(box.addButton('Save Setup As New Project...',QMessageBox.ActionRole)
+                      if w.su2_solution or getattr(w,'su2_frames',None) else None)
+                box.exec()
+                if save and box.clickedButton() is save:
+                    w._saveAs()
+                return
+            original(w)
+        return open_window
+    for kind in ('Scale','Translate','Rotate'):
+        name=f'_openMesh{kind}Dialog'
+        if hasattr(cls,name):
+            setattr(cls,name,asked(getattr(cls,name)))
     def setup(w):
         init(w)
         menu=w._ui.menuMesh
-        undo_action=menu.addAction('Undo SU2 mesh transform',lambda:undo(w))
-        save=menu.addAction('Export SU2 mesh…',lambda:export(w))
+        undo_action=menu.addAction('Undo mesh transform',lambda:undo(w))
+        save=menu.addAction('Export mesh…',lambda:export(w))
         def update():
             active=su2_results.active(w)
-            save.setEnabled(active)
-            undo_action.setEnabled(active and bool(getattr(w,'su2_transform_undo',None)))
+            from .button_state import action_state
+            action_state(save,'' if active else 'Load a mesh first.')
+            action_state(undo_action,'' if active and getattr(w,'su2_transform_undo',None)
+                         else 'No mesh transform was made in this session.')
         menu.aboutToShow.connect(update)
     cls.__init__=setup
 

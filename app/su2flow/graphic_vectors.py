@@ -3,9 +3,52 @@
 from functools import wraps
 
 MISSING = (
-    "No finite SU2 Velocity field at this time. Load a volume result with "
-    "Velocity. For flow cases request PRIMITIVE in VOLUME_OUTPUT."
+    "No velocity in the loaded result. It needs a velocity field, or momentum and density. "
+    "In the volume output fields, add the primitive fields (velocity) or the solution fields "
+    "(momentum and density), and run again."
 )
+MADE_LABEL = "Velocity (from momentum and density)"
+
+
+def _packed(point, name):
+    """The array ``name``, or its X, Y and Z columns side by side. None without it."""
+    from vtkmodules.util.numpy_support import vtk_to_numpy
+    import numpy as np
+
+    array = point.GetArray(name)
+    if array is not None:
+        return vtk_to_numpy(array) if array.GetNumberOfComponents() > 1 else None
+    columns = [point.GetArray(f"{name}_{axis}") for axis in "xyz"]
+    if columns[0] is None or columns[1] is None:
+        return None
+    return np.column_stack([vtk_to_numpy(c) for c in columns if c is not None])
+
+
+def has_velocity(names):
+    """Whether these array names hold a velocity, or what it is made from."""
+    return "Velocity" in names or "Velocity_x" in names or (
+        "Density" in names and ("Momentum" in names or "Momentum_x" in names))
+
+
+def velocity_of(data):
+    """Velocity at every point: the file's own, else momentum / density.
+
+    A point without a density above zero has no value (NaN). None when the file has neither."""
+    import numpy as np
+    from vtkmodules.util.numpy_support import vtk_to_numpy
+
+    point = data.GetPointData()
+    found = _packed(point, "Velocity")
+    if found is not None:
+        return found
+    momentum, density = _packed(point, "Momentum"), point.GetArray("Density")
+    if (point.HasArray("Velocity_x") or momentum is None or density is None
+            or density.GetNumberOfComponents() != 1 or len(momentum) != density.GetNumberOfTuples()):
+        return None
+    density = vtk_to_numpy(density).astype(float)
+    values = np.full(momentum.shape, np.nan)
+    np.divide(momentum, density[:, None], out=values, where=(density > 0)[:, None])
+    return values
 
 
 def prepared(data, dimension):
@@ -16,9 +59,8 @@ def prepared(data, dimension):
     if data is None or not data.GetNumberOfPoints():
         return data
     point = data.GetPointData()
-    if not any(
-        point.HasArray(name) for name in ("U", "Velocity", "Velocity_x")
-    ) and not data.GetCellData().HasArray("U"):
+    names = {point.GetArrayName(i) for i in range(point.GetNumberOfArrays())}
+    if not ("U" in names or has_velocity(names) or data.GetCellData().HasArray("U")):
         return data
     output = data.NewInstance()
     output.ShallowCopy(data)
@@ -130,7 +172,7 @@ def unsteady_problem(case):
     get = lambda key: case.get(key).value
     solver = get("SOLVER")
     if solver not in ("EULER", "NAVIER_STOKES", "RANS", "INC_EULER", "INC_NAVIER_STOKES", "INC_RANS"):
-        return "Choose a direct SU2 flow case for time integration."
+        return "Choose a direct flow case for time integration."
     key = "INC_NONDIM" if solver.startswith("INC_") else "REF_DIMENSIONALIZATION"
     if get("SYSTEM_MEASUREMENTS") != "SI" or get(key) != "DIMENSIONAL":
         return f"Time integration requires an SI mesh in metres and velocity in m/s ({key}=DIMENSIONAL)."
@@ -191,6 +233,7 @@ def install():
     from su2flow_ui.base.graphic import props_xml, stream_scale, vector_options
     from su2flow_ui.base.render import glyph_arrays
     from su2flow_ui.view.results.graphics import legend_units, results_notice, unsteady_stream
+    from su2flow_ui.volume_ops.ref import VolumeRef
     from su2flow_ui.view.results.graphics.display_control import DisplayControl, getSolverFieldName
     from vtkmodules.vtkCommonDataModel import vtkPolyData
 
@@ -232,7 +275,9 @@ def install():
                     item.lastVectorSample = (0, item.maxNumberOfSamplePoints)
 
                 control._vectorJob.runSync(lambda: None, clear)
-                results_notice.tell(MISSING)
+                # An empty cut has no arrays at all. The view says that the plane cuts nothing.
+                if isinstance(source, VolumeRef) or source is None or source.GetNumberOfPoints():
+                    results_notice.tell(MISSING)
                 return
         return await vectors(control)
 

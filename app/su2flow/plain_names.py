@@ -15,14 +15,31 @@ def name(key, value):
     return NAMES.get(key, {}).get(value, value)
 
 
+def option(key, value):
+    """(plain name, hint) of one option. The hint is the SU2 name."""
+    return name(key, value), value
+
+
+def field(array, case=None):
+    """(shown name, unit) of one field of an SU2 result."""
+    from .field_names import field
+    return field(array, case)
+
+
+def species(case, index, scope='master'):
+    """The name that the user typed for a species, else 'Species 1'."""
+    from .field_names import species
+    return species(case, index, scope)
+
+
 NAMES = {
     'ACTDISK_JUMP': {
         'DIFFERENCE': 'Difference in values',
         'RATIO': 'Ratio of values',
     },
     'ACTDISK_TYPE': {
-        'VARIABLES_JUMP': 'Jump of variables',
-        'BC_THRUST': 'Boundary condition thrust',
+        'VARIABLES_JUMP': 'Pressure and temperature jump',
+        'BC_THRUST': 'Thrust at the disk',
         'NET_THRUST': 'Net thrust',
         'DRAG_MINUS_THRUST': 'Drag minus thrust',
         'MASSFLOW': 'Mass flow',
@@ -50,15 +67,15 @@ NAMES = {
         'AITKEN_DYNAMIC': 'Aitken dynamic relaxation',
     },
     'CHECK_TAPE_TYPE': {
-        'OBJECTIVE_FUNCTION_TAPE': 'Objective function tape',
-        'FULL_SOLVER_TAPE': 'Full solver tape',
+        'OBJECTIVE_FUNCTION_TAPE': 'Only the objective function',
+        'FULL_SOLVER_TAPE': 'The whole solver',
     },
     'CHECK_TAPE_VARIABLES': {
         'SOLVER_VARIABLES': 'Solver variables',
         'MESH_COORDINATES': 'Solver variables and coordinates',
     },
     'CHT_COUPLING_METHOD': {
-        'DIRECT_TEMPERATURE_NEUMANN_HEATFLUX': 'Direct temperature, Neumann heat flux',
+        'DIRECT_TEMPERATURE_NEUMANN_HEATFLUX': 'Temperature to the fluid, heat flux to the solid',
         'AVERAGED_TEMPERATURE_NEUMANN_HEATFLUX': 'Averaged temperature, Neumann heat flux',
         'DIRECT_TEMPERATURE_ROBIN_HEATFLUX': 'Direct temperature, Robin heat flux',
         'AVERAGED_TEMPERATURE_ROBIN_HEATFLUX': 'Averaged temperature, Robin heat flux',
@@ -358,9 +375,9 @@ NAMES = {
         'PR_GAS': 'Peng-Robinson gas',
         'CONSTANT_DENSITY': 'Constant density',
         'INC_IDEAL_GAS': 'Incompressible ideal gas',
-        'INC_IDEAL_GAS_POLY': 'Inc. ideal gas, polynomial Cp',
+        'INC_IDEAL_GAS_POLY': 'Incompressible ideal gas, polynomial Cp',
         'MUTATIONPP': 'Mutation++ nonequilibrium gas',
-        'SU2_NONEQ': 'SU2 nonequilibrium gas',
+        'SU2_NONEQ': 'Built-in nonequilibrium gas',
         'FLUID_MIXTURE': 'Species mixture',
         'COOLPROP': 'CoolProp',
         'DATADRIVEN_FLUID': 'Data-driven fluid',
@@ -394,7 +411,7 @@ NAMES = {
         'DISCRETE_ADJOINT': 'Discrete adjoint',
         'FINDIFF': 'Finite differences',
         'DIRECTDIFF': 'Direct differentiation',
-        'NONE': 'No gradient from SU2',
+        'NONE': 'No gradient from the solver',
     },
     'GRAD_LINEAR_SOLVER': {
         'CONJUGATE_GRADIENT': 'Conjugate gradient',
@@ -612,7 +629,7 @@ NAMES = {
         'IDEAL_DE': 'Ideal dielectric elastomer',
     },
     'MATH_PROBLEM': {
-        'DIRECT': 'Direct',
+        'DIRECT': 'Flow solution',
         'CONTINUOUS_ADJOINT': 'Continuous adjoint',
         'DISCRETE_ADJOINT': 'Discrete adjoint',
     },
@@ -708,6 +725,7 @@ NAMES = {
     },
     'REFERENCE_GEOMETRY_FORMAT': {
         'SU2': 'SU2 restart',
+        'CUSTOM': 'Custom',
     },
     'REF_DIMENSIONALIZATION': {
         'DIMENSIONAL': 'Dimensional',
@@ -826,11 +844,11 @@ NAMES = {
         'FEM_EULER': 'Finite element Euler',
         'FEM_NAVIER_STOKES': 'Finite element Navier-Stokes',
         'FEM_LES': 'Finite element LES',
-        'NEMO_EULER': 'NEMO Euler',
-        'NEMO_NAVIER_STOKES': 'NEMO Navier-Stokes',
+        'NEMO_EULER': 'Euler, nonequilibrium gas',
+        'NEMO_NAVIER_STOKES': 'Navier-Stokes, nonequilibrium gas',
         'HEAT_EQUATION': 'Heat equation',
         'ELASTICITY': 'Elasticity',
-        'MULTIPHYSICS': 'Multiphysics',
+        'MULTIPHYSICS': 'Several zones (multiphysics)',
     },
     'SPANWISE_KIND': {
         'AUTOMATIC': 'Automatic',
@@ -846,8 +864,9 @@ NAMES = {
     },
     'TIMESTEP_HEAT': {
         'LOCAL': 'Minimum of flow and heat step',
-        'VISCOUS': 'Viscous spectral radius',
+        'VISCOUS': 'From heat conduction',
         'BYFLOW': 'Flow solver time step',
+        'CONVECTIVE': 'Convective',
     },
     'TIME_DISCRE_ADJFLOW': {
         'RUNGE-KUTTA_EXPLICIT': 'Runge-Kutta explicit',
@@ -908,7 +927,7 @@ NAMES = {
         'DUAL_TIME_STEPPING-1ST_ORDER': 'Dual time stepping, 1st order',
         'DUAL_TIME_STEPPING-2ND_ORDER': 'Dual time stepping, 2nd order',
         'HARMONIC_BALANCE': 'Harmonic balance',
-        'ROTATIONAL_FRAME': 'Rotational source term',
+        'ROTATIONAL_FRAME': 'Steady, rotating frame source term',
     },
     'TOPOL_OPTIM_PROJECTION_TYPE': {
         'NO_PROJECTION': 'No projection',
@@ -1016,6 +1035,7 @@ NAMES = {
         'TOTAL_CONDITIONS_PT_1D': 'Total pressure, temperature (1D)',
         'STATIC_PRESSURE_1D': 'Static pressure (1D)',
         'MASS_FLOW_OUTLET': 'Mass flow outlet',
+        'SUPERSONIC_OUTFLOW': 'Supersonic outflow',
     },
     'MARKER_RIEMANN': {
         'TOTAL_CONDITIONS_PT': 'Total pressure and temperature',
@@ -1032,6 +1052,7 @@ NAMES = {
         'TOTAL_CONDITIONS_PT_1D': 'Total pressure, temperature (1D)',
         'STATIC_PRESSURE_1D': 'Static pressure (1D)',
         'MASS_FLOW_OUTLET': 'Mass flow outlet',
+        'SUPERSONIC_OUTFLOW': 'Supersonic outflow',
     },
     'MARKER_WALL_FUNCTIONS': {
         'NO_WALL_FUNCTION': 'No wall function',
@@ -1073,10 +1094,10 @@ NAMES = {
         'SURFACE_STATIC_TEMPERATURE': 'Average static temperature',
         'SURFACE_MASSFLOW': 'Mass flow rate',
         'SURFACE_MACH': 'Average Mach number',
-        'SURFACE_UNIFORMITY': 'Flow uniformity',
+        'SURFACE_UNIFORMITY': 'Normal velocity, root mean square',
         'SURFACE_SECONDARY': 'Secondary flow strength',
         'SURFACE_MOM_DISTORTION': 'Momentum distortion',
-        'SURFACE_SECOND_OVER_UNIFORM': 'Secondary flow over uniformity',
+        'SURFACE_SECOND_OVER_UNIFORM': 'Secondary flow over normal velocity',
         'SURFACE_PRESSURE_DROP': 'Pressure drop',
         'SURFACE_SPECIES_0': 'Average of species 0',
         'SURFACE_SPECIES_VARIANCE': 'Species variance',
@@ -1116,9 +1137,9 @@ NAMES = {
     },
     'SA_OPTIONS': {
         'NONE': 'No option',
-        'NEGATIVE': 'Negative SA',
-        'EDWARDS': 'Edwards version',
-        'WITHFT2': 'With ft2 term',
+        'NEGATIVE': 'Negative Spalart-Allmaras model',
+        'EDWARDS': 'Edwards modification',
+        'WITHFT2': 'With the ft2 (laminar suppression) term',
         'QCR2000': 'Quadratic relation (QCR2000)',
         'COMPRESSIBILITY': 'Compressibility correction',
         'ROTATION': 'Rotation correction',
@@ -1127,8 +1148,8 @@ NAMES = {
     },
     'SST_OPTIONS': {
         'NONE': 'No option',
-        'V1994m': 'SST 1994m',
-        'V2003m': 'SST 2003m',
+        'V1994m': 'Menter 1994, modified',
+        'V2003m': 'Menter 2003, modified (default)',
         'SUSTAINING': 'Sustaining terms',
         'VORTICITY': 'Vorticity production',
         'KATO-LAUNDER': 'Kato-Launder production',

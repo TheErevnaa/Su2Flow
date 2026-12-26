@@ -22,7 +22,7 @@ COLLATERAL = {
     'wallShearStress': 'wallShearStress', 'yPlus': 'wallYPlus',
 }
 UNAVAILABLE = {
-    'power': 'SU2 has no verified equivalent for the full pressure and stress work fields.',
+    'power': 'The solver has no verified equivalent for the full pressure and stress work fields.',
 }
 PROFILES = {'cutLayerAverage': quantity_layer, 'streamLine': quantity_streamline}
 TURBULENCE = frozenset(('Nu_Tilde', 'Turb_Kin_Energy', 'Omega', 'Eddy_Viscosity'))
@@ -46,7 +46,7 @@ def _settings(qc, options):
         raise ValueError('Supply function report options.')
     key = options.get('key')
     if key not in NAMES:
-        raise ValueError('Select an SU2 report function.')
+        raise ValueError('Select a report function.')
     if key in UNAVAILABLE:
         raise ValueError(UNAVAILABLE[key])
     if qc.words(options.get('patches')) or qc.words(options.get('expressionRefs')):
@@ -59,13 +59,13 @@ def _settings(qc, options):
     if options.get('direction') or any(isinstance(options.get(k), bool) or
             float(options.get(k, default)) != default
             for k, default in [('layerCount',1),('dirX',1),('dirY',0),('dirZ',0)]):
-        raise ValueError('Direction and layer settings do not apply to this SU2 function.')
+        raise ValueError('Direction and layer settings do not apply to this function.')
     tokens = qc.words(options.get('fields'))
     if key in SELECTABLE:
         if not tokens or len(set(tokens)) != len(tokens):
-            raise ValueError('Select distinct SU2 fields.')
+            raise ValueError('Select distinct fields.')
     elif tokens and tokens != ['p']:  # Default in the original hidden Fields row.
-        raise ValueError('Clear selected fields. This function has a fixed SU2 input.')
+        raise ValueError('Clear selected fields. This function has a fixed input.')
     if key == 'heatTransferCoeff':
         heat.reference(options)
     return key, tokens
@@ -175,11 +175,11 @@ def _rows(frame, key, tokens, notes, reference=None):
                 point = i if field.ids is None else int(field.ids[i])
                 xyz = frame.grid.GetPoint(point)
                 if not all(math.isfinite(x) for x in xyz):
-                    raise ValueError('Invalid SU2 point coordinates.')
+                    raise ValueError('Invalid point coordinates.')
                 rows.append([f'{name} {end} point ID', point])
                 rows.extend([[f'{name} {end} {axis}', float(x)] for axis,x in zip('XYZ',xyz)])
     if len({label for label, _ in rows}) != len(rows):
-        raise ValueError('Choose distinct SU2 fields and components.')
+        raise ValueError('Choose distinct fields and components.')
     return rows
 
 
@@ -197,7 +197,7 @@ def availability(window):
         try:
             if key in SELECTABLE:
                 if not field_choices(frame.grid, key):
-                    raise ValueError(f'Load SU2 point arrays for {NAMES[key]}.')
+                    raise ValueError(f'Load point arrays for {NAMES[key]}.')
             elif key == 'heatTransferCoeff':
                 heat.walls(frame)  # The reference temperature is an input, not an availability.
             else:
@@ -219,7 +219,7 @@ def compute(window, options, *, overTime=False):
         reference = _reference(key, options)
         region = quantity_times.region(window, options)
         selected = quantity_times.frames(window, {'timeMode':'latest'}, overTime=overTime)
-        notes = {'Read-only SU2 point extrema. Native units unless indicated.'}
+        notes = {'Read-only point extrema. Native units unless indicated.'}
         if key == 'fieldMinMax':
             notes.add('Zero-based point IDs in the loaded volume. Ties use the first point in mesh order.')
         series, labels = [], None
@@ -229,7 +229,7 @@ def compute(window, options, *, overTime=False):
                 rows = _rows(frame, key, tokens, notes, reference)
                 fields = [label for label,_ in rows]
                 if labels is not None and fields != labels:
-                    raise ValueError('SU2 function fields changed across frames.')
+                    raise ValueError('Function fields changed across frames.')
                 labels = fields
                 time = None if stamp is None else float(stamp)
                 if overTime:
@@ -243,7 +243,7 @@ def compute(window, options, *, overTime=False):
         if overTime:
             result.seriesHeaders = ['Time', *labels]
             result.seriesUnits = ['s'] + quantity_field_units.row_units(result)
-            result.series = series
+            result.series = quantity_field_units.scaled(result, series)
         return result
     except _ERRORS as exc:
         raise qc.QuantityRefusal(str(exc)) from exc

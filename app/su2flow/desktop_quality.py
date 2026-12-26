@@ -14,7 +14,7 @@ from .volume_service import beside,waiting
 
 def geometry(window,region=''):
     if not active(window):
-        raise ValueError('No active SU2 mesh.')
+        raise ValueError('No active mesh.')
     zones=window.su2_geometry[1].zones
     if not region and len(zones)>1:
         raise ValueError('Select a mesh region.')
@@ -25,13 +25,13 @@ def geometry(window,region=''):
 
 def info(window):
     if not active(window):
-        raise ValueError('Load a native SU2 mesh first.')
+        raise ValueError('Load a mesh first.')
     return size_report(window.su2_geometry[1].zones)
 
 async def info_behind(window,**options):
     """The same report without holding the window. Refused when the mesh changed meanwhile."""
     if not active(window):
-        raise ValueError('Load a native SU2 mesh first.')
+        raise ValueError('Load a mesh first.')
     mesh=window.su2_geometry
     report=await beside(size_report,list(mesh[1].zones),**options)
     if getattr(window,'su2_geometry',None) is not mesh:
@@ -184,7 +184,8 @@ def highlight(window,name,ids):
     actor.GetProperty().SetColor(1,.13,.04)
     actor.GetProperty().SetRepresentationToWireframe()
     actor.GetProperty().SetLineWidth(2)
-    window.su2_highlight=actor
+    from widgets.rendering.tool_marks import mark
+    window.su2_highlight=mark(actor)
     view.addActor(actor)
     view.refresh()
     return surface.GetOutput()
@@ -211,8 +212,11 @@ def install():
         try:
             with waiting(dialog,'Mesh Info','Measuring the cells…') as (cancel,progress):
                 report=await info_behind(app.window,cancel=cancel,progress=progress)
+            from .mesh_scale import us
+            document=getattr(app.window,'su2_document',None)
+            unit='in' if us(document and document.session.case) else 'm'
             for label,text in ((ui.label_3,'Min'),(ui.label_4,'Max'),(ui.label_39,'Length')):
-                label.setText(text+' (mesh units)')
+                label.setText(f'{text} ({unit})')
             for i,axis in enumerate('xyz'):
                 lo,hi=report['lower'][i],report['upper'][i]
                 for k,value in (('Min',lo),('Max',hi),('Len',hi-lo)):
@@ -221,7 +225,8 @@ def install():
             kind={2:'Area',3:'Volume'}.get(report['dimension'],'Mixed dimensions')
             for label,field,name,key in ((ui.label_5,ui.largestVolume,'Largest','maximum'),
                                          (ui.label_10,ui.smallestVolume,'Smallest','minimum')):
-                label.setText(f'{name} cell · {kind} (mesh units)')
+                power={2:'²',3:'³'}.get(report['dimension'],'')
+                label.setText(f'{name} cell · {kind} ({unit}{power})' if power else f'{name} cell · {kind}')
                 field.setText(f'{report[key]:.6g}' if report['dimension'] else 'N/A')
         except Exception as exc:
             if isValid(dialog):         # closed meanwhile
@@ -236,9 +241,9 @@ def install():
         init(dialog,*args,**kwargs)
         if dialog._su2_source is None:
             return
-        dialog.setWindowTitle('SU2 mesh quality')
+        dialog.setWindowTitle('Mesh quality')
         box=dialog.findChild(QGroupBox,'shell.meshQuality.optionsGroup')
-        box.setTitle('SU2 geometry checks')
+        box.setTitle('Geometry checks')
         form=box.layout().itemAt(0).layout()
         form.labelForField(dialog._nonOrth).setText('Internal face angle threshold')
         form.labelForField(dialog._skew).setText('Skewness threshold')
@@ -246,7 +251,7 @@ def install():
         form.labelForField(dialog._nonOrth).setToolTip(ANGLE_NOTE)
         dialog._skew.setToolTip('Face centre offset from the line joining cell centres, divided by centre spacing.')
         dialog._highlight.setText('Highlight flagged cells and offer surface export')
-        dialog._run.setText('Run SU2 mesh checks')
+        dialog._run.setText('Run mesh checks')
         from PySide6.QtWidgets import QPushButton,QMessageBox
         from .desktop_api import Commands
         def record():
@@ -254,18 +259,18 @@ def install():
                 api=Commands(app.window)
                 changes=api.execute('mesh.record_quality')['changes']
                 if not changes:
-                    QMessageBox.information(dialog,'SU2 quality output','Quality fields are already requested.')
+                    QMessageBox.information(dialog,'Quality output','Quality fields are already requested.')
                     return
                 lines=[f'{k} = {v}' for k,v in changes.items()]
-                answer=QMessageBox.question(dialog,'SU2 quality output',
-                    'Include SU2 dual control-volume quality fields on the next run? '
+                answer=QMessageBox.question(dialog,'Quality output',
+                    'Include dual control-volume quality fields on the next run? '
                     'Full restart files can require more space.\n\n'+ANGLE_NOTE+'\n\n'+'\n'.join(lines))
                 if answer==QMessageBox.Yes:
                     api.execute('mesh.record_quality',apply=True)
-                    dialog._summary.setText('Next run will include SU2 mesh quality in restart output.')
+                    dialog._summary.setText('Next run will include mesh quality in restart output.')
             except Exception as exc:
-                QMessageBox.warning(dialog,'SU2 quality output',shown(exc))
-        dialog._record_quality=QPushButton('Record SU2 quality on next run…')
+                QMessageBox.warning(dialog,'Quality output',shown(exc))
+        dialog._record_quality=QPushButton('Record quality on next run…')
         dialog._record_quality.setToolTip(ANGLE_NOTE)
         dialog._record_quality.clicked.connect(record)
         form.addRow(dialog._record_quality)
@@ -327,6 +332,7 @@ def install():
             report=d['orientation']
             orientation.update(dialog,name,report,params)
             result=rows(d,opts['non_orth'],opts['skew'])
+            result.zone=(dialog._su2_source,index,len(zones))     # the status bar keeps the worst zone
             dialog._show(result)
             table=dialog._table
             for row in range(table.rowCount()):
@@ -336,7 +342,7 @@ def install():
                         item.setToolTip(item.text())
             dialog._summary.setText(dialog._summary.text()+f" · {len(d['flagged_cells'])} flagged cells · {report['flips']} reversed boundary faces · offline only")
             dialog.lastLog=dialog._summary.text()
-            window.appendConsole('SU2 '+name+' · '+dialog.lastLog+'\n')
+            window.appendConsole(''+name+' · '+dialog.lastLog+'\n')
             cmp.publishResult(result)
             dialog.checked.emit(result)
             surface=highlight(window,name,d['flagged_cells'] if opts['write_surfaces'] else [])

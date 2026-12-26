@@ -363,7 +363,8 @@ class SeedHandles(QObject):
             prop.RenderPointsAsSpheresOff()    # nothing is drawn for sphere points on some drivers
             prop.SetColor(*theme_rgb('accent', (0.16, 0.40, 0.77)))
             prop.LightingOff()
-            self._marker = actor
+            from widgets.rendering.tool_marks import mark
+            self._marker = mark(actor)
             view.addActor(actor)
         self._marker.GetMapper().SetInputData(points)
         self._marker.SetVisibility(True)

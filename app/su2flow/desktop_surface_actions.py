@@ -34,7 +34,7 @@ def _frames(window, every, times):
         result = [quantity_times.frames(window, dict(timeMode='time', timeValue=t))[0]
                   for t in times]
         if not result or len({t for t, _ in result}) != len(result):
-            raise ValueError('Select distinct imported SU2 times.')
+            raise ValueError('Select distinct imported times.')
         return result
     return quantity_times.frames(window, {}, overTime=every)
 
@@ -48,7 +48,7 @@ def _mesh(blocks, zone, kind, draft):
     from .desktop_wall_surfaces import WALLS, LINKED, region_for, markers
     zone = region_for(blocks, zone, kind, markers(draft, kind))
     if zone not in blocks:
-        raise ValueError(f'Zone {zone} is unavailable in this SU2 frame.')
+        raise ValueError(f'Zone {zone} is unavailable in this frame.')
     block = blocks[zone]
     patches = block['boundary'] if kind in WALLS + LINKED or (kind == 'curve' and draft.method == 'edge') else {}
     return su2_results.Snapshot({zone:dict(internalMesh=block['internalMesh'],
@@ -167,8 +167,8 @@ def install(cls, kinds):
             prefix = f'Wrote {len(written)} file(s) before export stopped. ' if written else ''
             editor._exportStatus.setText(shown(prefix + str(exc)))
             return []
-        editor._exportStatus.setText(editor.tr('Wrote {0} file(s): {1}').format(
-            len(written), Path(written[0]).name if written else ''))
+        editor._exportStatus.setText(editor.tr('Wrote {0} file(s) to {2}: {1}').format(
+            len(written), Path(written[0]).name if written else '', Path(written[0]).parent if written else ''))
         return written
 
     cls._refreshInfo = refresh

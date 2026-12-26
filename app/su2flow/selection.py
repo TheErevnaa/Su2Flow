@@ -19,17 +19,17 @@ def selection(session, key, scope, value):
         density = case.get('INC_DENSITY_MODEL', scope).value
         if key == 'FLUID_MODEL' and density in ('CONSTANT', 'BOUSSINESQ'):
             resolved = 'CONSTANT_DENSITY'
-            reason = f'SU2 uses CONSTANT_DENSITY with INC_DENSITY_MODEL = {density}.'
+            reason = f'The solver uses CONSTANT_DENSITY with INC_DENSITY_MODEL = {density}.'
         elif key == 'INIT_OPTION_INC' and density == 'FLAMELET':
             return dict(kind='inactive', display=display if value.is_set else '',
                         reason=TABULATED, effective=None, selectable=False)
         elif key == 'INIT_OPTION_INC' and not value.is_set:
             resolved = initialization(case, scope)
-            reason = f'SU2 defaults to {resolved} for the current fluid model.'
+            reason = f'The solver defaults to {resolved} for the current fluid model.'
     if invalid:
         resolved, reason = None, ''
     elif display != raw and not resolved:
-        reason = f'SU2 uses {display}. The configuration keeps {raw} until you change the method.'
+        reason = f'The solver uses {display}. The configuration keeps {raw} until you change the method.'
         resolved = display
     elif resolved and not value.is_set:
         display = resolved
@@ -44,7 +44,7 @@ def selection(session, key, scope, value):
             message = f'Kept from the file. {detail}. Choose an available option to replace it.'
         else:
             kind = 'unset'
-            message = 'Choose an option. SU2 has no usable default here.' + (f' {invalid}' if invalid else '')
+            message = 'Choose an option. The solver has no usable default here.' + (f' {invalid}' if invalid else '')
             display = ''
         reason = ' '.join(filter(None, [reason, message]))
     elif resolved:

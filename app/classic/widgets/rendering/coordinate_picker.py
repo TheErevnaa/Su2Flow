@@ -11,6 +11,7 @@ left untouched because a pick only fires when press and release share a pixel.
 
 from PySide6.QtCore import QObject, Signal
 
+from widgets.rendering import click_owner
 from widgets.rendering.rendering_widget import MouseHandler
 from widgets.rendering.surface_point import pointUnder
 
@@ -26,7 +27,35 @@ class _ClickPickHandler(MouseHandler):
         point = pointUnder(x, y, self._renderer)
         if point is not None:
             self.picked.emit(point)
+        else:
+            _hint(self.tr('No model under the pointer'))        # stays armed
         return False
+
+
+def _hint(text):
+    from su2flow_ui.services.results.active_pick_service import ActivePickService
+    ActivePickService().setHint(text)
+
+
+def _presentView(given):
+    """The 3D view shown now: the one the picker was made with may have been replaced."""
+    if given is None:
+        return None
+    from su2flow_ui.services.results.active_pick_service import ActivePickService
+    return ActivePickService().view() or given
+
+
+def _pauseTool(view):
+    """Gives the view its own mouse style for the pick. The style of an active click tool, else None."""
+    own = getattr(view, '_style', None)
+    if own is None:
+        return None
+    interactor = view.interactor()
+    style = interactor.GetInteractorStyle()
+    if style is own:
+        return None
+    interactor.SetInteractorStyle(own)
+    return style
 
 
 class CoordinatePicker(QObject):
@@ -44,6 +73,7 @@ class CoordinatePicker(QObject):
         super().__init__(parent)
         self._view = view
         self._handler = None
+        self._paused = None
 
     @property
     def available(self) -> bool:
@@ -56,6 +86,9 @@ class CoordinatePicker(QObject):
         if self._view is None:
             return False
         if self._handler is None:
+            self._view = _presentView(self._view)
+            self._paused = _pauseTool(self._view)
+            click_owner.take(self)          # plane handles and select-by-click stand back
             self._handler = _ClickPickHandler(self._view)
             self._handler.picked.connect(self._onPicked)
             self._view.setMouseHandler(self._handler)
@@ -67,6 +100,12 @@ class CoordinatePicker(QObject):
             return
         self._view.resetMouseHandler()
         self._handler = None
+        click_owner.release(self)
+        paused, self._paused = self._paused, None
+        # put the tool back, unless it was switched off or another one started meanwhile
+        if paused is not None and not getattr(paused, 'dropped', False) \
+                and self._view.interactor().GetInteractorStyle() is self._view._style:
+            self._view.interactor().SetInteractorStyle(paused)
         self.armedChanged.emit(False)
 
     def _onPicked(self, pos):

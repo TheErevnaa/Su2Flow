@@ -73,7 +73,7 @@ def sample(frames,point,field,moving=False,element=None):
         seconds.append(float(t))
         values.append(value)
     if not seconds:
-        raise ValueError('Load an SU2 time series first.')
+        raise ValueError('Load a time series first.')
     result=dict(point=point,coordinates=list(xyz),field=field,seconds=seconds,values=values)
     if element is not None:
         result['element']=element

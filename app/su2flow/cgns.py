@@ -207,7 +207,7 @@ def read_zone(zone,dim,physical,check,ranges=None,notes=None,split_conditions=Tr
     points=np.column_stack([array(child(coords,a),'f',count) for a in axes])
     if physical>dim:
         if np.ptp(points[:,2])>1e-12*max(1.,np.ptp(points[:,:2],axis=0).max()):
-            raise ValueError('This surface grid is not flat in z. SU2 needs a 2D grid in the x-y plane.')
+            raise ValueError('This surface grid is not flat in z. The solver needs a 2D grid in the x-y plane.')
         if notes is not None:
             notes.append(f'Z is {points[0,2]:g} at every point and was left out of the 2D mesh')
         points=points[:,:2]

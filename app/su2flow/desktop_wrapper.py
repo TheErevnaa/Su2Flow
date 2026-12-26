@@ -23,7 +23,7 @@ class WrapperDialog(QDialog):
         self.resize(620,560)
         column=QVBoxLayout(self)
         column.setContentsMargins(6,11,6,11)
-        column.addWidget(QLabel('Select what the SU2 Python wrapper sets at each node. Use x, y and z in metres, '
+        column.addWidget(QLabel('Select what the Python wrapper sets at each node. Use x, y and z in metres, '
                                 't in seconds and pi.',wordWrap=True))
         data=wrapper.describe(self.session.case)
         old={(r['kind'],r['target']):r['formulas'] for r in data['rows']}

@@ -22,7 +22,7 @@ def commands(window):
                 if stored.get('key') in NAMES:
                     errors = [e for e in errors if e['path'] != 'options.key']
                 else:
-                    raise ValueError('Choose an SU2 function before saving.')
+                    raise ValueError('Choose a function before saving.')
             if not errors:
                 evaluate(window, kind, stored, qc.flag(stored.get('overTime')))
             return reports.ValidationReport(not errors, tuple(errors), tuple(warnings))

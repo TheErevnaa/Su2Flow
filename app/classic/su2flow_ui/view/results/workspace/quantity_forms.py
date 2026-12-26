@@ -56,6 +56,12 @@ def _choices(options):
     return list(options or [])
 
 
+def _typed(combo) -> str:
+    """The value of the entry whose text is shown, else the first word that was typed."""
+    i = combo.findText(combo.currentText(), Qt.MatchFlag.MatchExactly | Qt.MatchFlag.MatchCaseSensitive)
+    return str(combo.itemData(i)) if i >= 0 else combo.currentText().split(' ')[0].strip() or 'auto'
+
+
 class QuantityForm(QWidget):
     changed = Signal(str)          # the key that changed
 
@@ -266,8 +272,7 @@ class QuantityForm(QWidget):
         combo.setEditable(row.editable)
         combo.activated.connect(lambda i: self.set(row.key, str(combo.itemData(i))))
         if row.editable:
-            combo.lineEdit().editingFinished.connect(
-                lambda: self.set(row.key, combo.currentText().split(' ')[0].strip() or 'auto'))
+            combo.lineEdit().editingFinished.connect(lambda: self.set(row.key, _typed(combo)))
 
         def sync():
             self._fillCombo(combo, row)
@@ -543,7 +548,7 @@ SPECS = {
     ],
     'surface': lambda: [
         Row('Report type', 's', 'reportType', options=_surfaceTypes, extra={'filter': _surfaceTypesFor}),
-        Row('Field', 's', 'field', options=qc.fieldChoices, disabled=_flowRate),
+        Row('Field', 's', 'field', options=qc.fieldChoices, cond=lambda d: not _flowRate(d)),
         Row('Surfaces', 'ch', 'surfaces', options=qc.surfaceItems, placeholder='no surfaces'),
         Row('Zone', 's', 'region', options=_regions, disabled=_noScaffoldSurface),
         Row('Per surface', 'c', 'perSurface', caption='One row per surface, then the total',
@@ -788,9 +793,14 @@ def _sChecked(self, row: Row):
 
         def commit():
             if not check(combo.currentText()):
-                self.set(row.key, combo.currentText().split(' ')[0].strip() or 'auto')
+                self.set(row.key, _typed(combo))
         edit.textEdited.connect(check)
         edit.editingFinished.connect(commit)
+        stored = str(self.data.get(row.key) or '')
+        choices = _choices(row.options)
+        if stored and stored not in [str(value) for value, _ in choices]:
+            # an older form kept the first word of the shown text instead of the value of the entry
+            self.data[row.key] = next((str(value) for value, text in choices if text.split(' ')[0] == stored), stored)
 
     def sync():
         if row.editable and self._keepsTyped(row.key, combo.lineEdit()):

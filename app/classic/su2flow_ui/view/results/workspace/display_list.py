@@ -31,10 +31,9 @@ from su2flow_ui.view.shell import interfaces as I
 from su2flow_ui.view.theming.live import bindStyleSheet
 
 MARGIN = 10
-MAX_HEIGHT_FRACTION = 0.6
-EYE_ON = '●'    # filled circle
-EYE_OFF = '○'   # empty circle
-EYE_PART = '◐'  # half circle (mixed group)
+EYE_ON = 'eye-outline'          # drawn icons, as on the head of the list
+EYE_OFF = 'eye-off-outline'
+EYE_PART = 'contrast-outline'   # a mixed group
 PIN_TEXT = '◆'
 
 
@@ -98,6 +97,12 @@ def _style() -> str:
         f'QScrollArea {{ border: none; background: transparent; }}'
         f'QScrollArea > QWidget > QWidget {{ background: transparent; }}'
     )
+
+
+def _setEye(button: QToolButton, icon: str) -> None:
+    if button.property('dispIcon') != icon:     # a repaint of every row must stay cheap
+        button.setProperty('dispIcon', icon)
+        drawnIcon(button, icon)
 
 
 class _EyeButton(QToolButton):
@@ -207,21 +212,33 @@ class DisplayList(QFrame):
         anchor, so call this with every `Regions` the frame computes."""
         self._regions = regions
         vp = regions.vp
-        if vp.isEmpty() or (self._setupPage and not self.rowCount()):
+        if vp.isEmpty() or getattr(self, '_chartFills', False) or (self._setupPage and not self.rowCount()):
             self.hide()   # nothing to list yet on Setup: no mesh, no patches
             return
         area = vp if regions.clear.isEmpty() else regions.clear
-        self._maxH = max(60, int(area.h * MAX_HEIGHT_FRACTION))
+        self._maxH = max(60, int(area.h - 2 * MARGIN))
         # R11.26 B7: the closed button keeps the corner, above the options bar; the open list lies left of
         # the bar and its group, never on them
         bar = regions.tbRight
         self._corner = (bar.right - MARGIN, area.y + MARGIN) if self._overBar and not bar.isEmpty() else None
-        self._anchor = (area.right - MARGIN, area.y + MARGIN)
+        top = area.y
+        if not regions.tbTop.isEmpty():     # beside the top tool bar or under it, never on it
+            top = max(top, regions.tbTop.y + regions.tbTop.h)
+            self._maxH = max(60, int(area.y + area.h - top - 2 * MARGIN))
+        self._anchor = (area.right - MARGIN, top + MARGIN)
         self._fit()
         if self.isWindow():   # route C: never take the caret from the main window
             self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.show()
         self.raise_()
+
+    def setChartFills(self, on: bool) -> None:
+        """A chart shown in place of the 3D view: the list of what the view draws is put away until it goes."""
+        self._chartFills = bool(on)
+        if on:
+            self.hide()
+        elif self._regions is not None:
+            self.applyRegions(self._regions)
 
     def setOverBar(self, on: bool, leftOfBar=None) -> None:
         """The options bar is under this button; ``leftOfBar()`` gives the left end of the bar and its group."""
@@ -287,8 +304,16 @@ class DisplayList(QFrame):
     def _items(self) -> list[DispItem]:
         return [item for g in self._visibleGroups() for item in g.items]
 
+    def hiddenBy(self, ref: Any) -> str:
+        """The switch that keeps this row out of the view although its own eye is on, else ''."""
+        ask = getattr(self._model, 'hiddenBy', None)
+        return ask(ref) if callable(ask) else ''
+
+    def _isDrawn(self, ref: Any) -> bool:
+        return bool(self._model.isVisible(ref)) and not self.hiddenBy(ref)
+
     def shownCount(self) -> int:
-        return sum(1 for item in self._items() if self._model.isVisible(item.ref))
+        return sum(1 for item in self._items() if self._isDrawn(item.ref))
 
     def headText(self) -> str:
         return self._head.text()
@@ -391,10 +416,13 @@ class DisplayList(QFrame):
         m = self._model
         shown = 0
         for item, btn, row in self._rowEyes:
-            on = bool(m.isVisible(item.ref))
+            why = self.hiddenBy(item.ref)
+            on = bool(m.isVisible(item.ref)) and not why
             shown += on
-            btn.setText(EYE_ON if on else EYE_OFF)
+            _setEye(btn, EYE_ON if on else EYE_OFF)
             btn.setProperty('dispOn', on)
+            btn.setEnabled(not why)        # grey: the own choice is kept for when the switch is on again
+            row.setToolTip(self.tr('Hidden because {0} is off').format(why) if why else '')
             # GH WB2: re-polish only a row whose state changed (a polish of every
             # row on every paint cost 250 ms with 300 patches).
             if row.property('dispOff') != (not on):
@@ -404,13 +432,16 @@ class DisplayList(QFrame):
         if not self._rowsBuilt:
             shown = self.shownCount()
         for group, btn in self._groupEyes:
-            states = [bool(m.isVisible(i.ref)) for i in group.items]
+            states = [self._isDrawn(i.ref) for i in group.items]
+            why = self.hiddenBy(group.items[0].ref) if group.items else ''
+            btn.setEnabled(not why)
+            btn.setToolTip(self.tr('Hidden because {0} is off').format(why) if why else '')
             if states and all(states):
-                btn.setText(EYE_ON)
+                _setEye(btn, EYE_ON)
             elif any(states):
-                btn.setText(EYE_PART)
+                _setEye(btn, EYE_PART)
             else:
-                btn.setText(EYE_OFF)
+                _setEye(btn, EYE_OFF)
         total = self.rowCount()
         self._head.setText(self.tr('Display') if self.isOpen()
                            else f'{self.tr("Display")} · {shown} of {total}')

@@ -10,6 +10,7 @@ from vtkmodules.vtkRenderingCore import vtkActor, vtkDataSetMapper, vtkPolyDataM
 from widgets.rendering import click_owner
 from widgets.rendering.rendering_widget import MouseHandler, RenderingWidget
 from widgets.rendering.surface_point import pointUnder
+from widgets.rendering.tool_marks import mark
 
 
 class RotationMouseHandler(MouseHandler):
@@ -157,7 +158,7 @@ class RotationCenterWidget:
 
     def _showCenter(self):
         for actor in self._actors.actors():
-            self._view.renderer().AddActor(actor)
+            self._view.renderer().AddActor(mark(actor))
 
         self._setCenter(self._mouseHandler.center())
 

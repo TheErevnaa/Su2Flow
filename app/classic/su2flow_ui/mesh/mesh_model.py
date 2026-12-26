@@ -562,7 +562,8 @@ class MeshModel(RenderingModel):
 
     def showCulling(self):
         for a in self._actorInfos.values():
-            a.actor(self._featureMode).GetProperty().FrontfaceCullingOn()
+            if not getattr(a.face, '_su2Sheet', False):     # the cells of a 2D mesh have no near side
+                a.actor(self._featureMode).GetProperty().FrontfaceCullingOn()
 
     def hideCulling(self):
         for a in self._actorInfos.values():
@@ -733,6 +734,15 @@ class MeshModel(RenderingModel):
         if actor != currentActor:
             self._view.refresh()
 
+    def hideSelection(self):
+        """Draw the selected part like the others, for a picture. Returns the undo."""
+        actor = self.currentActor()
+        if actor is None or not self._view:
+            return lambda: None
+        _applyDisplayMode[self._view.renderingMode()](actor)
+        self._applyMeshEyeTo(actor)
+        return lambda: self._applyDisplayMode(actor)
+
     def _applyDisplayMode(self, actor):
         if actor == self.currentActor():
             _applyHighlight(actor)
@@ -746,12 +756,13 @@ class MeshModel(RenderingModel):
             actor.GetProperty().EdgeVisibilityOff()
 
     def _actorPicked(self, actor):
-        self.setCurrentId(self._findActorInfo(actor))
+        found = self._findActorInfo(actor)
+        self.setCurrentId(None if str(found).startswith('su2-cells:') else found)     # the cells are no boundary
         self.currentActorChanged.emit()
 
     async def _checkMesh(self):
         """Measure the cells (su2flow.desktop_quality supplies this for an SU2 mesh)."""
-        self._checkMeshFailure = 'Load an SU2 mesh first.'
+        self._checkMeshFailure = 'Load a mesh first.'
 
     def checkMeshFailure(self):
         """Why the last checkMesh gave no measurements, or None (AJ MT P1-04)."""

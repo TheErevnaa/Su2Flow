@@ -188,7 +188,8 @@ def plan(case,mode,needs):
         fem=str(solver).startswith('FEM_')
         for name,reasons in needs.items():
             if any(reason in (scope+' restart',scope+' primal solution') for reason in reasons):
-                add('restart',scope,name,binary=get.yes('READ_BINARY_RESTART'),mesh=None if fem else mesh)
+                add('restart',scope,name,binary=get.yes('READ_BINARY_RESTART'),mesh=None if fem else mesh,
+                    turbulence=get('KIND_TURB_MODEL') if solver in ('RANS','INC_RANS') else None)
     return jobs
 
 
@@ -257,14 +258,14 @@ def _inlet(job,raw,facts):
             notes.append(f'{tag} has {columns} columns. This case uses {job["columns"]} '
                          '(coordinates, two inlet values, direction, turbulence, species).')
     if len(headers)>1:
-        raise ValueError('give every profile a "# COORD" header line, or none. SU2 applies one choice to all.')
+        raise ValueError('give every profile a "# COORD" header line, or none. The solver applies one choice to all.')
     if short:
-        notes.append(f'{short} rows hold fewer numbers than NCOL. SU2 reads the missing ones as zero.')
+        notes.append(f'{short} rows hold fewer numbers than NCOL. The solver reads the missing ones as zero.')
     missing=sorted(set(job['markers'])-set(tags))
     if missing:
         text=f'no profile for {", ".join(missing)}. '
         if not job.get('nemo'):          # CDriver.cpp 1103-1149, CFVMFlowSolverBase.inl 112-120
-            raise ValueError(text+'SU2 leaves the flow values of these inlets at zero.')
+            raise ValueError(text+'The solver leaves the flow values of these inlets at zero.')
         notes.append(text[0].upper()+text[1:]+'NEMO supersonic inlets use MARKER_SUPERSONIC_INLET.')
     return notes
 
@@ -345,7 +346,7 @@ def _table(job,raw,facts):
         if line=='[Version]':
             version=lines.filled()
             if version not in ('1.0.1','1.1.0'):
-                raise ValueError(f'table version {version} is not supported. SU2 8.6.0 reads 1.0.1 and 1.1.0.')
+                raise ValueError(f'table version {version} is not supported. The solver reads 1.0.1 and 1.1.0.')
             flat=version=='1.0.1'
             if flat:
                 levels=1
@@ -395,16 +396,44 @@ def _table(job,raw,facts):
     return []
 
 
+TURBULENCE=dict(SA=('nu_tilde',),SST=('turb_kin_energy','omega'))       # CFlowOutput.cpp 1356-1381
+UNSUITABLE='The solver reads the turbulence values by their position in the file'
+
+
+def _turbulence(job,names):
+    """CTurbSolver::LoadRestart takes the columns after the flow variables and does not look at their names."""
+    wanted=job.get('turbulence')
+    if wanted not in TURBULENCE:
+        return []           # SU2 leaves out the turbulence values of a laminar or inviscid run
+    names={name.strip(' "\r\n').lower() for name in names}
+    if names.issuperset(TURBULENCE[wanted]):
+        return []
+    found=next((model for model,fields in TURBULENCE.items() if names.issuperset(fields)),None)
+    if found:
+        text=f'It comes from a run with the {found} turbulence model, and this case uses {wanted}.'
+    elif 'momentum_x' in names or 'velocity_x' in names:        # the names that SU2 8.6.0 writes
+        text=f'It holds no turbulence values, and this case uses the {wanted} turbulence model.'
+    else:
+        return []           # another version with other names
+    return [f'{text} {UNSUITABLE}, so the run starts with wrong ones and gives no error. '
+            f'Use a file of a run with {wanted}, or set RESTART_SOL= NO in a direct run.']
+
+
+def unsuitable_restart(warnings):
+    """The warnings about restart files that a start from the window asks about."""
+    return [text for text in warnings if UNSUITABLE in text]
+
+
 def _restart(job,raw,facts):
     """CSolver.cpp 2996-3395 and 3397-3407."""
     if len(job['name'].encode())>99:
-        raise ValueError('the file name is longer than the 99 characters SU2 can hold (CSolver.cpp 2996).')
+        raise ValueError('the file name is longer than the 99 characters the solver can hold (CSolver.cpp 2996).')
     points=facts.get('points')
     head=raw.read(4*HEADER)
     magic=struct.unpack('<i',head[:4])[0] if len(head)>=4 else None
     if job['binary']:
         if magic!=MAGIC or len(head)<4*HEADER:
-            raise ValueError('this is not a binary SU2 file. For a CSV file set READ_BINARY_RESTART= NO.')
+            raise ValueError('this is not a binary file. For a CSV file set READ_BINARY_RESTART= NO.')
         _,fields,rows,precision,_=struct.unpack('<5i',head)
         if precision not in (0,1,4,8):
             raise ValueError('the header has an invalid number precision.')
@@ -412,6 +441,10 @@ def _restart(job,raw,facts):
         left=NAME*fields+fields*rows*size
         if fields<1 or rows<1:
             raise ValueError('the header has no fields or points.')
+        table=raw.read(min(left,NAME*fields,1<<20))
+        left-=len(table)
+        notes=_turbulence(job,[table[i:i+NAME].split(b'\0',1)[0].decode('utf8','replace')
+                               for i in range(0,len(table),NAME)])
         while left>0 and (block:=raw.read(min(left,1<<20))):
             left-=len(block)
         if left:
@@ -419,15 +452,16 @@ def _restart(job,raw,facts):
         if points and rows!=points:
             ranks=facts['ranks']
             if ranks>1 and ranks%2:
-                raise ValueError(f'it holds {rows} points and the mesh {points}. SU2 interpolates it only with one rank '
+                raise ValueError(f'it holds {rows} points and the mesh {points}. The solver interpolates it only with one rank '
                                  'or an even number of ranks (CSolver.cpp 3402).')
-            return [f'It holds {rows} points and the mesh {points}. SU2 interpolates it to this mesh.']
-        return []
+            notes.append(f'It holds {rows} points and the mesh {points}. The solver interpolates it to this mesh.')
+        return notes
     if magic==MAGIC:
-        raise ValueError('this is a binary SU2 file. Set READ_BINARY_RESTART= YES.')
+        raise ValueError('this is a binary file. Set READ_BINARY_RESTART= YES.')
     raw.seek(0)
     lines=_Lines(raw)
-    fields=len(lines.need('the header').split(','))
+    names=lines.need('the header').split(',')
+    fields=len(names)
     if fields<2:
         raise ValueError('the first line is not a CSV header.')
     rows=0
@@ -438,8 +472,8 @@ def _restart(job,raw,facts):
             raise ValueError(f'line {lines.number} has fewer values than the header.')
         rows+=1
     if points and rows<points:
-        raise ValueError(f'it holds {rows} points and the mesh {points}. SU2 interpolates only binary files.')
-    return []
+        raise ValueError(f'it holds {rows} points and the mesh {points}. The solver interpolates only binary files.')
+    return _turbulence(job,names)
 
 
 def _rows(job,raw,total,parse,what):
@@ -557,7 +591,7 @@ def _network(job,raw,facts):
                     known|=_network_outputs(stream.read(LIMIT).decode('utf-8-sig','replace'))
         missing=[name for name in job['variables'] if name not in known]
         if missing:
-            notes.append(f'No network of FILENAMES_INTERPOLATOR has the output {", ".join(missing)}, which SU2 looks up '
+            notes.append(f'No network of FILENAMES_INTERPOLATOR has the output {", ".join(missing)}, which the solver looks up '
                          '(CFluidFlamelet.cpp 165-250).')
     return notes
 
@@ -577,7 +611,7 @@ def _mechanism(job,raw,facts):
     """CFluidCantera.cpp 40-111. A valid file that this reader cannot follow is a note."""
     import yaml
     if job['name'].lower().endswith(('.cti','.xml')):
-        return ['Current Cantera versions read YAML mechanisms only. Convert this file if SU2 refuses it.']
+        return ['Current Cantera versions read YAML mechanisms only. Convert this file if the solver refuses it.']
     text=_text(raw)
     if text is None:
         return ['It is larger than 16 MB, so its phases and species were not checked.']
@@ -599,7 +633,7 @@ def _mechanism(job,raw,facts):
     known={name.casefold() for name in species}  # Cantera accepts another case when the name stays unique.
     missing=[name for name in job['species'] if name.casefold() not in known]
     if missing:
-        raise ValueError(f"the phase has no species {', '.join(missing)} of CANTERA_SPECIES_NAMES. SU2 stops.")
+        raise ValueError(f"the phase has no species {', '.join(missing)} of CANTERA_SPECIES_NAMES. The solver stops.")
     if not job['species'] and job['count']!=len(species):
         raise ValueError(f'without CANTERA_SPECIES_NAMES all {len(species)} species of the phase are transported. '
                          f'SPECIES_INIT then needs {len(species)-1} values.')

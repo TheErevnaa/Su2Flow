@@ -16,7 +16,7 @@ from .desktop_classic_api import GUARDS, RESERVED, Route, _call, _route
 SUFFIXES = ('.csv', '.xlsx')
 CONFIRM = dict(type='boolean', nullable=False, required_for_action=True, description='Set true to proceed.')
 PATH = ('Table file as a path relative to the project folder, .csv or .xlsx. The first column holds the case names '
-        'and the first row the SU2 keys.')
+        'and the first row the SU2 names.')
 KEPT = 'Set true to proceed. Run folders in SU2Runs are kept.'
 VARIABLES = 'One row per numeric batch parameter: name, min, max, levels and scale. Other parameters keep their value.'
 STATUS = dict(type='object', required=['active', 'total', 'cases'], description='Progress of the last batch.', properties=dict(
@@ -103,7 +103,7 @@ ROUTES = {
     'run.doe.import': (Route('batch', check=_free, notes=dict(variables=VARIABLES, confirm=KEPT)), True),
     'run.user_parameters.get': (Route('batch'), False),
     'run.user_parameters.set': (Route('batch', check=_free, notes=dict(
-        values='SU2 key to value, such as AOA, CFL_ADAPT_PARAM[2] or zone:0/AOA. One value for each name.',
+        values='Key to value, such as AOA, CFL_ADAPT_PARAM[2] or zone:0/AOA. One value for each name.',
         remove='Parameter names to remove. A name that a stored case uses is refused.')), True),
 }
 
@@ -272,7 +272,7 @@ def commands(window):
         dict(type='string'), dict(type='object', required=['name'], properties=dict(
             name=dict(type='string'), parameters=dict(type='object', additionalProperties=dict(type='string'))))])),
         description='Stored cases in run order. Each is a name, or name and parameters as listed.')
-    starts = {**CONFIRM, 'description': 'Set true to start SU2 on this computer.'}
+    starts = {**CONFIRM, 'description': 'Set true to start the solver on this computer.'}
     kept = {**CONFIRM, 'description': KEPT}
     deleted = dict(type='object', properties=dict(deleted=dict(type='array', items=dict(type='string'))),
                    description='Case names taken off the list. Their run folders are kept.')

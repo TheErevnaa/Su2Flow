@@ -190,6 +190,7 @@ class OutputStrip(QObject):
                 self._strip.setStyleSheet(_style())
             except RuntimeError:   # the strip is gone
                 pass
+        self._panes.restyle()
 
     def _fitTabs(self, *_):
         """The tabs keep their whole titles: with the strip beside them the

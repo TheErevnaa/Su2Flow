@@ -28,12 +28,13 @@ COLOUR_CHOICES = (('', 'The graphic field'), ('helicity', 'Helicity (velocity ·
                   ('normalisedHelicity', 'Normalised helicity (rotation sense)'))
 
 
-def colourChoices(stored=''):
+def colourChoices(stored='', field=''):
     """The rows of Colour by. A stored choice stays listed, so it is never changed unseen."""
     from su2flow import desktop_volume
     window = desktop_volume._active()
     planar = window is not None and desktop_volume.dimension(window) == 2
-    return tuple(row for row in COLOUR_CHOICES if not planar or row[0] in ('', stored))
+    return tuple((key, label if key or not field else field) for key, label in COLOUR_CHOICES
+                 if not planar or key in ('', stored))
 
 
 def _fieldOf(codeName: str):
@@ -140,7 +141,13 @@ def _wrapDefinition(gc):
             method.setCurrentIndex(method.findData(METHOD))
             self.widgets['value'].setPlaceholderText('10% of max')
         chosen = self._graphic.renderOptions.get(COLOUR_KEY, '')
-        colour = combo('vortexColourBy', colourChoices(chosen), chosen, self._editor)
+        before = self._graphic.renderOptions.get(FIELD_BEFORE_KEY, '')
+        own = None
+        if before:
+            from su2flow_ui.base.field import getFieldInstance
+            own = getFieldInstance(*before.split('/', 1))
+        field = getattr(own, 'text', '') or getattr(self._graphic, 'fieldDisplayName', '')
+        colour = combo('vortexColourBy', colourChoices(chosen, field), chosen, self._editor)
         colour.setToolTip(self._editor.tr(
             'Colour the vortex surfaces by helicity (velocity · vorticity), or by its normalised form '
             '(+1 / -1: the core turns with / against the flow).'))

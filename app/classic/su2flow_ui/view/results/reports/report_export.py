@@ -18,6 +18,7 @@ from su2flow_ui.commands.results_reports.rows import (  # noqa: F401
     _formatCell, _formatRows, _mdCell, _selectColumns, _selectRows, _unitsFromHeaders, renderExport,
     rowsToCsv, rowsToMarkdown, writeExport)
 from su2flow_ui.core_utils.file_names import withEnding
+from su2flow.unit_label import with_unit
 
 
 def _command(op_id, params):
@@ -130,8 +131,7 @@ class ReportExportDialog(QDialog):
         self._precision = QSpinBox(minimum=1, maximum=16)
         self._precision.setObjectName('precision')
         self._precision.setValue(9)
-        self._precision.setSuffix(self.tr(' significant digits'))
-        form.addRow(self.tr('Numeric precision'), self._precision)
+        form.addRow(with_unit(self.tr('Numeric precision'), self.tr('significant digits')), self._precision)
         layout.addWidget(contentBox)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                    | QDialogButtonBox.StandardButton.Cancel)

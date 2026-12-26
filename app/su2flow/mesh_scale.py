@@ -11,7 +11,7 @@ import weakref
 import numpy as np
 
 INCHES = 12.
-US_FILE = ('The coordinates in this file are those of the mesh divided by 12. SU2_CFD writes them like this with '
+US_FILE = ('The coordinates in this file are those of the mesh divided by 12. The solver writes them like this with '
            'Unit System US. Choose US in the configuration, or load results of this case.')
 
 _feet = {}      # address of a grid -> (reference to it, modification times, grid in feet). VTK objects have no hash.

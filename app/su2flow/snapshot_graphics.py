@@ -17,7 +17,7 @@ def pathlines(quick, window, fields):
     snapshots._velocity_context(window)
     velocity = [f for f in fields if getSolverFieldName(f) == "U"]
     if not velocity:
-        raise ValueError("Pathlines need the SU2 Velocity field.")
+        raise ValueError("Streamlines need the Velocity field.")
     graphic = quick("pathlines", [snapshots.MARKER], velocity)
     graphic.renderOptions[snapshots.SOURCE] = snapshots.identity(window)
     return graphic

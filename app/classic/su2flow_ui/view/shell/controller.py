@@ -718,20 +718,21 @@ class ShellController(QObject):
         self._fitSheetHeight()
 
     def _sheetWidthFor(self, need: int) -> int:
-        """R11.26 RG-118: one width for all Results pages (each used to widen the panel to its own minimum, so it
-        jumped from page to page); leaving Results gives back the width it had before."""
+        """The user's width, or what this page needs while it is open; the next page gets the user's width again.
+        R11.26 RG-118: one width for all Results pages (each used to widen the panel to its own minimum, so it
+        jumped from page to page)."""
         from su2flow_ui.view.shell.viewport_tools import isResultsPage
-        now, kept = self._state.sw, getattr(self, '_widthBeforeResults', None)
-        if isResultsPage(self._lastPage):
-            wide = max(now, RESULTS_SHEET_W)
-            if kept is None:
-                self._widthBeforeResults = (now, wide)
-            return max(wide, need)
-        if kept is not None:
-            self._widthBeforeResults = None
-            if now == kept[1]:                 # not dragged by the user meanwhile
-                now = kept[0]
-        return max(now, need)
+        now = self._state.sw
+        own, given = getattr(self, '_widthBeforePage', None) or (now, now)
+        if now != given:                       # dragged by the user, or another layout
+            own = now
+        results, before = isResultsPage(self._lastPage), getattr(self, '_widthInResults', False)
+        if results:
+            wide = max(now if before else own, RESULTS_SHEET_W, need)
+        else:
+            wide = max(own, need)
+        self._widthInResults, self._widthBeforePage = results, (own, wide)
+        return wide
 
     def _fitSheetHeight(self) -> None:
         """F-01: a floating sheet is as tall as its page needs (the solver caps
@@ -826,11 +827,13 @@ class ShellController(QObject):
         ("SU2Flow — cylinder2D · SU2 8.6.0"), mirroring the window title."""
         from PySide6.QtCore import QCoreApplication, Qt
         from PySide6.QtGui import QResizeEvent
-        from PySide6.QtWidgets import QLabel
+        from PySide6.QtWidgets import QSizePolicy
+        from su2flow_ui.view.widgets.narrow_widgets import ElidedLabel
         bar = getattr(self._window, 'menuBar', None)
         if not callable(bar) or getattr(self, '_menuTitle', None) is not None:
             return
-        label = QLabel(menuBarTitle(self._window.windowTitle()))
+        label = ElidedLabel(menuBarTitle(self._window.windowTitle()))
+        label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         label.setObjectName('shell.menubar.title')
         # colour, padding and size come from base.qss.tmpl (QLabel#shell.menubar.title)
         def show(title):

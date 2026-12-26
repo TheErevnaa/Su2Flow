@@ -63,7 +63,7 @@ DEFAULTS = {
     POINT_SIZE: 3.0, SPECULAR: 0.0, SPECULAR_POWER: 20.0, SPECULAR_COLOR: '#ffffff',
     FE_ANGLE: 30.0, FE_COLOR: '#000000', FE_WIDTH: 2.0,
     NORMALS_SCALE: 0.05, NORMALS_MAX: 2000,
-    LIC_STEPS: 40, LIC_STEP_SIZE: 0.4, LIC_CONTRAST: 'off', LIC_INTENSITY: 0.8,
+    LIC_STEPS: 40, LIC_STEP_SIZE: 0.4, LIC_CONTRAST: 'off', LIC_INTENSITY: 0.3,
 }
 
 
@@ -275,7 +275,7 @@ class LicConfig:
     stepSize: float = 0.4
     contrast: str = 'off'
     enhanced: bool = True
-    intensity: float = 0.8
+    intensity: float = 0.3
 
     @classmethod
     def fromProps(cls, props) -> 'LicConfig':
@@ -296,6 +296,59 @@ def _vectorArrays(attrs):
         if a is not None and a.GetNumberOfComponents() == 3 and a.GetName():
             names.append(a.GetName())
     return names
+
+
+#: the strength a graphic was drawn with that was saved without one
+LIC_SAVED_INTENSITY = 0.8
+
+
+def pinSavedLic(props) -> None:
+    """A stored graphic with streaks and without a strength keeps the one it was drawn with."""
+    if P.getBool(props, LIC_ON) and LIC_INTENSITY not in props:
+        props[LIC_INTENSITY] = str(LIC_SAVED_INTENSITY)
+
+
+def startLic(props, now=()) -> None:
+    """Streaks that are switched on get the start strength, so that it is stored with them.
+    ``now`` holds the values before the change."""
+    if P.getBool(props, LIC_ON) and LIC_INTENSITY not in props and LIC_INTENSITY not in now:
+        props[LIC_INTENSITY] = str(DEFAULTS[LIC_INTENSITY])
+
+
+def interpolateColours(mapper, banded: bool = False) -> None:
+    """Smooth colours between the points. The LIC mapper cannot do that: it then draws the
+    whole surface in the lowest colour, so its colours are mapped at the points."""
+    mapper.SetInterpolateScalarsBeforeMapping(0 if banded or isLicMapper(mapper) else 1)
+
+
+def withMadeVelocity(data):
+    """``data`` with a Velocity made from momentum and density when it holds none and both are there."""
+    if data is None or {'Velocity', 'U'} & set(_vectorArrays(data.GetPointData()) + _vectorArrays(data.GetCellData())):
+        return data
+    try:
+        from su2flow.graphic_vectors import velocity_of
+    except ImportError:
+        return data
+    values = velocity_of(data)
+    if values is None:
+        return data
+    import numpy as np
+    from vtkmodules.util.numpy_support import numpy_to_vtk
+    out = data.NewInstance()
+    out.ShallowCopy(data)
+    array = numpy_to_vtk(np.nan_to_num(np.asarray(values, dtype=float)), deep=True)
+    array.SetName('Velocity')
+    out.GetPointData().AddArray(array)
+    return out
+
+
+def licFollows(data, wanted: str = '') -> str:
+    """The vector the streaks follow when it is neither the ``wanted`` one nor Velocity, else ''.
+    'Velocity' when a vector was asked for that the surface does not hold."""
+    used = licVectorField(withMadeVelocity(data), wanted)
+    if used in ('Velocity', 'U'):
+        return 'Velocity' if wanted and wanted not in ('Velocity', 'U') else ''
+    return '' if used == wanted else used
 
 
 def licVectorField(data, wanted: str = '') -> str:
@@ -353,6 +406,7 @@ def configureLic(mapper, cfg: LicConfig, field: str) -> None:
                             'color': I.ENHANCE_CONTRAST_COLOR,
                             'both': I.ENHANCE_CONTRAST_BOTH}[cfg.contrast])
     lic.SetLICIntensity(float(cfg.intensity))
+    interpolateColours(mapper)
 
 
 def swapMapper(old, new):

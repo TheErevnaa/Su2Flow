@@ -19,7 +19,7 @@ def review(case,mode,needs,errors,warnings):
     selected="additional input" in needs.get(TARGET,())
     if not active:
         if selected:
-            warnings.append("TargetEA.dat selected but EQUIV_AREA is off. SU2 will not evaluate equivalent area.")
+            warnings.append("TargetEA.dat selected but EQUIV_AREA is off. The solver will not evaluate equivalent area.")
         return None
     for name in needs:
         if PurePosixPath(name).name.casefold()==TARGET.casefold() and name!=TARGET:
@@ -27,14 +27,14 @@ def review(case,mode,needs,errors,warnings):
     if TARGET in needs and not selected:
         errors.append("EQUIV_AREA / TargetEA.dat conflicts with another input. Select the target explicitly in Additional files.")
     if selected:
-        warnings.append("EQUIV_AREA / TargetEA.dat selected. SU2 uses rows and azimuth columns by position without "
+        warnings.append("EQUIV_AREA / TargetEA.dat selected. The solver uses rows and azimuth columns by position without "
                         "interpolation. The package and staged run check the selected file against the initial mesh.")
     else:
-        warnings.append("EQUIV_AREA / No TargetEA.dat selected. SU2 uses a zero target. To compare a target, "
+        warnings.append("EQUIV_AREA / No TargetEA.dat selected. The solver uses a zero target. To compare a target, "
                         "add TargetEA.dat in Additional files using the matching Equivalent_Area.dat layout.")
     if mode=="optimization":
         if not selected:
-            warnings.append("The SU2 8.6.0 adjoint driver can request TARGET_EA even when the direct solver uses "
+            warnings.append("The adjoint driver can request TARGET_EA even when the direct solver uses "
                             "zero targets. Supply a complete explicit zero matrix for a zero-target optimization.")
         else:
             warnings.append("Verify that the near-field stations remain fixed during design changes.")
@@ -166,7 +166,7 @@ def attach(report,spec,open_input):
         for scope,settings in audit["zones"].items():
             entry=spec.get("zones",{}).get(scope,spec)
             if not entry.get("mesh"):
-                raise ValueError("Cannot verify positional targets without a native SU2 mesh.")
+                raise ValueError("Cannot verify positional targets without a mesh.")
             with open_input(entry["mesh"]) as raw, TextIOWrapper(raw,encoding="utf-8-sig") as stream:
                 zones=_parse_su2_lines(stream,boundary_only=True).zones
             index=0 if len(zones)==1 else int(scope.split(":")[1])
@@ -175,7 +175,7 @@ def attach(report,spec,open_input):
                 raise ValueError(f"Expected {len(x)} stations and {len(angles)} area columns plus the coordinate.")
             _check_header(header,angles,settings,report["warnings"])
             if not np.allclose(table[:,0],x,rtol=1e-6,atol=1e-10):
-                raise ValueError("Station coordinates differ from the initial mesh. SU2 reads targets by row and does not interpolate.")
+                raise ValueError("Station coordinates differ from the initial mesh. The solver reads targets by row and does not interpolate.")
             settings.update(stations=len(x),azimuth_deg=angles)
         audit.update(state="checked",sha256=report["sha256"][TARGET])
     except (ValueError,IndexError,KeyError,OverflowError) as exc:

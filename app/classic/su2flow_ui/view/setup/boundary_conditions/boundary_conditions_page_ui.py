@@ -77,12 +77,6 @@ class Ui_BoundaryConditionsPage(object):
 
         self.horizontalLayout.addWidget(self.copy)
 
-        self.customBC = QPushButton(self.widget)
-        self.customBC.setObjectName(u"customBC")
-        self.customBC.setEnabled(False)
-
-        self.horizontalLayout.addWidget(self.customBC)
-
         self.changeType = QPushButton(self.widget)
         self.changeType.setObjectName(u"changeType")
         self.changeType.setEnabled(False)
@@ -114,10 +108,9 @@ class Ui_BoundaryConditionsPage(object):
         self.title.setText(QCoreApplication.translate("BoundaryConditionsPage", u"Boundary Conditions", None))
         self.filter.setPlaceholderText(QCoreApplication.translate("BoundaryConditionsPage", u"Filter boundaries", None))
         self.copy.setText(QCoreApplication.translate("BoundaryConditionsPage", u"Copy", None))
-        self.customBC.setText(QCoreApplication.translate("BoundaryConditionsPage", u"Python BC...", None))
         self.changeType.setText(QCoreApplication.translate("BoundaryConditionsPage", u"Change Type...", None))
 #if QT_CONFIG(tooltip)
-        self.changeType.setToolTip(QCoreApplication.translate("BoundaryConditionsPage", u"Choose another SU2 condition (also available via right-click)", None))
+        self.changeType.setToolTip(QCoreApplication.translate("BoundaryConditionsPage", u"Choose another boundary condition (also available via right-click)", None))
 #endif // QT_CONFIG(tooltip)
         self.edit.setText(QCoreApplication.translate("BoundaryConditionsPage", u"&Edit", None))
     # retranslateUi

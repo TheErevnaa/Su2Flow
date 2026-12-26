@@ -26,29 +26,6 @@ class Ui_BoundaryWidget(object):
         self.horizontalLayout_2 = QHBoxLayout(BoundaryWidget)
         self.horizontalLayout_2.setObjectName(u"horizontalLayout_2")
         self.horizontalLayout_2.setContentsMargins(-1, 1, -1, 1)
-        self.widget_2 = QWidget(BoundaryWidget)
-        self.widget_2.setObjectName(u"widget_2")
-        self.widget_2.setMinimumSize(QSize(32, 32))
-        self.widget_2.setMaximumSize(QSize(32, 32))
-        self.horizontalLayout_3 = QHBoxLayout(self.widget_2)
-        self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
-        self.horizontalLayout_3.setContentsMargins(0, 2, 0, 0)
-        self.tag = QLabel(self.widget_2)
-        self.tag.setObjectName(u"tag")
-        sizePolicy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        sizePolicy.setHorizontalStretch(0)
-        sizePolicy.setVerticalStretch(0)
-        sizePolicy.setHeightForWidth(self.tag.sizePolicy().hasHeightForWidth())
-        self.tag.setSizePolicy(sizePolicy)
-        self.tag.setMinimumSize(QSize(24, 24))
-        self.tag.setMaximumSize(QSize(24, 24))
-        self.tag.setProperty(u"role", u"chip")
-
-        self.horizontalLayout_3.addWidget(self.tag)
-
-
-        self.horizontalLayout_2.addWidget(self.widget_2)
-
         self.widget = QWidget(BoundaryWidget)
         self.widget.setObjectName(u"widget")
         self.verticalLayout = QVBoxLayout(self.widget)
@@ -77,7 +54,6 @@ class Ui_BoundaryWidget(object):
 
     def retranslateUi(self, BoundaryWidget):
         BoundaryWidget.setWindowTitle(QCoreApplication.translate("BoundaryWidget", u"Form", None))
-        self.tag.setText("")
         self.name.setProperty(u"role", QCoreApplication.translate("BoundaryWidget", u"heading", None))
         self.name.setText(QCoreApplication.translate("BoundaryWidget", u"TextLabel", None))
         self.type.setText(QCoreApplication.translate("BoundaryWidget", u"TextLabel", None))

@@ -1,11 +1,13 @@
 """Units of SU2 Point, Surface, Volume and function report values.
 
 The run that wrote the result decides, see run_units. Time steps, zones and runs in
-US units are covered. A nondimensional or unknown run gives no unit and a note."""
+US units are covered. An unknown run gives no unit and a note. Values of a scaled run are
+multiplied by their reference, see scaled_results."""
 
 from copy import deepcopy
 import math
 
+from . import scaled_results
 from .operating import energy
 from .quantity_flow_units import verified_case
 from .run_units import AVERAGED, FLOW, NOT_PROVEN, SCALED, US, RunCase, Unknown, field_unit, run_of, system
@@ -50,13 +52,32 @@ _OVER_VOLUME = {"Pa": ("Pa·m³", "Pa·m²"), "kg/m³": ("kg", "kg/m"),
 _FUNCTION_ARRAYS = {"Q": "Q_Criterion", "vorticity": "Vorticity", "wallHeatFlux": "Heat_Flux"}
 
 
+class Unit(str):
+    """A unit with what the stored number is multiplied by. Plain text has 1."""
+    factor = 1.0
+
+    def __new__(cls, text, factor=1.0):
+        unit = super().__new__(cls, text)
+        unit.factor = factor
+        return unit
+
+
+def _like(unit, source):
+    """The factor of ``source`` on the unit of its integral."""
+    factor = getattr(source, "factor", 1.0)
+    return Unit(unit, factor) if unit and factor != 1.0 else unit
+
+
 def _settings(window, region=None, notes=None):
     """The checked steady SI job, else the run that wrote the result, else None and a note."""
     case = verified_case(window)
     if case is not None:
         return case
     try:
-        return run_of(window, region).case
+        run = run_of(window, region)
+        case = RunCase(run.case.source, run.case.scope)
+        case.run, case.dimension = run, scaled_results.dimension(window)
+        return case
     except Unknown as exc:
         _reason(notes, str(exc))
         return None
@@ -75,8 +96,40 @@ def _recorded(case, name, notes):
     try:
         return field_unit(case, name)
     except Unknown as exc:
-        _reason(notes, str(exc))
+        why = str(exc)
+        if system(case) == SCALED and getattr(case, "run", None) is not None:
+            try:
+                found = scaled_results.of_run(case.run, case.dimension, name)
+                _reason(notes, found.note)
+                if found.unit != found.stored:
+                    return Unit(found.unit, found.factor)
+                return ""       # the stored numbers are shown, and the note says what they are
+            except Unknown as other:
+                why = str(other)
+        _reason(notes, why)
         return ""
+
+
+def scaled(result, series, uniform=False, profile=False):
+    """The rows of a time table as the values of the result are shown. ``uniform``: every column is the same value of
+    another surface. ``profile``: the columns are those of the result, after the time."""
+    factors = getattr(result, "_su2_factors", None)
+    if not factors:
+        return series
+    out = []
+    for row in series:
+        row = list(row)
+        if uniform:
+            columns = dict.fromkeys(range(1, len(row)), next(iter(factors.values())))
+        elif profile:
+            columns = {j + 1: factor for (_, j), factor in factors.items()}
+        else:
+            columns = {len(row) - len(result.rows) + i: factor for (i, _), factor in factors.items()}
+        for j, factor in columns.items():
+            if isinstance(row[j], (float, int)):
+                row[j] *= factor
+        out.append(row)
+    return out
 
 
 def row_units(result):
@@ -107,11 +160,19 @@ def _reduced(unit, operation, physical):
     if operation in SAME_UNIT:
         return unit
     if operation == "volumeIntegral" and unit in _OVER_VOLUME:
-        return _OVER_VOLUME[unit][not physical]
+        return _like(_OVER_VOLUME[unit][not physical], unit)
     return ""
 
 
 def _present(qc, result, measures, labels, summary, mixed):
+    factors = {(i, j): unit.factor for i, j, unit, _ in measures if getattr(unit, "factor", 1.0) != 1.0}
+    if factors:
+        result._su2_factors = factors
+        result.rows = [list(row) for row in result.rows]        # the caller may keep them for its time table
+        for (i, j), factor in factors.items():
+            if isinstance(result.rows[i][j], (float, int)):
+                result.rows[i][j] *= factor
+    measures = [(i, j, str(unit), delta) for i, j, unit, delta in measures]
     result._su2_measures = measures
     result._su2_format = (labels, summary, mixed)
     parts = []
@@ -128,12 +189,12 @@ def _present(qc, result, measures, labels, summary, mixed):
         result.lastValue = " · ".join(parts)
 
 
-def _note(result, units, case):
-    result.notes.append("Field units from the settings of the SU2 8.6.0 run that wrote this result."
+def _note(result, units, case, arrays=None):
+    result.notes.append("Field units from the settings of the run that wrote this result."
                         if isinstance(case, RunCase) else
-                        "Field units verified against the matching steady SU2 8.6.0 job.")
-    if {"Pa", "psf"} & set(units):
-        result.notes.append("Pressure retains the SU2 solution datum. No reference pressure is added.")
+                        "Field units verified against the matching steady job.")
+    if {"Pa", "psf"} & set(units) and (arrays is None or any("Pressure" in a for a in arrays)):
+        result.notes.append("Pressure is shown as the solver wrote it. No reference pressure is added.")
     if any(delta and unit == "K" for _, _, unit, delta in result._su2_measures):
         result.notes.append("Temperature deviations use interval scales without an absolute offset.")
 
@@ -185,7 +246,11 @@ def columns(qc, window, result, grid, leading, tokens, region=None):
         return
     recorded = isinstance(case, RunCase)
     timed = not recorded or (system(case) != SCALED and str(case.value("SOLVER")) in FLOW)
-    leading = [{"m": _length(case), "s": "s" if timed else ""}.get(unit, unit) for unit in leading]
+    second = "s" if timed else ""
+    if not timed and getattr(case, "run", None) is not None and str(case.value("SOLVER")) in FLOW:
+        found = scaled_results.answer(case.run, case.dimension, "s")
+        second = Unit("s", found.factor) if found.unit == "s" else ""
+    leading = [{"m": _length(case), "s": second}.get(unit, unit) for unit in leading]
     fields = []
     for token in tokens:
         if token in ("U", "Velocity", "SU2:Velocity:"):  # Streamlines write three component columns.
@@ -202,7 +267,7 @@ def columns(qc, window, result, grid, leading, tokens, region=None):
         _note(result, fields, case)
 
 
-def surface(qc, window, result, grid, token, operation, label, region=None):
+def surface(qc, window, result, grid, token, operation, label, region=None, totalled=True):
     """Select numeric rows explicitly so marker text cannot set conversion rules."""
     if operation not in SAME_UNIT | {
         "areaWeightedAverage", "massWeightedAverage", "absMassWeightedAverage",
@@ -224,8 +289,10 @@ def surface(qc, window, result, grid, token, operation, label, region=None):
             return
         from .quantity_flux import _zone
         planar = _zone(window, region).ndime == 2 and not case.get("AXISYMMETRIC").value
-        unit = {"Pa": ("N", "N/m"), "psf": ("lbf", "lbf/ft")}[source][planar]
-        label = "Scalar pressure area integral"
+        unit = _like({"Pa": ("N", "N/m"), "psf": ("lbf", "lbf/ft")}[source][planar], source)
+        from .field_names import integral
+        array = resolve_field(grid, token)[0].GetName()
+        label = "Scalar " + integral(array, getattr(case, "case", case)).replace("Integral of ", "area integral of ")
         result.notes.append("This scalar integral includes no normal projection or viscous traction.")
     elif operation == "stdDev":
         label = "Standard deviation of " + label
@@ -237,8 +304,8 @@ def surface(qc, window, result, grid, token, operation, label, region=None):
         (i, 1, unit, operation == "stdDev" or i in drops)
         for i, row in enumerate(result.rows) if isinstance(row[1], (float, int))
     ]
-    _present(qc, result, measures, [label] * len(result.rows), (last,), False)
-    _note(result, [source], case)
+    _present(qc, result, measures, [label] * len(result.rows), (last,) if totalled else (), False)
+    _note(result, [source], case, [resolve_field(grid, token)[0].GetName()])
 
 
 def volume(qc, window, result, grid, token, operation, cell, basis, label, selection=None, region=None):
@@ -258,7 +325,8 @@ def volume(qc, window, result, grid, token, operation, cell, basis, label, selec
             return
         if operation == "volumeIntegral":
             if source in ("Pa", "psf"):
-                label = "Pressure integral" if physical else "Pressure integral per unit depth"
+                from .field_names import integral
+                label = integral(resolve_field(grid, token)[0].GetName()) + ("" if physical else " per unit depth")
             else:
                 label = "Total mass" if physical else "Mass per unit depth"
         elif operation == "stdDev":
@@ -275,7 +343,7 @@ def volume(qc, window, result, grid, token, operation, cell, basis, label, selec
         units[index] = unit or units[index]
         measures = [(i, 1, u, i == index and operation == "stdDev") for i, u in enumerate(units)]
         _present(qc, result, measures, labels, (index,), True)
-    _note(result, [source], case)
+    _note(result, [source], case, [resolve_field(grid, token)[0].GetName()])
 
 
 def convert(qc, native, target):

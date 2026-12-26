@@ -4,7 +4,7 @@ SU2 8.6.0 keeps one fluid, mixture or solid per configuration file, so there is 
 """
 from core.su2model.navigation import group_visible, page_visible, panel_visible
 
-from . import fluid_models, liquid_properties, solid_materials, solution_properties, transport
+from . import fluid_models, material_offers, solution_properties, transport
 from . import user_materials_case, user_materials_transfer as transfer
 from .material_review import write_values
 from .selection import selection
@@ -13,8 +13,6 @@ from .user_materials_dialog import FIRST, entries, open_import
 GROUPS = ('fluid_model', 'ideal_gas', 'real_gas', 'density', 'specific_heat', 'viscosity', 'conductivity', 'solid',
           'operating_pressure', 'coolprop', 'data_driven', 'knowles')
 CHOICES = ('FLUID_MODEL', 'MATERIAL_MODEL')
-TRANSPORT = {'CONSTANT_VISCOSITY': 'Viscosity', 'SUTHERLAND': 'Sutherland viscosity', 'POLYNOMIAL_VISCOSITY': 'Viscosity polynomial',
-             'CONSTANT_CONDUCTIVITY': 'Conductivity', 'POLYNOMIAL_CONDUCTIVITY': 'Conductivity polynomial'}
 
 
 def document():
@@ -26,7 +24,7 @@ def scopes(session):
     """Configurations that hold a material: name and scope."""
     found = [(name, ident) for ident, name in session.zones().items() if rows(session, ident)[1]]
     own = rows(session, 'master')[1] and str(session.case.get('SOLVER').value) not in ('None', 'NONE', 'MULTIPHYSICS')
-    return ([('Material' if not found else 'Master', 'master')] if own or not found else [])+found
+    return ([('Material' if not found else 'Whole case', 'master')] if own or not found else [])+found
 
 
 def _text(value):
@@ -54,10 +52,30 @@ def _filled(case, scope, key, us):
 
 
 def used(case, key, scope):
-    """The value belongs to the chosen viscosity, conductivity or fluid model."""
+    """The value belongs to the chosen viscosity, conductivity or fluid model, or the file sets it."""
+    return case.is_set(key, scope) or model_reads(case, key, scope)
+
+
+def idle(case, key, scope):
+    """The fluid model does not read this value. Settings with a rule of their own are judged by their rule."""
+    from .setting_support import BY_KEY
+    return key not in BY_KEY and not model_reads(case, key, scope) and not solver_reads(case, key, scope)
+
+
+def solver_reads(case, key, scope):
+    """SU2 reads the value outside the material model, so it must stay in More settings."""
+    from .boundary_support import COMPRESSIBLE, DG, DG_VISCOUS, NEMO_VISCOUS, VISCOUS
     get = lambda name: str(case.get(name, scope).value)
-    if case.is_set(key, scope):
-        return True
+    solver = get('SOLVER')
+    if key in ('GAMMA_VALUE', 'GAS_CONSTANT'):          # CEulerSolver.cpp 111 and 1075: with every fluid model
+        return solver in (*COMPRESSIBLE, *DG)
+    if key == 'PRANDTL_LAM':                            # CNSSolver.cpp 816, CFEM_DG_NSSolver.cpp 112, CNEMONSSolver.cpp 43
+        return solver in (*VISCOUS, *DG_VISCOUS, *NEMO_VISCOUS)
+    return False
+
+
+def model_reads(case, key, scope):
+    get = lambda name: str(case.get(name, scope).value)
     if get('SOLVER') == 'HEAT_EQUATION':
         return key != 'PRANDTL_LAM'
     if key in ('CRITICAL_TEMPERATURE', 'CRITICAL_PRESSURE', 'CRITICAL_DENSITY', 'ACENTRIC_FACTOR'):
@@ -90,10 +108,10 @@ def rows(session, scope):
             value = case.get(entry.key, scope)
             spec = session.schema.get(entry.key)
             empty = value.value in (None, '', [], ())
-            text = 'SU2 default' if empty else _text(value.value)
+            text = 'Default' if empty else _text(value.value)
             if empty:                          # the number that SU2 fills in, when it has one
                 text = _filled(case, scope, entry.key, us) or text
-                empty = text == 'SU2 default'
+                empty = text == 'Default'
             if entry.key in fixed:             # STANDARD_AIR has its own values
                 text, empty = _text(fixed[entry.key]), False
             if entry.key == 'FLUID_MODEL':     # SU2 replaces it when the density is constant
@@ -106,57 +124,31 @@ def rows(session, scope):
     return kind, found
 
 
-def open_first(group):
-    """Open the group with the main material setting: the solid, the fluid model or the density."""
-    from PySide6.QtWidgets import QWidget
-    from su2flow_ui.view.widgets.collapsible_group import CollapsibleGroup
-    from .keep_place import area_of, show
-    if group.container is None:
-        return
-    for key in ('MATERIAL_DENSITY', 'FLUID_MODEL', 'INC_DENSITY_MODEL', 'INC_DENSITY_INIT'):
-        row = group.container.findChild(QWidget, 'su2_'+key)
-        node = row
-        while node is not None and node is not group:
-            node = node.parentWidget()
-            if isinstance(node, CollapsibleGroup) and node is not group:
-                node.setCollapsed(False)
-                area = area_of(group)
-                if area is not None:
-                    show(area, row)
-                return
+def imports(session, scope):
+    """Every single library import: title, object name, group -> open, and why SU2 cannot use it now, or an empty text."""
+    found = []
+
+    def run(model):
+        if model == 'solution':
+            return lambda group: group.import_solution(scope)
+        if model == 'FLUID_MIXTURE':
+            return lambda group: group.import_fluid(scope, None)
+        if model in fluid_models.FIELDS and model != 'CONSTANT_DENSITY':
+            return lambda group: group.import_fluid(scope, model)
+        known = {'INC_IDEAL_GAS_POLY': 'cp', 'SOLID': 'solid', 'ELASTICITY': 'solid'}.get(model, model)
+        return lambda group: group.import_material(scope, known)
+    for row in material_offers.imports(session, scope):
+        found.append((row['title']+'…', row['name'], run(row['model']), row['reason']))
+    names = [m for keys in FIRST.values() for m in keys if m in transfer.available(session, scope)]
+    own = bool(entries())
+    found.append(('My library…', 'user', lambda group: open_import(group, scope, names[0]),
+                  '' if names and own else 'You have not saved a material yet.' if not own else 'These models take no saved material.'))
+    return found
 
 
 def offers(session, scope):
-    """Library imports for the settings that act now: title, object name, group -> open."""
-    case, active = session.case, session.active.get(scope, ())
-    found = []
-
-    def library(title, name, model):
-        found.append((title, name, lambda group: group.import_material(scope, model)))
-    for model, title in TRANSPORT.items():
-        if transport.applicable(session, scope, model):
-            library(title+'…', transport.MODELS[model][0], model)
-    if 'INC_DENSITY_INIT' in active:
-        if liquid_properties.compatible(case, scope):
-            library('Liquid density and Cp…', 'liquid', 'liquid')
-        if solution_properties.available(session, scope):
-            found.append(('Solution or humid air…', 'solution', lambda group: group.import_solution(scope)))
-    if 'MATERIAL_DENSITY' in active and solid_materials.applicable(session, scope):
-        library('Solid thermal properties…', 'solid', 'solid')
-    if solid_materials.structural(session, scope):
-        library('Solid elastic properties…', 'solid', 'solid')
-    if 'CP_POLYCOEFFS' in active:
-        library('Heat capacity polynomial…', 'cp', 'cp')
-    if 'MOLECULAR_WEIGHT' in active and case.get('FLUID_MODEL', scope).value == 'FLUID_MIXTURE':
-        found.append(('Mixture species…', 'mixture', lambda group: group.import_fluid(scope, None)))
-    model = fluid_models.model_for(case, scope)
-    for model, title in ((model, 'Gas model constants…'), ('CONSTANT_PRANDTL', 'Prandtl number…')):
-        if model and fluid_models.applicable(session, scope, model):
-            found.append((title, 'fluid_'+model, lambda group, m=model: group.import_fluid(scope, m)))
-    names = [m for keys in FIRST.values() for m in keys if m in transfer.available(session, scope)]
-    if names and entries():
-        found.append(('My library…', 'user', lambda group: open_import(group, scope, names[0])))
-    return found
+    """The library imports that can be used now: title, object name, group -> open."""
+    return [row[:3] for row in imports(session, scope) if not row[3]]
 
 
 def phases(session, scope):
@@ -210,7 +202,7 @@ def fitted(session, scope, prop, result):
         values = {key: float(c[0])}
     elif result.form == 'polynomial':
         if len(c) > 5:
-            raise ValueError('SU2 8.6.0 takes five polynomial coefficients.')
+            raise ValueError('The solver takes five polynomial coefficients.')
         values = {POWERS[prop]: [float(v) for v in c]+[0.]*(5-len(c))}
     elif result.form == 'sutherland':
         at = state or 273.15
@@ -223,7 +215,7 @@ def fitted(session, scope, prop, result):
             raise ValueError('The fitted density is not positive at the initial temperature.')
         values = {'INC_DENSITY_INIT': rho, 'THERMAL_EXPANSION_COEFF': c['beta']*c['rho0']/rho}
     else:
-        raise ValueError(f'SU2 8.6.0 has no {result.form} model.')
+        raise ValueError(f'The solver has no {result.form} model.')
     for key in values:
         current = case.get(key, scope).value
         if key not in POWERS.values() and isinstance(current, (list, tuple)) and len(current) > 1:
@@ -242,7 +234,7 @@ def refusal(session, scope, result):
     if state is None or not low <= state <= high:
         at = 'has no' if state is None else f'uses {state:g} K as'
         return (f'The data cover {low:g} to {high:g} K. The case {at} initial or freestream temperature. '
-                'Fit data that cover it, or type the value in SU2 settings.')
+                'Fit data that cover it, or type the value under More settings.')
     return ''
 
 

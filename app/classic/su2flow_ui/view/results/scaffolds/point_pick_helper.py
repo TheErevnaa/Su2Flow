@@ -169,5 +169,6 @@ class PointPickController(QObject):
             actor.GetProperty().SetColor(1.0, .72, .05)
             actor.GetProperty().SetOpacity(.95)
             actor.PickableOff()
-            actors.append(actor)
+            from widgets.rendering.tool_marks import mark
+            actors.append(mark(actor))
         service.layers.replace(self._markerOwner, actors)

@@ -7,9 +7,6 @@ before ``install`` need neither a window nor the base.
 import logging
 import math
 
-from PySide6.QtCore import QEvent, QObject
-from PySide6.QtWidgets import QComboBox, QToolTip
-
 logger = logging.getLogger(__name__)
 
 REACH_PX = 6.           # how far a click may miss a line
@@ -228,7 +225,8 @@ def install_outline():
 
     def with_lines(actors):
         from su2flow_ui.mesh.mesh_model import isMeshPart
-        actors = list(actors)
+        from .flat_sheets import is_sheet
+        actors = [actor for actor in actors if not is_sheet(actor)]     # the lines alone are the outline
         found = surfaces(actors)
         return found or [data for data in map(surface_of, filter(isMeshPart, actors)) if only_lines(data)]
 
@@ -248,10 +246,20 @@ def install_first_view():
 
     def direction(infos):
         # The mesh is drawn before window.su2_geometry is set, so the surfaces decide.
-        axis = flat_axis(info.dataSet for info in infos.values())
+        from .flat_sheets import boundaries
+        axis = flat_axis(info.dataSet for info in boundaries(infos).values())
         return original(infos) if axis is None else base.FACE_ON[axis]
     direction.su2_flat = True
     base.firstDirection = direction
+    show = base.showFirst
+
+    def show_first(view, infos):
+        from su2flow import view_names
+        shown = show(view, infos)
+        if infos:
+            view_names.set_flat(view, flat_axis(info.dataSet for info in infos.values()))
+        return shown
+    base.showFirst = show_first
 
 
 def install_clicks():
@@ -273,7 +281,7 @@ def install_clicks():
             return refined(widget._renderer, x, y, hit, flat_case(), props[0] if props else None,
                            mesh_model.isMeshPart)
         except Exception:                       # the exact pick still stands
-            logger.warning('The click was not refined for the SU2 mesh.', exc_info=True)
+            logger.warning('The click was not refined for the mesh.', exc_info=True)
             return hit
     pick.su2_flat = True
     RenderingWidget.pickActor = pick
@@ -292,39 +300,6 @@ def install_clicks():
             actor.GetProperty().SetLineWidth(1)
     mesh_model._applyHighlight = mark
     mesh_model._applySurfaceMode = unmark
-
-
-MODE_TIP = ('A 2D mesh is drawn as the lines of its boundaries, so Surface and Surface With Edges look the same. '
-            'The edges of the cells appear with a result field.')
-
-
-class ModeTip(QObject):
-    """The display mode and its open list say why the edges do not show. The stored tooltip stays as it is."""
-    def __init__(self, combo):
-        super().__init__(combo)
-        self.combo = combo
-        combo.installEventFilter(self)
-        combo.view().viewport().installEventFilter(self)
-
-    def eventFilter(self, _widget, event):
-        if event.type() != QEvent.Type.ToolTip or not flat_case():
-            return False
-        QToolTip.showText(event.globalPos(), MODE_TIP + '\n' + self.combo.toolTip(), self.combo)
-        return True
-
-
-def install_display_mode():
-    from su2flow_ui.view.shell.viewport_chrome import ViewportChrome
-    shrink = ViewportChrome._shrinkCombo
-    if getattr(shrink, 'su2_flat', False):
-        return
-
-    def adopt(chrome, combo):
-        shrink(chrome, combo)
-        if isinstance(combo, QComboBox) and not hasattr(combo, 'su2_mode_tip'):
-            combo.su2_mode_tip = ModeTip(combo)
-    adopt.su2_flat = True
-    ViewportChrome._shrinkCombo = adopt
 
 
 def install_handles():
@@ -381,8 +356,10 @@ def readable_lines(actors, is_wall, colour, own=()):
     """Draw the walls that are lines in ``colour``. ``own`` are the colours that may be replaced: a mark stays."""
     def near(a, b):
         return all(abs(x - y) < 1e-3 for x, y in zip(a, b))
+    from .flat_sheets import is_sheet
     for actor in actors:
-        if is_wall(actor) and only_lines(surface_of(actor)):
+        if is_wall(actor) and (only_lines(surface_of(actor)) or
+                               is_sheet(actor) and actor.GetProperty().GetRepresentation() != 2):
             prop = actor.GetProperty()
             if not near(prop.GetColor(), colour) and any(near(prop.GetColor(), c) for c in own):
                 prop.SetColor(*colour)
@@ -456,6 +433,5 @@ def install():
     install_line_colour()
     install_colour_width()
     install_handles()
-    install_display_mode()
     from . import planar_features
     planar_features.install()

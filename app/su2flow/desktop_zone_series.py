@@ -9,7 +9,7 @@ from .desktop_zone_results import import_timeline,motion_option
 from .import_dialog import ImportDialog,show
 from .series import time_key
 
-INDEXES='SU2 (*.vtm *.pvd *.series *.dat *.vtk *.vtu *.pvtu *.szplt)'
+INDEXES='Result files (*.vtm *.pvd *.series *.dat *.vtk *.vtu *.pvtu *.szplt)'
 
 
 class ZoneTimes(ImportDialog):
@@ -18,7 +18,7 @@ class ZoneTimes(ImportDialog):
         self.host=window
         self.geometry=window.su2_geometry
         self.names=list(window.su2_blocks)
-        self.setWindowTitle('SU2 solution times')
+        self.setWindowTitle('Result times')
         self.resize(900,400)
         layout=QVBoxLayout(self)
         layout.addWidget(QLabel('Choose one file per zone for each time. Frames load on demand within a memory budget.',wordWrap=True))
@@ -40,7 +40,7 @@ class ZoneTimes(ImportDialog):
         sources=QHBoxLayout()
         for label,fn,tip in [
                 ('Add index files…',self.add_files,'Fill rows from .vtm, .pvd or .series files, or from the zone files '
-                 'of one run. Set Interval to the SU2 time step when the files record no time.'),
+                 'of one run. Set Interval to the time step when the files record no time.'),
                 ('Join restarted runs…',self.join_runs,'Fill the rows from several runs. A restarted run replaces '
                  'the older frames from its first file onward.')]:
             button=QPushButton(label)
@@ -88,15 +88,15 @@ class ZoneTimes(ImportDialog):
                 self.table.setCurrentCell(row,col)
                 break
         path,_=QFileDialog.getOpenFileName(self,f'Solution for {name}',button.toolTip() or start_folder(self.host),
-                                           'SU2 (*.dat *.csv *.vtk *.vtu *.pvtu *.szplt)')
+                                           'Result files (*.dat *.csv *.vtk *.vtu *.pvtu *.szplt)')
         if path:
             button.setText(Path(path).name)
             button.setToolTip(path)
             button.setProperty('path',path)
-            from .external_volume import suggested_time
+            from .run_times import suggested
             time=self.table.item(row,0)
             if not time.text().strip():
-                time.setText(suggested_time(path))
+                time.setText(suggested(path))
 
     def place(self,rows):
         """Append rows [(time text, {zone index: path})]. Untouched rows are dropped."""
@@ -120,7 +120,10 @@ class ZoneTimes(ImportDialog):
         if not paths:
             return
         try:
-            from .series_index import rows
+            from .run_times import interval
+            from .series_index import SUFFIXES,rows
+            if not self.step.text().strip() and not any(Path(p).suffix.lower() in SUFFIXES for p in paths):
+                self.step.setText(interval(paths[0]))
             found=rows(paths,len(self.names),self.step.text().strip())
         except (ArithmeticError,OSError,ValueError) as exc:
             self.note.setText(shown(exc))

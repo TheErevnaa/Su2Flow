@@ -142,10 +142,14 @@ def _html(doc, qdoc):
                 h.append(f'<pre style="white-space:pre-wrap">{e(b.text)}</pre>')    # long lines go on in the next line
             elif b.kind == 'table':
                 t = b.table
-                h.append('<table border="1" cellspacing="0" cellpadding="3" width="100%"><tr>'
+                # One line between cells. The SU2 name of a setting is small beside its plain name.
+                small = [x == 'Option' for x in t.headers]
+                h.append('<table border="1" cellspacing="0" cellpadding="3" width="100%" '
+                         'style="border-collapse: collapse"><tr>'
                          + ''.join(f'<th align="left">{e(str(x))}</th>' for x in t.headers) + '</tr>')
                 for r in t.rows:
-                    h.append('<tr>' + ''.join(f'<td>{e(str(x))}</td>' for x in r) + '</tr>')
+                    h.append('<tr>' + ''.join(f'<td><small>{e(str(x))}</small></td>' if i < len(small) and small[i]
+                                              else f'<td>{e(str(x))}</td>' for i, x in enumerate(r)) + '</tr>')
                 h.append('</table>')
             elif b.kind == 'image':
                 nimg += 1

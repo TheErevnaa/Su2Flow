@@ -38,6 +38,7 @@ from su2flow_ui.view.results.graphics.vectors_panel import VectorsPanel
 from su2flow_ui.view.results.graphics.filters_panel import FiltersPanel
 from su2flow_ui.view.results.graphics import legend_layout, scene_tools
 from su2flow_ui.view.results.graphics import legend_clearance
+from su2flow_ui.view.results.graphics import split_parts
 from su2flow_ui.view.results.graphics import legend_units as _legendUnits
 from su2flow_ui.view.results.graphics.time_toolbar import TimeToolbar
 
@@ -85,6 +86,9 @@ class VisualReportView(RenderingView):
         self._ui.renderingMode.blockSignals(True)   # the mesh default
         self._ui.renderingMode.setCurrentIndex(3)   # Surface With Edges
         self._ui.renderingMode.blockSignals(False)
+
+        from su2flow_ui.view.results.graphics import view_mode
+        view_mode.attach(self)
 
         self._dialog = None
 
@@ -172,7 +176,7 @@ class VisualReportView(RenderingView):
         from su2flow_ui.view.results.graphics import interactor_styles
         interactor_styles.applyPreset(self._view, interactor_styles.currentPreset())
         from su2flow_ui.view.results.graphics import viewport_interaction as _vpa; _vpa.install(self)  # P4 vpa: VIEW-02/05/12/13/14/21/24/25/30
-        _installLegendClicks(self); legend_clearance.install(self)   # V-01: legends keep clear of the shell's floating panels
+        _installLegendClicks(self); legend_clearance.install(self); split_parts.install(self)   # V-01: legends keep clear of the shell's floating panels
 
         # R7-T1: coarse rendering while interacting, full-res when still
         from su2flow_ui.base.render.performance import enableInteractionLOD
@@ -348,10 +352,12 @@ class VisualReportView(RenderingView):
         for key in tuple(self._sceneManager.items()):
             self._sceneManager.removeItem(key)
         self._sceneManager.clearTextAnnotations()
+        from su2flow_ui.view.results.workspace import scene_callouts; scene_callouts.clear(self._sceneManager)  # the arrows
         self._sceneManager.setTimeStamp(None)
         self._sceneManager.showScaleRuler(False)
         self._sceneManager.setLogoOverlay(None)
         self._sceneManager.setLayout('1')
+        split_parts.arrange(self)
         from su2flow_ui.view.results.graphics import viewport_interaction as _vpa; _vpa.clearGraphicState(self)  # P4 vpa
 
     def _buildGraphicControls(self, graphic: Graphic, *, fit=False) -> None:
@@ -417,9 +423,15 @@ class VisualReportView(RenderingView):
         except Exception:
             logger.exception('time controller could not be created')
             controller = None
+        if controller is None:      # a steady result has no clock: the time bar still learns of the graphic
+            self.timeControllerChanged.emit(None)
         if toolbar is not None and controller is not None:
             toolbar.setController(controller)
         return True
+
+    def _drawGraphicsInMode(self, mode) -> None:
+        from su2flow_ui.view.results.graphics import view_mode
+        view_mode.choose(self, mode)
 
     def unbindGraphic(self) -> None:
         camera = self.serializeCamera()
@@ -435,9 +447,12 @@ class VisualReportView(RenderingView):
         self._closeDisplayControls()
         self._clearGraphicSceneItems()
         self._graphic = None
+        self.timeControllerChanged.emit(None)
         self._colormap.Off()
         if camera:
             self.restoreCamera(camera)
+        from su2flow_ui.view.results.graphics import view_mode
+        view_mode.syncList(canvas=self)
         self._view.refresh()
 
     def setBaseMeshDatasets(self, datasets, *, fit=False) -> None:
@@ -498,13 +513,15 @@ class VisualReportView(RenderingView):
         if actor is None and graphic is self._graphic:
             actor = self._colormap.GetScalarBarActor()
         from su2flow_ui.base.graphic import props_xml as _props
-        title = _props.getStr(graphic.renderOptions, 'colormap.title',
-                              graphic.fieldDisplayName)
+        from su2flow_ui.base.graphic import legend_title
+        title = legend_title.titleOf(graphic)
         title = _autoUnitTitle(graphic, title)   # R5-GFX-10
         if actor is not None:
             actor.SetLookupTable(lookupTable)
             # GH RT T4: field [unit] only; the newline keeps the title clear of the ticks
-            actor.SetTitle(f'{title}\n')
+            from su2flow import deformed
+            shape = deformed.note(graphic)      # an exaggerated shape says so in the picture
+            actor.SetTitle(f'{title}\n{shape}\n' if shape else f'{title}\n')
             actor.SetMaximumNumberOfColors(levels)
             actor.SetNumberOfLabels(_props.getInt(
                 graphic.renderOptions, 'colormap.labels', 5))
@@ -636,6 +653,7 @@ class VisualReportView(RenderingView):
             for control in list(self._controls.values()):
                 await control.updateScaffoldInfo()
             self._updateLookupTable()
+            self._restackScalarBars()      # equal ranges share one bar, so a new range can part or join them
             self._lastPipelineSignature = signature
 
         self._view.refresh()
@@ -707,6 +725,7 @@ class VisualReportView(RenderingView):
     def _showSceneMenu(self, globalPos):
         """Scene-level features (Results overhaul)."""
         menu = QMenu(self)
+        menu.setProperty('su2OfView', True)         # Fit acts on the part of a split view under the pointer
         if self._graphic is None:
             menu.addAction(self.tr('Fit'), self._view.fitCamera)
             menu.addAction(self.tr('Screenshot...'), self._takeScreenshot)
@@ -719,13 +738,14 @@ class VisualReportView(RenderingView):
         menu.addSeparator()
         from su2flow_ui.view.results.workspace.graphic_custom import gateDataEntry
         gateDataEntry(menu.addAction(self.tr('Zone Surfaces...'), self._openZonesPanel), 'custom:zone')  # OLD-P3-D5
-        menu.addAction(self.tr('Oil-flow (wall) pathlines...'), self._openOilFlowDialog)
+        menu.addAction(self.tr('Oil-flow lines on a wall...'), self._openOilFlowDialog)
         menu.addSeparator()
         vortexMenu = menu.addMenu(self.tr('Vortex Cores'))
         vortexMenu.addAction(self.tr('Q-criterion Iso-surface'), self._createQIso)
         vortexMenu.addAction(self.tr('λ2 Iso-surface'), self._createLambda2Iso)
         menu.addSeparator()
         viewsMenu = menu.addMenu(self.tr('Views'))
+        viewsMenu.setProperty('su2OfView', True)
         for key in ('+x', '-x', '+y', '-y', '+z', '-z', 'iso'):
             viewsMenu.addAction(key.upper(),
                                 lambda k=key: self._setStandardView(k))
@@ -961,7 +981,7 @@ class VisualReportView(RenderingView):
 
     def _setStandardView(self, key):
         self._sceneManager.setStandardView(key)
-        self._view.refresh()
+        self._view.fitCamera()
 
     def _setParallel(self, on):
         self._sceneManager.setParallelProjection(on)
@@ -1001,11 +1021,16 @@ class VisualReportView(RenderingView):
         """Store and apply a viewport split; the dialog and the WP-39 split
         menu both commit through here."""
         import json
+        other = layout != self._sceneManager.layout()
+        if other or linked:
+            self._sceneManager.forgetPartCameras()
         self._graphic.renderOptions['viewports.layout'] = layout
         self._graphic.renderOptions['viewports.linked'] = 'true' if linked else 'false'
         self._graphic.renderOptions['viewports.matrix'] = json.dumps(matrix)
         _gfx.save(self._graphic)
         self._applyViewportOptions()
+        if other:
+            split_parts.arrange(self, fit=True)
         self._view.refresh()
 
     def _openAnnotationsDialog(self):
@@ -1025,6 +1050,7 @@ class VisualReportView(RenderingView):
         except ValueError:
             matrix = {}
         self._syncViewports(matrix)
+        split_parts.arrange(self)
 
     def _syncViewports(self, matrix=None):
         import json
@@ -1110,6 +1136,11 @@ class VisualReportView(RenderingView):
                 self._graphic.renderOptions, 'lights.headlight', 1.0))
         renderer.SetAmbient(*([propsutil.getFloat(
             self._graphic.renderOptions, 'lights.ambient', 0.0)] * 3))
+        lit = propsutil.getBool(self._graphic.renderOptions, 'lights.coloured')
+        if lit != getattr(self._view, 'litFields', False):
+            self._view.litFields = lit
+            for control in getattr(self, '_controls', {}).values():
+                control._applyDisplayMode()
 
     def _importColormap(self):
         """R5-T1 (partial): import a ParaView .json colormap preset and
@@ -1171,6 +1202,9 @@ class VisualReportView(RenderingView):
         return True
 
     def _takeScreenshot(self):
+        from su2flow_ui.view.results.workspace.screenshot_form import openShotForm
+        if openShotForm(self):
+            return
         scene_tools.takeScreenshot(self, self._view.renderer().GetRenderWindow(),
                                    self._sceneManager, self._view.refresh)
 
@@ -1608,7 +1642,7 @@ class VisualReportView(RenderingView):
         self._filtersPanelAction: QAction = menu.addAction(
             self.tr('Filters && Contours...'), self._openFiltersPanel)
         self._exportPathlinesAction: QAction = menu.addAction(
-            self.tr('Export Pathlines...'), self._exportPathlines)
+            self.tr('Export Streamlines...'), self._exportPathlines)
 
         menu.addSeparator()
 
@@ -1712,11 +1746,11 @@ class VisualReportView(RenderingView):
         # GH LX (RS B2): the settled trace, not the live tracer a job may re-run
         output = control._traceOutput() if tracer is not None else None
         if output is None or not output.GetNumberOfPoints():
-            QMessageBox.information(self, self.tr('Export Pathlines'),
-                                    self.tr('No pathline data to export. Show streamlines first.'))
+            QMessageBox.information(self, self.tr('Export Streamlines'),
+                                    self.tr('No streamline data to export. Show streamlines first.'))
             return
         fileName, selectedFilter = QFileDialog.getSaveFileName(
-            self, self.tr('Export Pathlines'), '',
+            self, self.tr('Export Streamlines'), '',
             'VTK PolyData (*.vtp);;CSV (*.csv)')
         if not fileName:
             return
@@ -1729,8 +1763,8 @@ class VisualReportView(RenderingView):
         try:
             write(output, path)
         except OSError as exc:
-            QMessageBox.critical(self, self.tr('Export Pathlines'),
-                                 self.tr('Could not write the pathlines to {}:').format(path) + f'\n{exc}')
+            QMessageBox.critical(self, self.tr('Export Streamlines'),
+                                 self.tr('Could not write the streamlines to {}:').format(path) + f'\n{exc}')
 
     def _openDisplayItemDialog(self):
         self._displayItemDialog.setDisplayControl(self._selectedControls[0])  # this is for only one item
@@ -1947,6 +1981,7 @@ def _connectOverlaySignals(view, graphic) -> None:
             if uid not in view._overlayGraphicControls:
                 return
             view._updateLookupTable(graphic)
+            view._restackScalarBars()
             view._overlaySignatures[uid] = signature
         view._view.refresh()
 
@@ -2170,7 +2205,8 @@ def _autoUnitTitle(graphic, title: str) -> str:
     """R5-GFX-10: an automatic legend title carries the field's unit, as the
     Field combos do (a typed title or the Units option is left as it is)."""
     options = graphic.renderOptions or {}
-    if 'colormap.title' in options or str(options.get('colormap.units', '') or '').strip():
+    from su2flow_ui.base.graphic import legend_title
+    if legend_title.typed(graphic) or str(options.get('colormap.units', '') or '').strip():
         return title
     try:
         from su2flow_ui.view.results.graphics import vector_colour
@@ -2328,7 +2364,7 @@ class GraphicViewsProvider:
             combo.setCurrentIndex(index)
         return {'rendering_mode': mode}
 
-    # -- results.graphic_view.streamlines_export (Export Pathlines / Export streamlines)
+    # -- results.graphic_view.streamlines_export (Export Streamlines / Export streamlines)
     def exportStreamlines(self, path, format='vtp', scaffold=None, graphic=None) -> dict:
         from su2flow_ui.base.render import stream_export
         from su2flow_ui.commands.errors import ExecutionFailed, PreconditionFailed
@@ -2338,7 +2374,7 @@ class GraphicViewsProvider:
         tracer = getattr(control, '_streamTracer', None) if control is not None else None
         output = control._traceOutput() if tracer is not None else None
         if output is None or not output.GetNumberOfPoints():
-            raise PreconditionFailed('No pathline data to export. Show streamlines first.', reason='no_trace')
+            raise PreconditionFailed('No streamline data to export. Show streamlines first.', reason='no_trace')
         target = withEnding(path, '.' + format)
         try:
             if format == 'csv':
@@ -2370,7 +2406,7 @@ class GraphicViewsProvider:
         from su2flow_ui.view.results.graphics.time_strip import revealTimeStrip
         return {'shown': revealTimeStrip(view)}
 
-    # -- results.graphic_view.oil_flow / oil_flow_clear (Oil-flow (wall) pathlines...)
+    # -- results.graphic_view.oil_flow / oil_flow_clear (Oil-flow lines on a wall...)
     @staticmethod
     def _wallPatches() -> list:
         from su2flow_ui.coredb.boundary_db import BoundaryDB, BoundaryType
@@ -2673,6 +2709,8 @@ class GraphicViewsProvider:
         from su2flow_ui.commands.errors import ExecutionFailed, PreconditionFailed
         from su2flow_ui.view.results.graphics import scene_tools
         view = self.view(graphic)
+        if on and frame_range:
+            view.openTimeToolbar()         # the loaded times and the recorder
         video = getattr(view, '_videoController', None)
         if video is None:
             raise PreconditionFailed('the view has no video recorder', reason='no_video')
@@ -2685,6 +2723,8 @@ class GraphicViewsProvider:
         from pathlib import Path
         bar = getattr(view, '_timeToolbar', None)
         count = max(1, int(bar._clock.count())) if frame_range and bar is not None else 1
+        if frame_range and count < 2:
+            raise PreconditionFailed('Load results of more than one time to record a time range.', reason='no_times')
         # the Record dialog's Start / End frame boxes: 1..frame count, either order
         first = min(max(1, int(frame_start or 1)), count)
         last = min(max(1, int(frame_end if frame_end is not None else count)), count)
