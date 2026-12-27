@@ -43,6 +43,7 @@ QPushButton:pressed {
     background: {{color.selection.bg}};
     border-color: {{color.accent}};
 }
+QPushButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: center right; right: 4px; }
 QPushButton:disabled {
     color: {{color.text.disabled}};
     border-color: {{color.border}};
@@ -69,6 +70,10 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit, QAbst
     padding: 4px 8px;
     selection-background-color: {{color.selection.bg}};
     selection-color: {{color.selection.text}};
+}
+QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled {
+    background: {{color.bg.elevated}};
+    color: {{color.text.disabled}};
 }
 QComboBox::drop-down {
     border: none;
@@ -380,7 +385,12 @@ QTableWidget#su2_boundary_uses::indicator:checked {
 QTreeWidget#boundaries::indicator:unchecked { image: url({{icon.eyeOff}}); }
 QTreeWidget#boundaries::indicator:checked { image: url({{icon.eye}}); }
 QGroupBox#userParametersGroup::indicator:unchecked { image: url({{glyph.chevronRight}}); }
-QGroupBox#userParametersGroup::indicator:checked { image: url({{glyph.chevronDown}}); }
+/* a fold arrow, not a tick box: open it keeps the look it has closed, on which the arrow can be read */
+QGroupBox#userParametersGroup::indicator:checked {
+    image: url({{glyph.chevronDown}});
+    background: {{color.bg.input}};
+    border-color: {{color.border}};
+}
 
 /* a ticked row of a list keeps its box, like every other tick box */
 QListView::indicator {
@@ -472,6 +482,18 @@ QToolButton:checked {
 }
 QToolButton:disabled {
     color: {{color.text.disabled}};
+}
+/* an open fold-out heading is no pressed button: its arrow says that it is open */
+QToolButton[foldHeading="true"]:checked {
+    background: transparent;
+    border-color: transparent;
+    color: {{color.text.primary}};
+}
+QToolButton[foldHeading="true"]:checked:hover {
+    background: {{color.bg.hover}};
+}
+QToolButton[foldHeading="true"]:checked:focus {
+    border: 2px solid {{color.focus.ring}};
 }
 QPushButton:checked {
     background: {{color.selection.bg}};

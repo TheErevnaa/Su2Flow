@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (QWidget, QLabel, QSpinBox, QGridLayout,
                                 QSizePolicy)
 from su2flow_ui.view.setup.models.themed_style import themedStyle
 from su2flow_ui.view.theming import status_colors
+from su2flow_ui.view.widgets.combo_items import setComboItemEnabled
 
 
 # OpenFOAM SI base dimension labels with full names and units
@@ -103,7 +104,7 @@ class DimensionSetWidget(QWidget):
                     # Separator-style label — disabled item
                     self._presetCombo.addItem(label)
                     idx = self._presetCombo.count() - 1
-                    self._presetCombo.model().item(idx).setEnabled(False)
+                    setComboItemEnabled(self._presetCombo, idx, False)
                 else:
                     self._presetCombo.addItem(label, values)
             self._presetCombo.currentIndexChanged.connect(self._onPresetChanged)

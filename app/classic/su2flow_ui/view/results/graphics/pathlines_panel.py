@@ -134,7 +134,7 @@ class PathlinesPanel(QDialog):
         self._preview.setObjectName('preview')
         self._preview.setChecked(P.getBool(props, 'seed.preview'))
         form.addRow(self._preview)
-        self._fromRake = QPushButton(self.tr('From Rake...'))
+        self._fromRake = QPushButton(self.tr('From Rake…'))
         self._fromRake.setObjectName('fromRake')
         self._fromRake.clicked.connect(self._applyRakeSeed)
         form.addRow(self._fromRake)
@@ -188,17 +188,17 @@ class PathlinesPanel(QDialog):
         layout.addWidget(styleBox)
 
         # ---- Color -------------------------------------------------------
-        colorBox = QGroupBox(self.tr('Colour'))
+        colorBox = QGroupBox(self.tr('Color'))
         form = QFormLayout(colorBox)
         self._colorMode = QComboBox()
         self._colorMode.setObjectName('colorMode')
-        for label, value in ((self.tr('Field (colour map)'), 'field'),
+        for label, value in ((self.tr('Field (color map)'), 'field'),
                              (self.tr('Time of flight'), 'tof'),
                              (self.tr('Seed / line ID'), 'seedId')):
             self._colorMode.addItem(label, value)
         idx = self._colorMode.findData(P.getStr(props, 'stream.colorMode', 'field'))
         self._colorMode.setCurrentIndex(max(0, idx))
-        form.addRow(self.tr('Colour by'), self._colorMode)
+        form.addRow(self.tr('Color by'), self._colorMode)
         layout.addWidget(colorBox)
 
         # ---- Pulse -------------------------------------------------------
@@ -571,7 +571,7 @@ def _gw6Regroup(self, graphic=None):
     linesBox.setTitle(self.tr('Lines'))
     linesBox.setObjectName('pathlinesLinesGroup')
     colourBox = self._colorMode.parentWidget()
-    moveRow(linesBox.layout(), self.tr('Colour by'), self._colorMode)
+    moveRow(linesBox.layout(), self.tr('Color by'), self._colorMode)
     colourBox.hide()
 
     # ---- Advanced (closed): Terminal speed ----

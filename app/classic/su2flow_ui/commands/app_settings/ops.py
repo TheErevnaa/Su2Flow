@@ -95,7 +95,7 @@ def recent_clear() -> dict:
 # --------------------------------------------------------------------------- #
 # FF-0462 (one code path, 2026-11-20): the main window's own settings. Closing
 # the window stores its rectangle, whether it was maximised and the Classic
-# shell's three splitter sizes; File > Load Mesh stores the folder it opened
+# shell's three splitter sizes; File > Load mesh stores the folder it opened
 # last. The window calls these operations; an API client calls the same ones.
 # They write the application settings file only (no case). EOF override; no
 # line above moves.
@@ -176,7 +176,7 @@ def recent_mesh_directory_get() -> dict:
 
 def recent_mesh_directory_set(path) -> dict:
     if not isinstance(path, str) or not path.strip():
-        _refuse([('path', 'empty', 'enter the folder or mesh file File > Load Mesh opened last; the next '
+        _refuse([('path', 'empty', 'enter the folder or mesh file File > Load mesh opened last; the next '
                                    'file dialog starts there')])
     from su2flow_ui.coredb.app_settings import AppSettings
     AppSettings.updateRecentMeshDirectory(path)
@@ -209,13 +209,13 @@ def operations() -> list:
                   source='view.main_window.main_window.MainWindow._asyncCloseSteps'),
         Operation('app_settings.recent_mesh_directory.get', FAMILY, recent_mesh_directory_get, (),
                   errors=('validation_failed',), result='object', needs_case=False, result_schema=_RECENT_MESH,
-                  description='where the File > Load Mesh file dialogs start (the folder or file opened last)',
+                  description='where the File > Load mesh file dialogs start (the folder or file opened last)',
                   source='coredb.app_settings.AppSettings.getRecentMeshDirectory'),
         Operation('app_settings.recent_mesh_directory.set', FAMILY, recent_mesh_directory_set,
-                  (Param('path', 'string', description='the folder or mesh file File > Load Mesh opened last'),),
+                  (Param('path', 'string', description='the folder or mesh file File > Load mesh opened last'),),
                   result='object', needs_case=False, reads=False, writes=True, result_schema=_RECENT_MESH,
                   errors=('validation_failed',),
-                  description='store where the next File > Load Mesh file dialog starts, as choosing a mesh '
+                  description='store where the next File > Load mesh file dialog starts, as choosing a mesh '
                               'folder or file does',
                   source='view.main_window.main_window.MainWindow._meshFileSelected'),
     ]

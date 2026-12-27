@@ -14,6 +14,13 @@ LABELS={'TD_CONDITIONS':'Thermodynamic state','REYNOLDS':'Reynolds number',
 
 
 FIRST_STEP = 'Choose the Flow Type first.'       # a new project; the installation test looks for it
+LOAD_MESH = 'Load a mesh with File > Load mesh.'
+
+
+def mesh_hint(message, window):
+    """The first step of a project without a mesh: the 3D view is empty, so General says how to start."""
+    import su2_results
+    return message if su2_results.active(window) else message+'\n'+LOAD_MESH
 
 
 def document():
@@ -154,18 +161,22 @@ def show_review(page,doc,unset):
     solver=session.case.get('SOLVER').value
     text=''
     if not unset and flow_type(session.case) is None:
-        text=(f'This case uses {escape(name("SOLVER",solver))} ({escape(solver)}), so it has no flow type. '
+        used='several zones' if solver=='MULTIPHYSICS' else name('SOLVER',solver)
+        text=(f'This case uses {escape(used)}, so it has no flow type. '
               +link('master/SOLVER','Change the solver under More settings'))
     elif doc.bound is None and not unset:
         text='No turbulence model is chosen. '+link('models','Choose SA or SST in Models → Viscous model')
     page.flow_note.setText(text)
+    page.flow_note.setToolTip('SU2 name: SOLVER = '+str(solver) if text else '')
     page.flow_note.setVisible(bool(text))
     rows,choose=doc.open_review()
     zones=session.zones()
     def place(scope,key):
         return (zones.get(scope,scope)+' · ' if scope!='master' else '')+name_of(session,key)
     from su2flow_ui.view.main_window.navigator_view import MenuItem
-    closed=page.window()._navigatorView._menu[MenuItem.MENU_SETUP_BOUNDARY_CONDITIONS.value].isDisabled() if choose else False
+    values=doc.review_values()
+    closed=(page.window()._navigatorView._menu[MenuItem.MENU_SETUP_BOUNDARY_CONDITIONS.value].isDisabled()
+            if choose or values else False)
     kind='compressible' if flow_type(session.case) else 'incompressible'
     lines=[f'The solver refuses these settings for {kind} flow:'] if rows else []
     for scope,key,value,new in rows:
@@ -176,11 +187,21 @@ def show_review(page,doc,unset):
     page.flow_refused.setToolTip('\n'.join('SU2 name: '+key for _,key,_,_ in rows))
     page.flow_refused.setVisible(bool(rows))
     page.flow_defaults.setVisible(bool(rows))
-    page.flow_choose.setText((f'Choose again for {kind} flow: '+
-                              ', '.join(place(scope,key)+' (load the mesh first)' if key.startswith('MARKER_') and closed
-                                        else link(scope+'/'+key,place(scope,key)) for scope,key,_ in choose)) if choose else '')
-    page.flow_choose.setVisible(bool(choose))
-    page.flow_keep.setVisible(bool(rows or choose))
+    def pointer(scope,key):
+        if key.startswith('MARKER_') and closed:
+            return place(scope,key)+' (load the mesh first)'
+        return link(scope+'/'+key,place(scope,key))
+    notes=[]
+    if choose:
+        notes.append(f'Choose again for {kind} flow: '+', '.join(pointer(scope,key) for scope,key,_ in choose))
+    if values:
+        pressure='gauge' if kind=='incompressible' else 'absolute'
+        notes.append(f'Check these values. In {kind} flow a pressure is {pressure} and an inlet can hold other '
+                     'quantities: '+', '.join(pointer(scope,key)+' ('+escape(', '.join(names))+')'
+                                             for scope,key,names in values))
+    page.flow_choose.setText('<br>'.join(notes))
+    page.flow_choose.setVisible(bool(notes))
+    page.flow_keep.setVisible(bool(rows or notes))
 
 
 def store_choice(page):
@@ -227,13 +248,14 @@ def commit(page,key,text):
 
 
 def populate(box,values,current,enabled,reason,retained=False,key=''):
+    from .plain_names import name
     from .quantity_choices import mark
     with QSignalBlocker(box):
         items=list(dict.fromkeys([*values,current] if current else values))
         if [box.itemData(i) for i in range(box.count())]!=items:
             box.clear()
             for value in items:
-                box.addItem(LABELS.get(value,value),value)
+                box.addItem(LABELS.get(value) or name(key,value),value)
         for i,value in enumerate(items):
             mark(box,i,reason if retained and value==current else '')
         from .value_help import explain
@@ -322,7 +344,8 @@ def preview(page):
                           zones=zones+(f' · {fluid}' if fluid and not unset else ''),turbulence=turbulence).items():
         page._readouts[name].setText(text)
     page._readouts['execution'].setStyleSheet(page._readoutStyle())
-    page._solverPreviewSummary.setText(shown(message))
+    from su2flow_ui.app import app
+    page._solverPreviewSummary.setText(mesh_hint(shown(message),app.window))
 
 
 def refresh(page,doc,advanced,compressible):

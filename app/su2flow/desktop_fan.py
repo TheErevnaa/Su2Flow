@@ -106,6 +106,7 @@ def open_fan(parent):
         if parent.window.su2_document.pending:
             raise ValueError('Apply or revert pending configuration edits first.')
         parent.fan_dialog=FanDialog(parent)
+        parent.fan_dialog.finished.connect(parent.fan_dialog.deleteLater)
         parent.fan_dialog.open()
     except ValueError as exc:
         QMessageBox.warning(parent,'Fan settings',shown(exc))

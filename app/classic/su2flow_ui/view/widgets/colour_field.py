@@ -178,8 +178,8 @@ class HexEdit(QLineEdit):
         self._restyle()
 
     def _retip(self):
-        self.setToolTip(self.tr('Colour as #aarrggbb (eight hexadecimal digits)') if self._alpha
-                        else self.tr('Colour as #rrggbb (six hexadecimal digits)'))
+        self.setToolTip(self.tr('Color as #aarrggbb (eight hexadecimal digits)') if self._alpha
+                        else self.tr('Color as #rrggbb (six hexadecimal digits)'))
 
     def setAlphaEnabled(self, on: bool) -> None:
         self._alpha = bool(on)
@@ -252,7 +252,7 @@ class PalettePopup(QFrame):
         self.hex.setMaximumWidth(120)
         self.hex.returnPressed.connect(self._fromHex)
         root.addWidget(self.hex)
-        self.more = QPushButton(self.tr('More colours...'))
+        self.more = QPushButton(self.tr('More colors…'))
         self.more.setObjectName('colourPopupMore')
         self.more.clicked.connect(self._moreColours)
         root.addWidget(self.more)
@@ -314,7 +314,7 @@ class PalettePopup(QFrame):
     def _moreColours(self):
         parent = self.parentWidget()
         self.hide()
-        title = self._title or self.tr('Colour')
+        title = self._title or self.tr('Color')
         if self._alpha:
             colour = QColorDialog.getColor(self._current, parent, title,
                                            QColorDialog.ColorDialogOption.ShowAlphaChannel)
@@ -367,7 +367,7 @@ class ColourSwatch(QPushButton):
         self._alpha = alpha
         self._showText = showText
         self.setMinimumWidth(48)
-        self.setToolTip(self.tr('Pick a colour'))
+        self.setToolTip(self.tr('Pick a color'))
         self.clicked.connect(self._pick)
         self._paint()
         connectThemeChanged(self)

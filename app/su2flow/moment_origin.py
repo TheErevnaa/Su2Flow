@@ -25,14 +25,19 @@ class MomentOrigin(QWidget):
         grid.setContentsMargins(0, 0, 0, 0)
         column.addLayout(grid)
         named = rows > 1
+        self.held = [len(values) for values in held]
         self.boxes = []
         for r in range(rows):
             where = marks[r] if r < len(marks) else f'Entry {r+1}'
             line = []
             for c, (axis, values) in enumerate(zip('XYZ', held)):
-                box = QLineEdit(values[r] if r < len(values) else '', objectName=f'su2_{KEYS[c]}_{r}')
+                # one value holds for every monitored boundary (CConfig.cpp 4966-4973), so each row shows it
+                box = QLineEdit(values[r] if r < len(values) else values[0] if len(values) == 1 else '',
+                                objectName=f'su2_{KEYS[c]}_{r}')
                 box.setAccessibleName(f'Moment origin {axis}' + (f', {where}' if named else ''))
-                box.setToolTip(box.accessibleName())
+                from .box_hints import help_of
+                box.setToolTip(f'{box.accessibleName()}\n{help_of(KEYS[c])}\nSU2 name: {KEYS[c]}')
+                box.setProperty('su2_help', box.toolTip())
                 box.setMinimumWidth(BOX_WIDTH)
                 box.textEdited.connect(lambda _, at=c: self.edited(at))
                 box.returnPressed.connect(self.accepted.emit)
@@ -50,5 +55,18 @@ class MomentOrigin(QWidget):
             values.pop()
         return NumericDraft(tuple(values))
 
+    def complete(self, axis):
+        """Every row of an axis. A box that nobody filled holds SU2's default, 0."""
+        values = [line[axis].text() for line in self.boxes]
+        return NumericDraft(tuple(v if v.strip() or self.held[axis] else '0' for v in values))
+
     def edited(self, axis):
-        self.changed.emit(KEYS[axis], self.draft(axis))
+        draft = self.draft(axis)
+        if len(self.boxes) > 1 and draft.entries and not self.held[axis]:
+            draft = self.complete(axis)
+        self.changed.emit(KEYS[axis], draft)
+        if len(self.boxes) < 2 or len(draft.entries) < 2:
+            return
+        for other in range(3):              # SU2 wants lists of one length for X, Y and Z
+            if other != axis and self.held[other] != len(draft.entries):
+                self.changed.emit(KEYS[other], self.complete(other))

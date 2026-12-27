@@ -97,7 +97,8 @@ def defaultGeometry(seedType: str, bounds) -> dict:
 def asProps(geometry: dict) -> dict:
     """``defaultGeometry`` as ``seed.*`` property strings (``props_xml`` format)."""
     out = {}
+    short = lambda x: float(f'{x:.6g}')     # six digits, as typed values: not 0.020000000000000004
     for key in ('seed.p1', 'seed.p2', 'seed.normal'):
-        P.setFloats(out, key, geometry[key])
-    out['seed.radius'] = str(float(geometry['seed.radius']))
+        P.setFloats(out, key, [short(v) for v in geometry[key]])
+    out['seed.radius'] = str(short(geometry['seed.radius']))
     return out

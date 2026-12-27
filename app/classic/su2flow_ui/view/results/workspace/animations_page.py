@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMenu, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
+from su2flow_ui.view.results.path_label import PathLabel
 from su2flow_ui.view.theming.icons import drawnIcon
 from su2flow_ui.base.render.image_recipes_store import timePlaces, timeSlack
 from su2flow.unit_label import with_unit
@@ -95,7 +96,7 @@ def outputWindow(total: int, f0: int, f1: int) -> range:
     """The output's "Frames f0 to f1 of total" window (0-based, f1 exclusive;
     ``f1 <= 0`` means up to the last frame)."""
     total = max(0, int(total))
-    a = max(0, min(int(f0), total))
+    a = max(0, min(int(f0), total - 1))      # a kept start beyond a shorter frame list still gives its last frame
     b = total if int(f1) <= 0 else max(0, min(int(f1), total))
     if b < a:
         a, b = b, a
@@ -1275,9 +1276,8 @@ class AnimationsPage(QWidget):
         self._name.setObjectName('results.animations.name')
         self._name.setToolTip(self.tr('{id} stands for the name of the animation, {field} for the field on screen.\n'
                                       'The full path below shows the result.'))
-        self._path = QLabel('')
+        self._path = PathLabel()        # breaks after a folder or '_', so the whole name can be read
         self._path.setObjectName('results.animations.fullPath')
-        self._path.setWordWrap(True)
         self._path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._path.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         lay.addRow(folder)         # own full-width row, path cut in the middle (UI-F-012)
@@ -2235,6 +2235,8 @@ class AnimationsPage(QWidget):
             return ''
         shows = getattr(self._backend, 'showsGraphic', None)
         if recipe.type == 'time' and shows is not None and self._times and not recipe.graphics and not shows():
+            if not self._chipButtons:
+                return self.tr('Nothing in the view changes with time: make a graphic on Results > Graphics first.')
             return self.tr('Nothing in the view changes with time: show a graphic, or tick one above.')
         try:
             if self.framePlan(recipe):

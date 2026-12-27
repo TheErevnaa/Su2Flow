@@ -31,7 +31,7 @@ PRESET_NAME = {'classic': 'Classic', 'setup': 'Setup', 'run': 'Run',
                'results': 'Results', 'focus': 'Focus'}
 
 TOAST_RESULTS = ('Layout switched to Results so the model gets the room. '
-                 'Turn this off in Customise.')
+                 'Turn this off in Customize.')
 TOAST_RUN = 'Layout switched to Run: console and residuals side by side.'
 
 
@@ -200,7 +200,7 @@ def _menuGroup(spec) -> str:
 def buildSpecs() -> list:
     """Every View action of the card, in menu order."""
     sp: list[ActionSpec] = []
-    sp.append(ActionSpec('customise', 'Customise layout…', 'top', 'plain',
+    sp.append(ActionSpec('customise', 'Customize layout…', 'top', 'plain',
                          lambda s, c: s, None, 'Ctrl+Shift+L'))
     for i, p in enumerate(I.PRESET_SHORTCUT_ORDER):
         sp.append(ActionSpec(
@@ -224,7 +224,7 @@ def buildSpecs() -> list:
 
     sp.append(_radio('sheet.docked', 'Docked', 'Settings sheet', 'sheet', 'sheet', 'docked'))
     sp.append(_radio('sheet.float', 'Floating over the model', 'Settings sheet', 'sheet', 'sheet', 'float'))
-    sp.append(ActionSpec('sheet.min', 'Minimised to a tab', 'Settings sheet', 'radio',
+    sp.append(ActionSpec('sheet.min', 'Minimized to a tab', 'Settings sheet', 'radio',
                          _sheetMin, lambda s: s.sheet == 'min', 'Ctrl+\\', 'sheet'))
     sp.append(_radio('side.left', 'On the left', 'Settings sheet', 'side', 'side', 'left'))
     sp.append(_radio('side.right', 'On the right', 'Settings sheet', 'side', 'side', 'right'))
@@ -235,7 +235,7 @@ def buildSpecs() -> list:
     sp.append(ActionSpec('output.classic', 'Tabs beside Mesh', 'Output area', 'radio',
                          lambda s, c: edit(s, con=True, outMode='classic'),
                          lambda s: bool(s.con) and s.outMode == 'classic', '', 'outshow'))
-    sp.append(ActionSpec('output.min', 'Minimised to a chip', 'Output area', 'radio',
+    sp.append(ActionSpec('output.min', 'Minimized to a chip', 'Output area', 'radio',
                          lambda s, c: edit(s, con=not s.con),
                          lambda s: not s.con, 'Ctrl+`', 'outshow'))
     for k, n in (('tabs', 'Arrange: tabs'), ('split', 'Arrange: split'), ('tiles', 'Arrange: tiles')):
@@ -252,7 +252,7 @@ def buildSpecs() -> list:
         sp.append(ActionSpec('pin.' + e, n, 'Viewport', 'check',
                              lambda s, c, e=e: editPin(s, e),
                              lambda s, e=e: bool(s.pins.get(e, False))))
-    sp.append(_check('legend', 'Colour legend', 'Viewport', 'legend'))
+    sp.append(_check('legend', 'Color legend', 'Viewport', 'legend'))
     sp.append(_check('triad', 'Axes triad', 'Viewport', 'triad'))
     sp.append(_check('showClear', 'Show the clear area', 'Viewport', 'showClear'))
     sp.append(_check('newMarks', 'Mark new controls', 'Viewport', 'newMarks'))

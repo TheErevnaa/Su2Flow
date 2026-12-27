@@ -23,7 +23,7 @@ class WrapperDialog(QDialog):
         self.resize(620,560)
         column=QVBoxLayout(self)
         column.setContentsMargins(6,11,6,11)
-        column.addWidget(QLabel('Select what the Python wrapper sets at each node. Use x, y and z in metres, '
+        column.addWidget(QLabel('Select what the Python wrapper sets at each node. Use x, y and z in meters, '
                                 't in seconds and pi.',wordWrap=True))
         data=wrapper.describe(self.session.case)
         old={(r['kind'],r['target']):r['formulas'] for r in data['rows']}
@@ -82,6 +82,11 @@ class WrapperDialog(QDialog):
         self.dimension=QComboBox()
         self.dimension.addItem('2D',2)
         self.dimension.addItem('3D',3)
+        mesh=getattr(document.window,'su2_geometry',None)
+        dimensions={zone.ndime for zone in mesh[1].zones} if mesh else set()
+        if len(dimensions)==1:                      # as the loaded mesh, like the inlet formulas window
+            self.dimension.setCurrentIndex(self.dimension.findData(dimensions.pop()))
+            self.dimension.setEnabled(False)
         point.addWidget(QLabel('Mesh'),2,0)
         point.addWidget(self.dimension,2,1)
         self.feedback=QLabel(wordWrap=True)

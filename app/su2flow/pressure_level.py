@@ -291,6 +291,7 @@ def _dialog(window):
 
 def _open(window):
     window.su2_level_dialog = _dialog(window)
+    window.su2_level_dialog.finished.connect(window.su2_level_dialog.deleteLater)
     window.su2_level_dialog.open()
 
 

@@ -7,6 +7,12 @@ from .boundary_names import shown
 from . import input_folder
 from .staging import GRADIENTS,OPTIMIZERS,MODES,default_gradient,gradient_check,method_guidance
 
+def plain_error(error):
+    """A refusal of the run check in the words of the window."""
+    from .setup_check import EXPLICIT
+    return EXPLICIT.sub('Choose a value. The solver has no usable default here.',error).replace('master / ','Whole case / ',1)
+
+
 def project_folder():
     from su2flow_ui.coredb.project import Project
     return Project.instance().path if Project.loaded() else None
@@ -148,7 +154,7 @@ class Package(QWidget):
                                   'SU2Flow copies the solution of the newest direct run with the same mesh and solver. '
                                   'Review inputs names it.')
         elif mode=='deformation':
-            self.guidance.setText('The mesh deformation run writes a separate mesh. Check DV_VALUE and OPT_RELAX_FACTOR. Set MESH_OUT_FILENAME to a new .su2 file. Review the result in Optimization > Run Optimization.')
+            self.guidance.setText('The mesh deformation run writes a separate mesh. Check Deformation Value and Line Search Relaxation Factor. Set Output Mesh File to a new .su2 file. Review the result in Optimization > Run Optimization.')
         else:
             gradient=self.gradient.currentText()
             text=method_guidance(self.optimizer.currentText(),gradient)
@@ -236,7 +242,7 @@ class Package(QWidget):
             if primal.get('run'):
                 lines[1:1]=[f"Starts from run {primal['run']}"]
             if report['errors']:
-                lines[1:1]=['Error · '+e for e in report['errors']]
+                lines[1:1]=['Error · '+plain_error(e) for e in report['errors']]
             if 'targets' in report:
                 from .design_targets import review_lines
                 lines.extend(review_lines(report['targets']))

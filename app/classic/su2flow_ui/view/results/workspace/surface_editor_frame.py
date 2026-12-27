@@ -308,7 +308,7 @@ def _extraRows(editor):
     if kind == 'implicit' and 'c' in e:
         label = form.labelForField(editor._rows['c'][0])
         if label is not None:
-            label.setText(editor.tr('Apex') if editor.method() == 'cone' else editor.tr('Centre'))
+            label.setText(editor.tr('Apex') if editor.method() == 'cone' else editor.tr('Center'))
     for key, text in EMPTY_HINTS.get(kind, {}).items():
         listing = e.get(key)
         hint = editor.findChild(QLabel, (listing.objectName() + '.empty') if listing is not None else '')

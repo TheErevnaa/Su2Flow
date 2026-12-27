@@ -276,7 +276,7 @@ class ViewportTools(QObject):
         owner = self._owner
         if owner is not None and hasattr(owner, 'setPickMode'):
             owner.setPickMode('probe')
-            self._tell(self.tr('Probe: hover reads the coloured field; click lists every field'))
+            self._tell(self.tr('Probe: hover reads the colored field; click lists every field'))
 
     # -- VIEW-13 find by id -----------------------------------------------------
     def sources(self) -> list:

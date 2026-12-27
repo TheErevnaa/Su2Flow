@@ -1319,7 +1319,7 @@ class PlaneManipulator(QObject):
                    (self.tr('Normal along Y'), lambda: self.alignTo('y')),
                    (self.tr('Normal along Z'), lambda: self.alignTo('z')),
                    (self.tr('Flip normal'), self.flip),
-                   (self.tr('Centre on model'), self.centreOnModel)]
+                   (self.tr('Center on model'), self.centreOnModel)]
         for step in SNAP_STEPS:
             actions.append((self.tr('Snap step {0}°').format(int(step)),
                             lambda s=step: self.setSnapStep(s)))

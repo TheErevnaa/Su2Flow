@@ -114,28 +114,44 @@ def lighten(db):
     except Exception:       # the working copy stays as it was
         logging.getLogger(__name__).warning('Could not reduce the working copy',exc_info=True)
 
+KEEP=' Saving is disabled and the file is unchanged. Open the project again to load it.'
+
+async def failed(window,db,project,exc):
+    """The SU2 data of the project file could not be read. A whole configuration.h5.bak is offered in its place."""
+    keep=KEEP
+    text=f"Cannot restore embedded data. {str(exc).rstrip('.')}."
+    from . import project_backup
+    saved=await asyncio.to_thread(project_backup.whole,project)
+    if saved:
+        db.su2_error=text+keep
+        if not command_running(window):
+            # After this task has ended, so the question can close and open projects.
+            QTimer.singleShot(0,lambda:asyncio.ensure_future(project_backup.offer(window,db,project,text,saved,text+keep)))
+            return
+        text+=f' {project_backup.NAME} in the project folder is whole. Open the project by hand to restore it.'
+    text+=keep
+    if command_running(window):      # no box: the command reads it in its status
+        not_restored(window,db,text)
+        return
+    # After this task has ended, so the message box can run its own event loop.
+    QTimer.singleShot(0,lambda:not_restored(window,db,text))
+    db.su2_error=text
+
 async def restore(window,db,source,project,opened):
     """Load the embedded project in a worker, then continue the original opening sequence."""
     from core.source_store import Cancelled
     from .desktop_restore import load
-    keep=' Saving is disabled and the file is unchanged. Open the project again to load it.'
     try:
         shown=await load(window,db,source,project)
         if shown:
             window.su2_transform_busy=True
             await asyncio.to_thread(lighten,db)
     except Cancelled:
-        not_restored(window,db,'Loading the project was cancelled.'+keep,box=False)
+        not_restored(window,db,'Loading the project was cancelled.'+KEEP,box=False)
         return
     except Exception as exc:
         logging.getLogger(__name__).exception('Could not restore the project')
-        text=f"Cannot restore embedded data. {str(exc).rstrip('.')}."+keep
-        if command_running(window):      # no box: the command reads it in its status
-            not_restored(window,db,text)
-            return
-        # After this task has ended, so the message box can run its own event loop.
-        QTimer.singleShot(0,lambda:not_restored(window,db,text))
-        db.su2_error=text
+        await failed(window,db,project,exc)
         return
     finally:
         window.su2_transform_busy=False
@@ -187,15 +203,20 @@ def install(cls):
         if (window is not None and Project.loaded() and db is Project.fileDB()
                 and hasattr(window,'su2_document')):
             data=recovery_snapshot(held(window),window.su2_document.pending)
-        return base,db.recoveryEpoch,data
+        from . import report_fields,shown_view
+        title_page=report_fields.kept() if data is not None else None
+        # The camera moves all the time: a new view alone writes no new copy, so it is not in the stamp.
+        service.su2_view=shown_view.capture(window) if data is not None else None
+        return base,db.recoveryEpoch,data,title_page
 
     async def write(service,db,xml,epoch,stamp):
         if stamp[2] is None:
             return await original_write(service,db,xml,epoch,stamp)
+        view=service.su2_view
         class Recovery:
             recoveryPath=db.recoveryPath
             def writeRecovery(self,xml,epoch):
-                return write_recovery(db,stamp[2],xml,epoch)
+                return write_recovery(db,stamp[2],xml,epoch,stamp[3],view)
         return await original_write(service,Recovery(),xml,epoch,stamp)
 
     AutosaveService._stamp=stamp
@@ -259,8 +280,8 @@ def install(cls):
                 from . import run_rebuild
                 return run_rebuild.opened_without(window,db,opened,follow_restore)
         except Exception as exc:
-            not_restored(window,db,f'Cannot restore embedded data. {exc} Saving is disabled.')
-            return
+            db.su2_error=f'Cannot restore embedded data. {exc} Saving is disabled.'
+            return asyncio.ensure_future(damaged(window,db,exc))
         return asyncio.ensure_future(follow_restore(window,db))
     def follow_restore(window,db):
         """The coroutine that reads the working copy. Nothing may save, edit or run until it has."""
@@ -268,6 +289,8 @@ def install(cls):
         db.su2_error=LOADING
         window.su2_transform_busy=True
         return restored(window,db)
+    async def damaged(window,db,exc):
+        await failed(window,db,Project.instance().path,exc)
     async def restored(window,db):
         from . import run_rebuild
         await restore(window,db,db.workingCopyPath,Project.instance().path,opened)
@@ -377,6 +400,10 @@ def install(cls):
 
     modified=_Project.isModified.fget
     def dirty(project):
+        # A project that did not load cannot be saved, so leaving it asks nothing.
+        error=getattr(getattr(project,'_fileDB',None),'su2_error',LOADING)
+        if error not in (LOADING,CLOSED):
+            return project.isTempProject        # leaving a temporary one removes its folder: that is asked
         if modified(project):
             return True
         window=app.window

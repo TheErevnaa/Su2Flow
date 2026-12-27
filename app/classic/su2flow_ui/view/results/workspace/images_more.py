@@ -72,7 +72,7 @@ def draw(page):
     provider, failed = page._provider, []
 
     async def run():
-        page._setBusy(True, page.tr('Drawing {0} pictures...').format(len(items)))
+        page._setBusy(True, page.tr('Drawing {0} pictures…').format(len(items)))
         try:
             for item in items:
                 try:

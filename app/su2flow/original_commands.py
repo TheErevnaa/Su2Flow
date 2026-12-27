@@ -361,22 +361,28 @@ def _environment():
                 stored=bool(stored()))
 
 
-def _environment_values(values):
+def _environment_values(values,base=None):
+    """What applies with these values. A value left out is the stored one, or the one of ``base`` where that is given."""
     if values is None:
         values = {}
     if not isinstance(values, dict) or values.keys() - {'distribution', 'bin_dir'}:
         raise ValueError('Supply only distribution and bin_dir. No other value applies to SU2.')
     found = _environment()
+    if base is not None:
+        found['bin_dir'] = base['bin_dir']
+        if found['backend'] == 'wsl':
+            found['distribution'] = base['distribution']
     name, folder = values.get('distribution'), values.get('bin_dir')
     if name is not None:
         if found['backend'] != 'wsl':
             raise ValueError('A distribution applies only on Windows.')
         if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', name):
-            raise ValueError('Supply the name of a WSL distribution.')
+            raise ValueError('WSL distribution: use letters, digits, points, - and _, and start with a letter or digit. '
+                             'Spaces are not accepted.')
         found['distribution'] = name
     if folder is not None:
         if not isinstance(folder, str) or not folder.startswith('/') or any(ord(c) < 32 for c in folder):
-            raise ValueError('Supply bin_dir as an absolute Linux folder.')
+            raise ValueError('SU2 program folder: give a full Linux folder that starts with /. ~ is not accepted.')
         found['bin_dir'] = folder
     return found
 
@@ -447,8 +453,8 @@ def _save_environment(values):
     return _environment()
 
 
-async def _validate_environment(values, confirm):
-    env = _environment_values(values)
+async def _validate_environment(values, confirm, base=None):
+    env = _environment_values(values, base)
     if confirm is False:
         return dict(ok=None, checked=False, environment=env, problems=[],
                     note='Only the values were checked. Set confirm=true to start SU2_CFD --help'

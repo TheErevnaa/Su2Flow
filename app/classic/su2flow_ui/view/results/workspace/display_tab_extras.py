@@ -35,7 +35,7 @@ def writeMode(item, text) -> bool:
 def addLightingRows(f, fp) -> None:
     f.row('Shading', fp._shading)
     f.row('Specular', [fp._specular, fp._specularPower])
-    f.row('Specular colour', fp._specularColor,
+    f.row('Specular color', fp._specularColor,
           when=lambda: fp._specular.value() > 0.0)
 
 

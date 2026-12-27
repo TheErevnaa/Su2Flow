@@ -138,12 +138,39 @@ def copies(records, scope='master'):
     return dict(count=len(steps), steps=steps)
 
 
+def _readable(case):
+    """Say which of the design lists of a file cannot be read, in which group and why."""
+    from core.su2model.case import Case, CfgDocument, MASTER
+    problems = {}
+    for found in case.validate():
+        problems.setdefault(found.key, found.message)
+    for key in ('DEFINITION_DV', 'DV_KIND', 'DV_PARAM', 'DV_VALUE'):
+        item = case.get(key)
+        if not item.is_set or item.value is not None or str(item.raw).strip().upper() in ('', 'NONE'):
+            continue
+        reason, raw = problems.get(key, 'its form is not known'), str(item.raw).strip()
+        if key == 'DEFINITION_DV':
+            for number, group in enumerate(raw.split(';'), 1):
+                one = Case(CfgDocument.parse(f'{key}= {group}\n', scope=MASTER), table=case.table, generated=True)
+                if one.get(key).value is None:
+                    said = next((d.message for d in one.validate() if d.key == key), reason)
+                    raise ValueError(f'DEFINITION_DV of the file cannot be read, group {number}: {said}')
+        raise ValueError(f'{key} of the file cannot be read: {reason}')
+    kinds, params = case.get('DV_KIND').value, case.get('DV_PARAM').value
+    if kinds and len(params or ()) != len(kinds):
+        raise ValueError(f'DV_KIND of the file lists {len(kinds)} kinds and DV_PARAM {len(params or ())} groups. '
+                         'Each kind needs one group of DV_PARAM.')
+    if params and not kinds:
+        raise ValueError('The file has DV_PARAM and no DV_KIND before it.')
+
+
 def from_text(text, scope='master'):
     """The steps that add the design variables written in the text of a configuration file."""
     from core.su2model.case import Case, CfgDocument, MASTER
     from .model import Session
     other = Session()
     other.case = Case(CfgDocument.parse(str(text), scope=MASTER), table=other.case.table, generated=True)
+    _readable(other.case)
     found = other.objects('DesignVariable')
     if not found:
         raise ValueError('The file holds no design variable (DEFINITION_DV or DV_KIND).')

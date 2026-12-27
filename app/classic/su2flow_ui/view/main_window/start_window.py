@@ -25,7 +25,8 @@ from su2flow_ui.core_utils.project_path_check import projectPathError
 from su2flow_ui.coredb.filedb import FileDB
 from su2flow_ui.coredb.project import Project, ProjectOpenType, removeTempProjectFolder
 from su2flow_ui.view.main_window.project_recovery import (
-    noProjectText, offerRestore, resolveProjectDirectory, showRecoveredNotice)
+    damagedText, isBeyondRepair, noProjectText, offerRestore, resolveProjectDirectory, showLocalSettingsNotice,
+    showRecoveredNotice)
 
 
 logger = logging.getLogger(__name__)
@@ -267,7 +268,8 @@ class StartWindowApp(QObject):
         except Exception as ex:
             logger.warning('Opening %s failed', path, exc_info=True)
             await AsyncMessageBox().warning(None, self.tr('Project Open Error'),
-                                            self.tr('The project could not be opened.\n\n{0}').format(
+                                            damagedText(path) if await asyncio.to_thread(isBeyondRepair, path)
+                                            else self.tr('The project could not be opened.\n\n{0}').format(
                                                 _osErrorText(ex) if isinstance(ex, OSError)
                                                 else str(ex) or type(ex).__name__))
 
@@ -285,6 +287,8 @@ class StartWindowApp(QObject):
         self._cleanupPendingTempDir()
         await app.openMainWindowStaged()  # R11.24 S: app.openMainWindow() in its own loop turn (su2flow_ui/app.py)
         showRecoveredNotice(app.window, openedProject.recoveredFrom)
+        if getattr(openedProject, 'localSettingsReset', False):
+            showLocalSettingsNotice(app.window)
         return True
 
     def _cleanupPendingTempDir(self):

@@ -1,6 +1,6 @@
 """Models > Turbulence for the RANS closures and the FEM LES subgrid models of SU2 8.6.0."""
 from types import SimpleNamespace
-from PySide6.QtCore import QSize
+from PySide6.QtCore import QEvent,QSize,Qt
 from PySide6.QtWidgets import (QButtonGroup,QCheckBox,QComboBox,QDialog,QFormLayout,QFrame,QGroupBox,
                                QHBoxLayout,QLabel,QLineEdit,QPushButton,QRadioButton,QScrollArea,QSizePolicy,
                                QVBoxLayout,QWidget)
@@ -17,6 +17,7 @@ from .desktop_config import MODELS,apply_widgets,decode
 from .operating import flow_type,note_start,start_edits
 from .plain_names import of,option
 from .setting_combo import SettingCombo
+from .zone_status import by_zone
 from .turbulence import INPUTS,INTENSITY,check_options,correlations,number
 
 LABELS={'inviscid':'Inviscid','laminar':'Laminar','SpalartAllmaras':'Spalart–Allmaras (SA)',
@@ -27,6 +28,39 @@ DES='DES_CONST'
 ROUGH='KIND_ROUGHSST_MODEL'
 FAMILY=('QGroupBox { border: none; margin-top: 16px; font-weight: bold; } '
         'QGroupBox::title { subcontrol-origin: margin; left: 0px; padding: 0px; }')
+def zone_state(case,scope):
+    solver=str(case.get('SOLVER',scope).value or '').removeprefix('INC_')
+    if solver=='RANS':
+        model=case.get('KIND_TURB_MODEL',scope).value
+        text=next((LABELS[k] for k,(_,key) in MODELS.items() if key==model and key!='NONE'),'no turbulence model')
+        return text+(' + LM' if case.get('KIND_TRANS_MODEL',scope).value=='LM' else '')
+    if solver=='FEM_LES':
+        return 'FEM LES'
+    return next((LABELS[k] for k,(kind,_) in MODELS.items() if kind==solver),'Off')
+
+
+INLETS='MARKER_INLET_TURBULENT'
+
+
+def unreadable(case,key):
+    """The text of a line that is in the file and that the solver does not know, or None."""
+    held=case.get(key)
+    return str(held.raw or '') if held.is_set and held.value is None else None
+
+
+def foreign_inlets(case,model):
+    """The boundaries whose turbulence values do not fit the model. SA takes one value, SST two (CConfig.cpp 5977-5989)."""
+    if model not in INPUTS:
+        return []
+    return [str(row.marker) for row in case.get(INLETS).value or () if len(row.values)!=len(INPUTS[model])]
+
+
+class Column(VScrollArea):
+    """The right column. It never gets narrower than its boxes, since it has no sideways scroll bar."""
+    def eventFilter(self,watched,event):
+        if watched is self.widget() and event.type() in (QEvent.LayoutRequest,QEvent.Show):
+            self.setMinimumWidth(max(300,self.minimumSizeHint().width()))
+        return super().eventFilter(watched,event)
 
 
 def bind(page):
@@ -34,6 +68,8 @@ def bind(page):
     item.dialogClass=Turbulence
     def status():
         doc=document()
+        if doc and doc.session.case.zone_scopes():
+            return by_zone(doc.session.case,lambda scope:zone_state(doc.session.case,scope))
         state=decode(doc.session.case) if doc else None
         if not state:
             if doc and doc.session.case.get('SOLVER').value=='FEM_LES':
@@ -141,6 +177,10 @@ class Turbulence(ResizableDialog):
         layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
         self.lm=QCheckBox('Langtry–Menter')
         self.lm.setChecked(self.original.get('KIND_TRANS_MODEL').value=='LM')
+        if unreadable(self.original,'KIND_TRANS_MODEL') is not None:
+            self.lm.setTristate(True)                       # neither on nor off until the user decides
+            self.lm.setCheckState(Qt.PartiallyChecked)
+            self.lm.checkStateChanged.connect(self.decided)       # toggled is silent from undecided to on
         layout.addRow(self.lm)
         self.correlation=SettingCombo('',of('LM_OPTIONS'))
         flags=self.original.get('LM_OPTIONS').value or ()
@@ -229,8 +269,13 @@ class Turbulence(ResizableDialog):
         self.go.hide()
         self.go.linkActivated.connect(self.follow)
         self.right.addWidget(self.go)
+        self.notice=QLabel()
+        self.notice.setObjectName('su2_turbulence_notice')
+        self.notice.setWordWrap(True)
+        self.notice.hide()
+        self.right.addWidget(self.notice)
         self.right.addStretch()
-        self.scroll=VScrollArea(self)
+        self.scroll=Column(self)
         self.scroll.setWidget(settings)
         self.scroll.setMinimumWidth(300)
         content.addWidget(self.scroll,2)
@@ -299,6 +344,8 @@ class Turbulence(ResizableDialog):
         self.hybrid.setToolTip('Detached eddy simulation with Spalart–Allmaras\nHYBRID_RANSLES')
         for key in doc.session.options('HYBRID_RANSLES'):
             self.hybrid.addItem(HYBRID.get(key,key),key)
+        if unreadable(self.original,'HYBRID_RANSLES') is not None:
+            self.hybrid.addItem('Choose a value',None)
         self.hybrid.setCurrentIndex(self.hybrid.findData(self.original.get('HYBRID_RANSLES').value))
         form.addRow('RANS–LES',self.hybrid)
         value=self.original.get(DES).value
@@ -314,6 +361,8 @@ class Turbulence(ResizableDialog):
         self.rough.setToolTip('Wall condition of SST on walls that have a roughness height\n'+ROUGH)
         for key in doc.session.options(ROUGH):
             self.rough.addItem(option(ROUGH,key)[0],key)
+        if unreadable(self.original,ROUGH) is not None:
+            self.rough.addItem('Choose a value',None)
         self.rough.setCurrentIndex(self.rough.findData(self.original.get(ROUGH).value))
         self.rough.currentIndexChanged.connect(self.update_preview)
         self.panels['SST'].layout().addRow('Rough walls',self.rough)
@@ -335,16 +384,20 @@ class Turbulence(ResizableDialog):
             panel.setVisible(name==model)
         self.walls.setVisible(model in INPUTS or bool(self.original.get("MARKER_WALL_FUNCTIONS").value) or self.walls.standard())
         self.transition.setVisible(model in INPUTS)
-        self.panels['SA'].layout().setRowVisible(self.des,self.hybrid.currentData()!='NONE')
+        self.panels['SA'].layout().setRowVisible(self.des,self.hybrid.currentData() not in (None,'NONE'))
         form=self.transition.layout()
         for box in (self.correlation,self.lm2015):
-            form.setRowVisible(box,self.lm.isChecked())
-        form.setRowVisible(self.sa_intensity,self.lm.isChecked() and model=='SA')
+            form.setRowVisible(box,self.lm.checkState()==Qt.Checked)
+        form.setRowVisible(self.sa_intensity,self.lm.checkState()==Qt.Checked and model=='SA')
         default='MALAN' if model=='SA' else 'MENTER_LANGTRY'
         self.correlation.setItemText(0,'Default · '+default)
         self.lm2015.setEnabled(not self.is_2d() or self.lm2015.isChecked())
         self._resetButton.setEnabled(model in INPUTS)
         self.update_preview()
+
+    def decided(self,*_):
+        self.lm.setTristate(False)
+        self.show_settings()
 
     def is_2d(self):
         geometry=getattr(document().window,'su2_geometry',None)
@@ -382,6 +435,13 @@ class Turbulence(ResizableDialog):
             self.invalid_input=box
             raise
 
+    def readable(self,key,label,chosen):
+        """Keep a line that the solver does not know until the user has chosen its new value."""
+        text=unreadable(self.original,key)
+        if text is not None and not chosen:
+            raise ValueError(f'{label} is {text} in the file. The solver does not know this value. Choose the value you want '
+                             f'for {label} before applying.')
+
     def values(self):
         self.invalid_input=None
         if self.fem:
@@ -392,10 +452,14 @@ class Turbulence(ResizableDialog):
             raise ValueError('Choose SA or SST for this RANS case, or another model.')
         solver,model=MODELS[self.selection()]
         values={'SOLVER':('' if self.state[0] else 'INC_')+solver,'KIND_TURB_MODEL':model}
+        if model in INPUTS:
+            self.readable('KIND_TRANS_MODEL','Transition',self.lm.checkState()!=Qt.PartiallyChecked)
         active=model in INPUTS and self.lm.isChecked()
         values['KIND_TRANS_MODEL']='LM' if active else 'NONE'
         if active:
             corr=self.correlation.currentData()
+            if unreadable(self.original,'LM_OPTIONS') is not None:
+                raise ValueError('Review LM_OPTIONS under More settings before applying.')
             if not corr:
                 raise ValueError('Select one transition correlation.')
             if self.lm2015.isChecked() and self.is_2d():
@@ -418,10 +482,12 @@ class Turbulence(ResizableDialog):
             check_options(model,options)
             values[model+'_OPTIONS']=options
             if model=='SA':
+                self.readable('HYBRID_RANSLES','RANS–LES',self.hybrid.currentData())
                 values['HYBRID_RANSLES']=self.hybrid.currentData()
                 if self.hybrid.currentData()!='NONE':
                     values[DES]=self.input_number('DES constant',self.des)
             else:
+                self.readable(ROUGH,'Rough walls',self.rough.currentData())
                 values[ROUGH]=self.rough.currentData()
         if model!='SA' and self.original.get('HYBRID_RANSLES').value!='NONE':
             values['HYBRID_RANSLES']='NONE'  # Only the SA solver computes the DES length (CTurbSASolver.cpp 1023).
@@ -431,6 +497,10 @@ class Turbulence(ResizableDialog):
     def update_preview(self,*args):
         if not hasattr(self,'summary'):
             return
+        lost=self.lost_inlets()
+        self.notice.setText(f'The turbulence values of {", ".join(lost)} belong to another model and do not fit this one. OK removes '
+                            'them, and the free stream values act there. Enter new values for these inlets in Boundary Conditions.' if lost else '')
+        self.notice.setVisible(bool(lost))
         try:
             values=self.values()
         except ValueError as exc:
@@ -443,7 +513,12 @@ class Turbulence(ResizableDialog):
             spec=self.original.table.get(key)
             raw=codec_for(spec).encode(tuple(value) if isinstance(value,list) else value,spec)
             lines.append(key+' = '+raw)
+        if lost:
+            lines.append(f'{INLETS} is removed ({", ".join(lost)})')
         self.summary.setText(shown('\n'.join(lines)))
+
+    def lost_inlets(self):
+        return [] if self.fem or not self.selection() else foreign_inlets(self.original,MODELS[self.selection()][1])
 
     def _accept(self):
         doc=document()
@@ -460,6 +535,8 @@ class Turbulence(ResizableDialog):
                 elif value==before:
                     continue
                 changes.append(dict(key=key,value=value))
+            if self.lost_inlets():
+                changes.append(dict(key=INLETS,unset=True))
             if changes:
                 solver=next((row['value'] for row in changes if row['key']=='SOLVER'),None)
                 start=start_edits(self.original,solver) if solver else []

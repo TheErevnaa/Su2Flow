@@ -48,7 +48,9 @@ def drafts(case,display):
     return pending
 
 
-def write_recovery(db,data,xml,epoch):
+def write_recovery(db,data,xml,epoch,title_page=None,view=None):
+    """``title_page`` and ``view`` are the notes that a normal save writes too."""
+    from . import report_fields,shown_view
     from su2flow_ui.core_utils.atomic_io import ensure_free_space,fsync_file,replace_with_retry
     dest=db.recoveryPath
     before=db.workingCopyStamp()
@@ -74,6 +76,8 @@ def write_recovery(db,data,xml,epoch):
             f['configuration']=xml
             write_group(f,*data)
             f.flush()       # a full disk is an error here, not in the close
+        report_fields.write(stage,title_page)
+        shown_view.write(stage,view)
         fsync_file(stage)
         with db._recoveryLock:
             if epoch!=db.recoveryEpoch or before!=db.workingCopyStamp():

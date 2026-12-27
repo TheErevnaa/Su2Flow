@@ -51,6 +51,23 @@ def _notWritten(editor, path, exc) -> None:
         str(path), getattr(exc, 'strerror', None) or str(exc)))
 
 
+def _withUnits(frame):
+    """A copy of the plotted data whose column heads carry the units, as the chart axes do."""
+    import re
+
+    from su2flow_ui.base.plot.plot_labels import xTitle
+    from su2flow_ui.view.results.plots.plot_p4_panels import _head
+    shown = frame.attrs.get('shownUnits') or {}
+    name = str(frame.index.name or '')
+    unit = re.search(r' (\[[^\]]*\])$', xTitle(name))
+    out = frame.copy(deep=False)
+    out.attrs = dict(frame.attrs)
+    out.columns = [_head(str(c), shown.get(str(c))) for c in frame.columns]
+    if name:
+        out.index = frame.index.rename(name if '[' in name else f'{name} {unit[1]}' if unit else _head(name))
+    return out
+
+
 def exportData(editor, path, fmt: str = 'csv') -> str:
     """Write the plotted data to ``path``: ``csv`` or ``txt``
     (tab-separated). Sets the status line.
@@ -59,7 +76,7 @@ def exportData(editor, path, fmt: str = 'csv') -> str:
     from su2flow_ui.services.results_api import _plot_frames
     if fmt not in DATA_SUFFIXES:
         raise ValueError(f'unknown data format {fmt!r}')
-    frame = _frame(editor)
+    frame = _withUnits(_frame(editor))
     path = str(path)
     try:
         _plot_frames.write_frame(frame, path, fmt)
@@ -162,7 +179,7 @@ def exportImageClicked(editor) -> None:
 def installExportImageButton(editor) -> QPushButton:
     """Add "Export image..." beside "Add to Images page" (FF-0449)."""
     from PySide6.QtWidgets import QWidget
-    button = QPushButton(editor.tr('Export image...'))
+    button = QPushButton(editor.tr('Export image…'))
     button.setObjectName(EXPORT_IMAGE_BUTTON)
     button.setToolTip(editor.tr('Write the plot image to a file you choose, in the format, size and '
                                 'style of 8 · Image export'))

@@ -192,7 +192,7 @@ class DerivedScaffold(Scaffold):
                     if op == 'slices':
                         _finite(p('start'), 'From')
             elif op == 'implicit':
-                _vec(p('centre'), 'Centre')
+                _vec(p('centre'), 'Center')
                 axis = _vec(p('axis'), 'Axis')
                 if all(abs(c) < 1e-30 for c in axis):
                     errors.append('Axis must not be the zero vector.')

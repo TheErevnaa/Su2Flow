@@ -280,7 +280,7 @@ async def _computeThroughOperation(self):
         self._ui.compute.setEnabled(True)
         return
     progressDialog = ProgressDialog(self, self.tr('Surface Report'), openDelay=500)
-    progressDialog.setLabelText(self.tr('Generating Report...'))
+    progressDialog.setLabelText(self.tr('Generating Report…'))
     progressDialog.open()
     try:
         result = await computeThroughOperation('surface', self.reportDefinitionOptions())

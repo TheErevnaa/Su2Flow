@@ -60,7 +60,7 @@
        </spacer>
       </item>
       <item>
-       <widget class="QToolButton" name="add">
+       <widget class="QPushButton" name="add">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
           <horstretch>75</horstretch>
@@ -81,9 +81,6 @@
         </property>
         <property name="text">
          <string>&amp;Add</string>
-        </property>
-        <property name="popupMode">
-         <enum>QToolButton::InstantPopup</enum>
         </property>
        </widget>
       </item>

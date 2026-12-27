@@ -196,6 +196,28 @@ def explicitLevelsProblems(explicit: bool, text: str) -> list[Problem]:
     return []
 
 
+def levelsInside(bounds, count: int = 6) -> str:
+    """``count`` rounded levels spread over (min, max). Without values: 0.2 to 1.2."""
+    low, high = bounds or (0.0, 0.0)
+    if not high > low:
+        return '0.2 0.4 0.6 0.8 1 1.2'
+    step = (high - low) / count
+    digits = 1 - math.floor(math.log10(step))       # two digits of the step
+    return ' '.join(f'{round(low + (i + 0.5) * step, digits):.12g}' for i in range(count))
+
+
+def levelsOutside(text: str, bounds) -> str:
+    """The sentence for the user when no typed level lies in (min, max)."""
+    try:
+        levels = [float(x) for x in str(text).replace(',', ' ').split()]
+    except ValueError:
+        return ''
+    if not levels or bounds is None or any(bounds[0] <= x <= bounds[1] for x in levels):
+        return ''
+    return (f'Levels: none of them lies in the field, which runs from {bounds[0]:.6g} to {bounds[1]:.6g}. '
+            'No line would be drawn.')
+
+
 def explicitLevelsValue(explicit: bool, text: str) -> str:
     """The stored ``contour.levels`` text for the row (normalised spacing)."""
     return ' '.join(str(text).replace(',', ' ').split()) if explicit else ''

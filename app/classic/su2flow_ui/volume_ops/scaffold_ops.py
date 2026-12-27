@@ -823,7 +823,7 @@ def curveLine(params: dict, patch=None) -> vtkPolyData:
     samples = int(params['samples'])
     if method == 'edge':
         if patch is None:
-            raise ValueError(f'Patch "{params.get("patch", "")}" is not in the loaded mesh.')
+            raise ValueError(f'Boundary "{params.get("patch", "")}" is not in the loaded mesh.')
         return featureEdges(patch, params['featureAngle'])
     pts = [tuple(float(c) for c in p) for p in params['points']]
     if method == 'poly':

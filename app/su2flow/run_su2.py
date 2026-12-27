@@ -565,7 +565,7 @@ def prelaunch_status(root,log,argv,error=None):
     cancelled=error is None
     code=130 if cancelled else 1
     if cancelled:
-        message='Launch cancelled before solver start.'
+        message='Launch canceled before solver start.'
     else:
         detail=' '.join(str(error).split())[:1024]
         message=f'SU2 job failed before solver start · {type(error).__name__}: {detail}'

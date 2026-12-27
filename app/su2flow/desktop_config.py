@@ -118,6 +118,36 @@ def apply_widgets(window,state):
     for page in window.findChildren(ModelsPage):
         page._reloadAll()
 
+RUNNING='Wait until the run ends or stop it, then open another configuration.'
+
+
+def stopping_text(session,found,most=12):
+    """One line for each line of the file that stops SU2."""
+    zones=session.zones()
+    lines=[(f'{zones[scope]}, ' if scope in zones else '')+f'line {number}: {why}: {text}'
+           for scope,number,text,why in found[:most]]
+    if len(found)>most:
+        lines.append(f'and {len(found)-most} more lines.')
+    return '\n'.join(lines)
+
+
+def run_active(window):
+    """True and a message while a run is active: the case shown stays the one that is running."""
+    if getattr(getattr(window,'su2_job',None),'active',False):
+        QMessageBox.warning(window,'Case settings',RUNNING)
+        return True
+    return False
+
+
+def no_models(case):
+    """What to say where Flow Type and Viscous Model of the pages do not apply."""
+    from .plain_names import name
+    solver=case.get('SOLVER','master').value
+    what='this solver' if solver in (None,'NONE') else name('SOLVER',solver)
+    where='each zone' if solver=='MULTIPHYSICS' else what
+    return f'Set up {where} under Setup > General > More settings. Flow Type and Viscous Model do not apply to it.'
+
+
 def objective_expression(text):
     """Accept a formula or a complete single-quoted SU2 value pasted into the form."""
     text=text.strip()
@@ -130,6 +160,19 @@ def objective_expression(text):
     return text
 
 
+def flow_values(case):
+    """(scope, key, value as written, boundary names) of the inlet and outlet values of a case."""
+    found=[]
+    for scope in case.scopes():
+        for key in ('MARKER_INLET','MARKER_OUTLET'):
+            if case.is_set(key,scope):
+                held=case.get(key,scope)
+                names=tuple(row.marker for row in held.value or () if getattr(row,'marker',None))
+                if names:
+                    found.append((scope,key,held.raw,names))
+    return found
+
+
 class Document:
     def __init__(self,window):
         self.window=window
@@ -139,6 +182,7 @@ class Document:
         self.pending={}
         self.groups=[]
         self.flow_review=None
+        self.exported=None          # the file of the last export, the first place for the next one
 
     def attach(self,new):
         state=decode(new.case)
@@ -149,6 +193,7 @@ class Document:
         self.loaded=True
         self.bound=state
         self.flow_review=None
+        self.exported=None
         self.pending.clear()
         self.refresh()
         self.tell_unknown()
@@ -157,14 +202,22 @@ class Document:
     def unknown(self):
         """The lines of the open configuration that SU2 does not know."""
         case=self.session.case
-        return ', '.join((f'{scope} / ' if scope!='master' else '')+f'{key}= {case.document(scope).get_raw(key)}'
-                         for scope,key in self.session.unknown_keys())
+        rows=[]
+        for scope,key in self.session.unknown_keys():
+            note=case.table.is_deprecated(key)          # SU2's own words on an old name, with the new one
+            rows.append((f'{scope} / ' if scope!='master' else '')+f'{key}= {case.document(scope).get_raw(key)}'
+                        +(f' ({note.rstrip(".")})' if note else ''))
+        return ', '.join(rows)
 
     def tell_unknown(self):
         found=self.unknown()
         if found:
             self.window.appendConsole(f'The solver does not know these settings and would stop: {found}. '
                                       'Export case settings file (.cfg) offers to remove them.\n')
+        stopping=self.session.stopping_lines()
+        if stopping:
+            self.window.appendConsole('The solver would stop on these lines:\n'+stopping_text(self.session,stopping)+
+                                      '\nExport case settings file (.cfg) offers to turn them into comments.\n')
         marked=marked_files(self.session.case)
         if marked:
             self.window.appendConsole('These files start with a UTF-8 byte-order mark and the solver would stop: '
@@ -175,11 +228,18 @@ class Document:
         new=Session()
         new.open(str(Path(path).resolve()))
         state=self.attach(new)
+        stopping=new.stopping_lines() if box else []
+        if stopping:
+            QMessageBox.warning(self.window,'Import case settings file',
+                'The solver would stop on these lines:\n\n'+stopping_text(new,stopping)+
+                '\n\nExport case settings file (.cfg) offers to turn them into comments.')
         from .desktop_old_fits import tell
         tell(self,box)
         return state
 
     def new_dialog(self):
+        if run_active(self.window):
+            return
         options=solver_choices()
         named={solver_name(option):option for option in options}
         choice,ok=QInputDialog.getItem(self.window,'New case settings',
@@ -189,9 +249,9 @@ class Document:
             try:
                 session=new_solver(choice,widgets(self.window)[1] if options[choice] else False)
                 state=self.attach(session)
-                self.window.appendConsole(f'New case settings · {choice}\n')
+                self.window.appendConsole(f'New case settings · {solver_name(choice)}\n')
                 if state is None:
-                    self.window.appendConsole('Use More settings for this solver. Legacy flow controls do not change its configuration.\n')
+                    self.window.appendConsole(no_models(session.case)+'\n')
                 for issue in session.validate_case():
                     if issue['severity']=='error':
                         self.window.appendConsole(shown(f"Required · {issue['key']} · {issue['message']}\n"))
@@ -231,7 +291,8 @@ class Document:
             note_start(after,start)
         if solver and flow_type(before)!=flow_type(after)!=None:
             found,choose=refused(before,after)
-            self.flow_review=dict(before=before,after=after,solver=after.get('SOLVER').value,rows=found,choose=choose)
+            self.flow_review=dict(before=before,after=after,solver=after.get('SOLVER').value,rows=found,choose=choose,
+                                  values=flow_values(after))
 
     def choose_flow(self,compressible):
         """Flow Type of a case whose solver or turbulence model is still open. Laminar flow is the start, Models has
@@ -267,6 +328,15 @@ class Document:
             now=held.raw if held is not None and held.is_set else None
             return held is not None and now==(row[2] if review['after'].is_set(row[1],row[0]) else None)
         return [r for r in review['rows'] if same(r)],[r for r in review['choose'] if same(r)]
+
+    def review_values(self):
+        """(scope, key, boundaries) of the typed boundary values that mean something else since the flow type changed.
+        A line goes once its setting is changed."""
+        review,case=self.flow_review,self.session.case
+        if review is None or case.get('SOLVER').value!=review['solver']:
+            return []
+        return [(scope,key,names) for scope,key,raw,names in review.get('values',())
+                if scope in case.scopes() and case.is_set(key,scope) and case.get(key,scope).raw==raw]
 
     def use_defaults(self):
         """Settle the refused settings. Directly after the change of the flow type both are one step of Undo."""
@@ -365,14 +435,15 @@ class Document:
         return choice==QMessageBox.Discard or (choice==QMessageBox.Save and self.save_dialog())
 
     def open_dialog(self):
+        if run_active(self.window):
+            return
         path,_=QFileDialog.getOpenFileName(self.window,'Import case settings file','','Case settings (*.cfg)')
         if not path or not self.confirm_discard():
             return
         try:
             state=self.open(path,box=True)
             if state is None:
-                QMessageBox.information(self.window,'Case settings',
-                    'This solver has no verified General and Models mapping. Those controls will not modify this document.')
+                QMessageBox.information(self.window,'Case settings',no_models(self.session.case))
             self.window.appendConsole(f'Opened case settings {path}\n')
             from .mesh_choice import opened
             opened(self.window)
@@ -393,7 +464,9 @@ class Document:
 
     def manage_zones(self):
         from .desktop_zones import Zones
-        Zones(self.window).exec()
+        window=Zones(self.window)
+        window.exec()
+        window.deleteLater()
 
     def _first_place(self):
         """Beside the project, under its name. A project that was never saved has no place yet."""
@@ -403,11 +476,34 @@ class Document:
             return Path.home()/'draft.cfg'
         return Path(path).parent/(Path(path).stem+'.cfg')
 
+    def name_the_mesh(self):
+        """Before an export: a configuration without MESH_FILENAME would make SU2 look for mesh.su2. Offer the name of
+        the loaded mesh. Returns what to tell afterwards, or ''."""
+        case=self.session.case
+        if case.is_set('MESH_FILENAME','master') or case.zone_scopes() or case.get('MESH_FORMAT').value in ('BOX','RECTANGLE'):
+            return ''
+        import su2_results
+        if getattr(self.window,'su2_raw_mesh',None) is None or not su2_results.active(self.window):
+            return ''
+        shown_mesh=self.window.su2_geometry[2].name
+        missing=('The file has no MESH_FILENAME, so the solver would look for mesh.su2. Add the line, or enter the mesh '
+                 'file under Setup > General > More settings.')
+        if QMessageBox.question(self.window,'Mesh file',f'The configuration names no mesh file, so the solver would look for '
+                f'mesh.su2. Write the name of the loaded mesh, {shown_mesh}, into it?',
+                QMessageBox.Yes|QMessageBox.No,QMessageBox.Yes)!=QMessageBox.Yes:
+            return missing
+        from .mesh_choice import keep
+        try:
+            keep(self.window)
+        except ValueError as exc:
+            return f'{missing} {exc}'
+        return f'Keep the mesh file {shown_mesh} beside the exported file.'
+
     def save_dialog(self):
         try:
             session=self.current()
             path,_=QFileDialog.getSaveFileName(self.window,'Export case settings file',
-                str(session.case.path or self._first_place()),'Case settings (*.cfg)')
+                str(self.exported or session.case.path or self._first_place()),'Case settings (*.cfg)')
             if not path:
                 return False
             extra,strange=[],[]
@@ -428,15 +524,26 @@ class Document:
                         'Remove them and save?\n\n'+unknown,QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
                     return False
                 session.remove_unknown()
+            stopping=session.stopping_lines()
+            if stopping:
+                if QMessageBox.question(self.window,'Lines that stop the solver','The solver would stop on these lines:\n\n'
+                        +stopping_text(session,stopping)+'\n\nTurn them into comments and save?',
+                        QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
+                    return False
+                session.comment_out_stopping()
             marked=marked_files(session.case)
             if marked and QMessageBox.question(self.window,'Byte-order mark','These files start with a UTF-8 byte-order mark '
                     'and the solver would stop. Remove it and save?\n\n'+', '.join(marked.values()),
                     QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
                 return False
+            missing_mesh=self.name_the_mesh()
             session.save(path,confirm=True,remove_mark=True)
+            self.exported=str(Path(path))
             self.loaded=True
             self.refresh()
             self.window.appendConsole(f'Saved case settings {path}\n')
+            if missing_mesh:
+                self.window.appendConsole(missing_mesh+'\n')
             return True
         except Exception as exc:
             warning=str(exc)

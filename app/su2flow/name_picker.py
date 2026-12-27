@@ -1,23 +1,38 @@
 """Names are chosen from the list window of the shell (search box, chosen names on the right). Typing stays possible."""
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QLineEdit, QMessageBox
+
+from .output_choices import Names
 
 LOAD_MESH = 'Load the mesh to choose.'
 MONITORED = ('CONV_FIELD', 'CONV_WINDOW_FIELD')
+ARROW_MARGIN = 0.17                 # of the icon on each side
 
 
-def monitored(case, scope):
-    """The single history fields of this case. Groups and counters cannot be monitored."""
+def monitored(case, scope, key='CONV_FIELD'):
+    """The single history fields of this case. Groups and counters cannot be monitored. In a time-dependent run the
+    box of CONV_WINDOW_FIELD offers the time averages first."""
     from . import output_choices as out
+    from .monitor_options import timed
     groups = {*out.RESIDUAL_GROUPS, *out.HISTORY_GROUPS, 'ITER', 'INNER_ITER', 'TIME_ITER', 'OUTER_ITER'}
-    return {name: text for name, text in out.suggestions(case, scope, 'HISTORY_OUTPUT').items() if name not in groups}
+    fields = {name: text for name, text in out.suggestions(case, scope, 'HISTORY_OUTPUT').items() if name not in groups}
+    named = out.named(case, scope, fields, groups=False)
+    if key != 'CONV_WINDOW_FIELD' or not timed(case, scope):
+        return named
+    averages = {'TAVG_' + name: 'Time average: ' + fields[name] for name in out.coefficients(fields)}
+    result = out.Names({**averages, **fields})
+    result.also, result.lacking = named.also, named.lacking
+    return result
 
 
 def unknown(name, choices):
     """The note at a box, or ''. Own names stay possible."""
     name = str(name).strip()
-    if not name or not choices or name in choices:
+    if not name or not choices or name in choices or name in getattr(choices, 'also', ()):
         return ''
+    if name in getattr(choices, 'lacking', ()):
+        return choices.lacking[name]
     return f'{name} is not in the list for this case. Check the spelling.'
 
 
@@ -26,7 +41,9 @@ def choose(parent, title, choices, chosen=()):
     from su2flow_ui.base.selector_item import SelectorItem
     from su2flow_ui.view.widgets.multi_selector_dialog import MultiSelectorDialog
     items = [SelectorItem(name, f'{name} {text}', name) for name, text in choices.items()]
-    dialog = MultiSelectorDialog(parent, title, items, [name for name in chosen if name in choices])
+    dialog = MultiSelectorDialog(parent, title, items, [name for name in chosen if name in choices],
+                                 single=getattr(choices, 'single', False),
+                                 heading=getattr(choices, 'heading', '') or 'Available')
     for at, text in enumerate(choices.values()):
         dialog._ui.list.item(at).setToolTip(text)
     try:
@@ -35,10 +52,21 @@ def choose(parent, title, choices, chosen=()):
         dialog.deleteLater()
 
 
+def arrow():
+    """The arrow of a box, as small as the arrow of the drop-down lists."""
+    from widgets.themed_icon import PaintedIconEngine, load_themed_icon
+    full = load_themed_icon(':/icons/chevron-down-outline.svg')
+
+    def draw(painter, rect, mode, state):
+        dx, dy = rect.width() * ARROW_MARGIN, rect.height() * ARROW_MARGIN
+        full.paint(painter, rect.adjusted(dx, dy, -dx, -dy).toRect())
+    return QIcon(PaintedIconEngine(draw))
+
+
 def offer(field, choices, title, empty=LOAD_MESH, more=None):
-    """An arrow in the box that opens the list. ``more`` takes the names after the first, else one name is used."""
-    from widgets.themed_icon import load_themed_icon
-    button = field.addAction(load_themed_icon(':/icons/chevron-down-outline.svg'), QLineEdit.TrailingPosition)
+    """An arrow in the box that opens the list. ``more`` takes the names after the first. Without it the window
+    takes one name, which replaces the value."""
+    button = field.addAction(arrow(), QLineEdit.TrailingPosition)
     button.setText(title)
     button.setToolTip(title + ' (Ctrl+Space)')
     button.setShortcut('Ctrl+Space')
@@ -48,7 +76,10 @@ def offer(field, choices, title, empty=LOAD_MESH, more=None):
         if not choices:
             QMessageBox.information(field, title, empty)
             return
-        names = choose(field.window(), title, choices, [field.text().strip()])
+        listed = Names(choices)
+        listed.single = more is None
+        listed.heading = 'Boundaries of the mesh' if 'boundary' in title else ''
+        names = choose(field.window(), title, listed, [field.text().strip()])
         if not names:
             return
         first = field.text().strip() if field.text().strip() in names else names[0]

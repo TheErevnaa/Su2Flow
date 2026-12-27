@@ -13,7 +13,7 @@ def heading(window, kind, options, result, name=''):
     field = '' if report in NO_FIELD or kind == 'force' else str(options.get('field') or '')
     folder = getattr(getattr(window, 'su2_job', None), 'folder', None)
     when = getattr(result, 'time', None)
-    lines = [['Report', name or kind], ['Type', report], ['Field', field.split(':')[-1]],
+    lines = [['Report', name or kind], ['Type', report], ['Field', ([''] + [part for part in field.split(':') if part])[-1]],   # 'SU2:Density:' ends in ':'
              ['Run', getattr(folder, 'name', '')],
              ['Time', 'all written times' if getattr(result, 'computedOverTime', False)
               else '' if when is None else f'{when} s']]

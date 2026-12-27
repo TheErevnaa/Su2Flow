@@ -24,6 +24,10 @@ def calculated(case, scope):
             found.add('FREESTREAM_PRESSURE')
     if get('INC_NONDIM') != 'REFERENCE_VALUES':
         found.update(('INC_DENSITY_REF', 'INC_VELOCITY_REF', 'INC_TEMPERATURE_REF'))
+    if solver in ('RANS', 'INC_RANS', 'FEM_RANS') and get('KIND_TURB_MODEL') == 'SA':   # starts from the viscosity ratio alone
+        found.add('FREESTREAM_TURB2LAMVISCRATIO')
+        if get('KIND_TRANS_MODEL') == 'NONE' and 'BCM' not in (get('SA_OPTIONS') or ()):
+            found.add('FREESTREAM_TURBULENCEINTENSITY')         # both transition models of SA read it
     return found
 
 

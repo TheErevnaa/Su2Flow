@@ -8,23 +8,29 @@ class TimeSlider(QObject):
     currentTimeChanged = Signal(str)
     lastTimeChanged = Signal(str)
 
-    def __init__(self, uiSlider: QSlider, uiCurrentTime: QLabel, uiLastTime: QLabel):
+    def __init__(self, uiSlider: QSlider, uiCurrentTime: QLabel, uiLastTime: QLabel, uiFirstTime: QLabel = None):
         super().__init__()
 
         self._timeValues = ['0']
 
         self._uiCurrentTIme = uiCurrentTime
         self._uiLastTIme = uiLastTime
+        self._uiFirstTime = uiFirstTime
         self._slider = uiSlider
 
         self._uiCurrentTIme.setText(_withUnit('0'))
         self._uiLastTIme.setText(_withUnit('0'))
+        self._showFirst()
 
         self._slider.setRange(0, 0)
         self._slider.setTracking(False)
 
         self._slider.sliderMoved.connect(self._sliderMoved)
         self._slider.valueChanged.connect(self._sliderValueChanged)
+
+    def _showFirst(self):
+        if self._uiFirstTime is not None:
+            self._uiFirstTime.setText(_withUnit(self._timeValues[0]))
 
     def setDisable(self):
         self._slider.setEnabled(False)
@@ -55,6 +61,7 @@ class TimeSlider(QObject):
             timeValues = ['0']
 
         if (len(self._timeValues) == len(timeValues)
+            and self._timeValues[0] == timeValues[0]
             and self._timeValues[-1] == timeValues[-1]):
             return
 
@@ -72,6 +79,7 @@ class TimeSlider(QObject):
             self.lastTimeChanged.emit(timeValues[-1])
 
         self._timeValues = timeValues
+        self._showFirst()
 
     def _sliderMoved(self, index):
         self._uiCurrentTIme.setText(_withUnit(self._timeValues[index]))

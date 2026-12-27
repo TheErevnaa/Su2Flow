@@ -22,6 +22,7 @@ from su2flow_ui.case_io.case_reader import CaseReader
 from su2flow_ui.view.widgets.multi_selector_dialog import MultiSelectorDialog, SelectorItem
 from su2flow_ui.core_utils.collateral_fields import calculateCollateralField
 from su2flow_ui.view.results.graphics import colormap_range_modes as RM
+from su2flow_ui.view.results.graphics import field_in_editor
 from su2flow_ui.view.results.graphics import graphic_build
 from su2flow_ui.view.results.graphics.graphic_build import GraphicBuildCancelled
 from widgets.async_message_box import AsyncMessageBox
@@ -48,7 +49,7 @@ class GraphicDialog(QDialog):
 
         self._ui.name.setText(graphic.name)
 
-        self._timeSlider = TimeSlider(self._ui.slider, self._ui.currentTime, self._ui.lastTime)
+        self._timeSlider = TimeSlider(self._ui.slider, self._ui.currentTime, self._ui.lastTime, self._ui.startTime)
         self._timeSlider.updateTimeValues(times)
         self._timeSlider.setCurrentTime(graphic.time)
 
@@ -157,7 +158,7 @@ class GraphicDialog(QDialog):
 
         progressDialog = self._progress = ProgressDialog(
             self, self.tr('Graphics Parameters'), cancelable=True, openDelay=500)
-        progressDialog.setLabelText(self.tr('Applying Graphics parameters...'))
+        progressDialog.setLabelText(self.tr('Applying Graphics parameters…'))
         if hasattr(progressDialog, 'cancelClicked'):    # GH R3T T11 (a stand-in box has none)
             progressDialog.cancelClicked.connect(graphic_build.cancel)
         progressDialog.open()
@@ -180,14 +181,18 @@ class GraphicDialog(QDialog):
             self._ui.update.setEnabled(True)
             return
 
+        fieldChanged = False
         if self._graphic.field != field:
             self._graphic.field = field
-            RM.fieldChanged(self._graphic)
+            fieldChanged = True
             self._graphic.fieldDisplayName = self._graphic.getDefaultFieldDisplayName()
 
         if self._graphic.fieldComponent != fieldComponent:
             self._graphic.fieldComponent = fieldComponent
             self._graphic.fieldDisplayName = self._graphic.getDefaultFieldDisplayName()
+            fieldChanged = True
+
+        if fieldChanged and not getattr(self, 'rangeFollowsField', False):     # the editor did it when the field was picked
             RM.fieldChanged(self._graphic)
 
         if self._vectorNumMax.value() != self._vectorNumMaxBaseline:
@@ -213,6 +218,8 @@ class GraphicDialog(QDialog):
             await _gfx.item_add(self._graphic, item)   # S6A S6-3: results.graphic_edit.item_add
 
         self._graphic.rangeMin, self._graphic.rangeMax = self._graphic.getValueRange(self._graphic.useNodeValues, self._graphic.relevantScaffoldsOnly)
+        if fieldChanged:
+            field_in_editor.tellLogDropped(self._graphic)
 
         _closeIfAlive(progressDialog)   # FF-0774
 
@@ -251,7 +258,7 @@ class GraphicDialog(QDialog):
         calculation invalidates the times it wrote (fields_written) and flags
         the reader; entering the reader applies that rescan."""
         if isinstance(field, CollateralField):
-            _label(progressDialog, QCoreApplication.translate('GraphicDialog', 'Calculating Collateral Field...'))
+            _label(progressDialog, QCoreApplication.translate('GraphicDialog', 'Calculating Collateral Field…'))
             rc = await calculateCollateralField([field], [time])
             if rc != 0:
                 return _FIELD_FAILED
@@ -261,14 +268,14 @@ class GraphicDialog(QDialog):
         # collateral field too; uncalculated, the glyphs fell back to 'coord'.
         vectorField = self._ui.vectorField.currentData()
         if isinstance(vectorField, CollateralField) and vectorField != field:
-            _label(progressDialog, QCoreApplication.translate('GraphicDialog', 'Calculating Collateral Field...'))
+            _label(progressDialog, QCoreApplication.translate('GraphicDialog', 'Calculating Collateral Field…'))
             rc = await calculateCollateralField([vectorField], [time])
             if rc != 0:
                 return _FIELD_FAILED
             async with CaseReader():
                 pass
 
-        _label(progressDialog, QCoreApplication.translate('GraphicDialog', 'Updating Graphics...'))   # FF-0774
+        _label(progressDialog, QCoreApplication.translate('GraphicDialog', 'Updating Graphics…'))   # FF-0774
         if not selected:
             return None
         return await readGraphicMesh(self._graphic, time, selected)
@@ -299,7 +306,7 @@ class GraphicDialog(QDialog):
         field: Field = self._ui.field.currentData()
         if field is None:
             await AsyncMessageBox().critical(self, self.tr('Input Error'),
-                                                self.tr('Pick a valid colour-by field.'))
+                                                self.tr('Pick a valid color-by field.'))
             return False
 
         stepSize = _parseNumber(self._ui.stepSize.text(), float)

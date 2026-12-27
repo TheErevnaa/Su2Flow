@@ -74,7 +74,7 @@ def whyNot(graphic, other) -> str:
     """Why ``other`` cannot share the scale of ``graphic``; '' when it can."""
     tr = QCoreApplication.translate
     if not colouredByValue(other):
-        return tr('ColourSharing', 'It is not coloured by a value.')
+        return tr('ColourSharing', 'It is not colored by a value.')
     if quantity(graphic) != quantity(other):
         return tr('ColourSharing', 'It shows another quantity: {0}.').format(
             getattr(other, 'fieldDisplayName', '') or quantity(other)[0])

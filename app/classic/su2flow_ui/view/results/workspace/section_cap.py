@@ -144,11 +144,11 @@ def installCapControls(panel) -> None:
     mode = QComboBox()
     mode.setObjectName('clipCapMode')
     mode.addItem(tr('By field'), 'field')
-    mode.addItem(tr('Solid colour'), 'solid')
+    mode.addItem(tr('Solid color'), 'solid')
     mode.setCurrentIndex(1 if colour else 0)
     from su2flow_ui.view.widgets.colour_field import ColourSwatch, hexFieldFor
     swatch = ColourSwatch('clipCapColor', colour or DEFAULT_SOLID, showText=False)
-    swatch.setToolTip(tr('Cap colour'))
+    swatch.setToolTip(tr('Cap color'))
     swatch.setFixedWidth(48)
     panel._clipCapMode, panel._clipCapSwatch = mode, swatch
     panel._clipCapHex = colour or DEFAULT_SOLID
@@ -180,10 +180,10 @@ def installCapControls(panel) -> None:
     try:
         r, _role = form.getWidgetPosition(panel._clipCrinkle)
         form.insertRow(r + 1, panel._clipCap)
-        form.insertRow(r + 2, tr('Cap colour'), holder)
+        form.insertRow(r + 2, tr('Cap color'), holder)
     except Exception:
         form.addRow(panel._clipCap)
-        form.addRow(tr('Cap colour'), holder)
+        form.addRow(tr('Cap color'), holder)
 
 
 def writeCapProps(panel, props) -> None:

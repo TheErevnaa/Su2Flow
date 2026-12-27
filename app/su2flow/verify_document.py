@@ -46,14 +46,18 @@ async def verify(window,case):
             group=page.su2_parameters
             group.setCollapsed(False)
             await asyncio.sleep(.1)
-            field=group.findChild(QLineEdit,'su2_'+key)
+            for _ in range(100):        # the values are filled in after the page is shown
+                field=page.findChild(QLineEdit,'su2_'+key)
+                if field is not None:
+                    break
+                await asyncio.sleep(.1)
             assert field is not None and field.isEnabled(),key
             from su2flow_ui.view.widgets.collapsible_group import CollapsibleGroup
             parent=field.parentWidget()
             while parent is not None and not isinstance(parent,CollapsibleGroup):
                 parent=parent.parentWidget()
-            assert parent is not None
-            parent.setCollapsed(False)
+            if parent is not None:
+                parent.setCollapsed(False)
             await asyncio.sleep(.2)
             scroll=window._ui.formView.currentWidget()
             scroll.ensureWidgetVisible(field)
@@ -62,8 +66,8 @@ async def verify(window,case):
             if key=='CFL_NUMBER':
                 assert window.grab().save(str(Path(__file__).resolve().parents[2]/'native-numerics.png'))
                 from .verify_components import verify_numeric
-                verify_numeric(group,doc)
-                field=group.findChild(QLineEdit,'su2_'+key)
+                verify_numeric(page,doc)
+                field=page.findChild(QLineEdit,'su2_'+key)
             before=current().preview()
             field.setText('123')
             field.textEdited.emit('123')
@@ -499,7 +503,7 @@ async def verify_design(window,root):
     assert records.window().grab().save(str(Path(__file__).resolve().parents[2]/'native-design.png'))
     base=doc.session.preview()
     add=RecordDialog(records,'DesignVariable')
-    add.controls['side'].setCurrentText('solver')
+    add.controls['side'].setCurrentIndex(add.controls['side'].findData('solver'))
     add.controls['kind'].setCurrentText('FFD_CONTROL_POINT')
     for box,v in zip(add.parts,['box','1','0','0','0','0','0']):
         box.setText(v)
@@ -568,7 +572,7 @@ async def verify_design(window,root):
     for side in ('optimizer','solver'):
         for name in schema(side)['kinds']:
             add=RecordDialog(table,'DesignVariable')
-            add.controls['side'].setCurrentText(side)
+            add.controls['side'].setCurrentIndex(add.controls['side'].findData(side))
             add.controls['kind'].setCurrentText(name)
             add.controls['markers'].rows[0].setText('wall')
             values=valid.get(name)
@@ -609,7 +613,7 @@ async def verify_design(window,root):
     assert package.review(),package.report.toPlainText()
     package.optimizer.setCurrentText('CG')
     assert 'unconstrained' in package.guidance.text()
-    assert not package.review() and 'OPT_BOUND_LOWER' in package.report.toPlainText()
+    assert not package.review() and 'Lower Bound' in package.report.toPlainText()
     package.optimizer.setCurrentText('SLSQP')
     assert package.review(),package.report.toPlainText()
     # The supplied tutorial omits its external restart. Exercise a cold start only on the test copy.

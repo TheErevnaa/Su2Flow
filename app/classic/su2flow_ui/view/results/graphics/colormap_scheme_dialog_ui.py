@@ -63,7 +63,7 @@ class Ui_ColormapSchemeDialog(object):
     # setupUi
 
     def retranslateUi(self, ColormapSchemeDialog):
-        ColormapSchemeDialog.setWindowTitle(QCoreApplication.translate("ColormapSchemeDialog", u"Choose Colour Map", None))
+        ColormapSchemeDialog.setWindowTitle(QCoreApplication.translate("ColormapSchemeDialog", u"Choose Color Map", None))
         self.ok.setText(QCoreApplication.translate("ColormapSchemeDialog", u"OK", None))
         self.cancel.setText(QCoreApplication.translate("ColormapSchemeDialog", u"Cancel", None))
     # retranslateUi

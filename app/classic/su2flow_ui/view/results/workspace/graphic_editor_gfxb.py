@@ -221,7 +221,7 @@ def copySettingsDialog(parent, source, targets):
     from PySide6.QtWidgets import QCheckBox
     from su2flow_ui.base.graphic import copy_settings as CS
     ticks = {}
-    for key, label in (('colours', dlg.tr('Colours and range')),
+    for key, label in (('colours', dlg.tr('Colors and range')),
                        ('look', dlg.tr('Look (opacity, edges, light)')), ('field', dlg.tr('Field'))):
         ticks[key] = QCheckBox(label, dlg)
         ticks[key].setObjectName(f'results.graphicEditor.copySettings.{key}')
@@ -306,7 +306,7 @@ def _initWithCopyButton(init):
         from PySide6.QtWidgets import QPushButton
         button = QPushButton(self.tr('Copy Settings To…'), self)
         button.setObjectName('results.graphicEditor.copySettings')
-        button.setToolTip(self.tr('Copy this graphic\'s saved settings (colour map, range, '
+        button.setToolTip(self.tr('Copy this graphic\'s saved settings (color map, range, '
                                   'display options) to other graphics of the same kind.'))
         button.clicked.connect(lambda: self.openCopySettings())
         foot = _footerLayout(self)

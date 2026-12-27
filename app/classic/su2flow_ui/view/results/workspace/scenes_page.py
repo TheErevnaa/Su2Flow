@@ -42,7 +42,7 @@ from su2flow_ui.view.results.workspace.results_object import (
 from su2flow_ui.view.results.workspace.fit_helpers import fitResultsPage
 from su2flow_ui.view.results.workspace.input_feedback import ExactSpinBox
 from su2flow_ui.view.results.workspace.path_field import ElidedPathEdit, pathBlock
-from su2flow_ui.view.widgets.narrow_widgets import wrapRow
+from su2flow_ui.view.widgets.narrow_widgets import ElidedLabel, wrapRow
 from su2flow_ui.view.results.not_saved import showNotSaved
 from su2flow_ui.view.results.workspace import screenshot_form
 from su2flow.unit_label import with_unit
@@ -367,7 +367,8 @@ class ScenesPage(QWidget):
         intro = QLabel(self.tr(
             'A <b>scene</b> is a saved look: which graphics are shown and how, and '
             'from where. An <b>image</b> is a file made from a scene, a graphic or a '
-            'plot. Display States and named views become scenes that hold less.'))
+            'plot. A Display State keeps less than a scene: which graphics are shown '
+            'and the camera. A named view keeps only the camera.'))
         intro.setObjectName('results.scenes.saved.intro')
         intro.setWordWrap(True)
         intro.setProperty('muted', True)
@@ -410,7 +411,8 @@ class ScenesPage(QWidget):
         head.setProperty('sceneHead', True)
         headRow = QHBoxLayout(head)
         headRow.setContentsMargins(10, 6, 10, 6)
-        label = QLabel(title)
+        label = ElidedLabel(title)      # a long name is cut with dots; the tip shows all of it
+        label.setToolTip(title)
         label.setObjectName(name + '.title')
         font = label.font()
         font.setBold(True)
@@ -506,6 +508,8 @@ class ScenesPage(QWidget):
         camera, look = st.splitSceneCamera(scene.cameraJson)
         if scene.members:
             self._viaWorkspace('_openScene', scene)
+            if camera:
+                self._keepProjection(self._quietView())
         elif camera:
             self._applyCamera(camera)
         if not look:
@@ -590,7 +594,14 @@ class ScenesPage(QWidget):
         if view is None:
             return
         view._sceneManager.restoreCamera(camera)
+        self._keepProjection(view)
         view._view.refresh()
+
+    @staticmethod
+    def _keepProjection(view) -> None:
+        from su2flow_ui.view.results.graphics import scene_tools as st
+        if getattr(view, '_sceneManager', None) is not None:
+            st.keepProjection(getattr(view, '_graphic', None), view._sceneManager)
 
     def _updateNamedView(self, viewName: str):
         view = self._view()
@@ -737,17 +748,17 @@ class ScenesPage(QWidget):
         lay = WrapRowLayout(colours, spacing=6)    # wraps in a narrow sheet
         from su2flow_ui.view.widgets.colour_field import ColourSwatch
         self._bg1 = self._reg('bg1', ColourSwatch('', '#000000'))
-        self._bg1.setToolTip(tr('Bottom colour'))
+        self._bg1.setToolTip(tr('Bottom color'))
         self._bg1.colorChanged.connect(lambda c: self._backgroundPicked(0, c))
         self._bg2 = self._reg('bg2', ColourSwatch('', '#000000'))
-        self._bg2.setToolTip(tr('Top colour'))
+        self._bg2.setToolTip(tr('Top color'))
         self._bg2.colorChanged.connect(lambda c: self._backgroundPicked(1, c))
         lay.addWidget(self._bg1)
         lay.addWidget(self._bg2)
         lay.addStretch(1)
         self._bgColours = colours
         self._bgColourValues = [(0.32, 0.34, 0.43), (0.75, 0.78, 0.82)]
-        form.addRow(tr('Colours'), colours)
+        form.addRow(tr('Colors'), colours)
         self._bgForm = form
 
         # Annotations
@@ -1432,7 +1443,7 @@ class ScenesPage(QWidget):
         self._shotWhite = WrapCheckBox(self.tr('White paper'))
         self._shotWhite.setObjectName('results.shot.whitePaper')
         form.addRow(self.tr('Background'), wrapRow([self._shotTransparent, self._shotWhite], spacing=8))
-        self._shotLegend = WrapCheckBox(self.tr('Colour bar'))
+        self._shotLegend = WrapCheckBox(self.tr('Color bar'))
         self._shotLegend.setObjectName('results.shot.legend')
         self._shotLegend.setChecked(True)
         self._shotAnnotations = WrapCheckBox(self.tr('Notes'))

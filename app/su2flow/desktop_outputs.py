@@ -46,7 +46,7 @@ class OutputEditor(ListEditor):
         for button in self.actions:
             bar.addWidget(button)
         self.layout().insertLayout(2,bar)
-        self.layout().addWidget(QLabel('Select history columns separately in History output.',wordWrap=True))
+        self.layout().addWidget(QLabel('Select history columns separately in Solution > Monitors > Values in the History File.',wordWrap=True))
         self.show_row(self.index)
         self.validate()
 

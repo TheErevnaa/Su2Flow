@@ -591,7 +591,6 @@ class MaterialWindow(QDialog):
 
     def _whose(self):
         """Whose values the third tab shows, and which of them nobody wrote."""
-        from .desktop_material_page import CHOICES, rows
         where = '' if self.zones.count() < 2 and self.zone == 'master' else \
             ', master configuration' if self.zone == 'master' else ', zone '+self.zones.currentText()
         text = f'Values of this case now{where}.'
@@ -601,10 +600,7 @@ class MaterialWindow(QDialog):
             text += (' The library selection on the left is added.' if same and all(same) else
                      ' The library selection on the left is added in part.' if any(same) else
                      ' The library selection on the left is not added yet.')
-        free = [label for key, label, _, is_set in rows(self.session, self.zone)[1] if not is_set and key not in CHOICES]
         text += '\nGrey numbers are defaults. They are not written in the configuration.'
-        if free:
-            text += ' Defaults in use now: '+', '.join(dict.fromkeys(free))+'.'
         self.whose.setText(text)
 
     def _table(self, rows):
@@ -835,7 +831,7 @@ class MaterialWindow(QDialog):
                 action.setObjectName('su2_fit_'+prop)
         heading(self._menu, 'Save')
         for phase in materials.phases(self.session, self.zone):
-            action = self._menu.addAction('Save to My library…' if phase is None else f'Save to My library as {phase}…',
+            action = self._menu.addAction('Save to My Library…' if phase is None else f'Save to My Library as {phase}…',
                                           lambda p=phase: self._open(materials.save, p))
             action.setObjectName('su2_save_material'+('_'+phase if phase else ''))
 
@@ -852,6 +848,7 @@ class MaterialWindow(QDialog):
             self.dialog = make(self, self.zone, choice)
             self._say('')
             self.dialog.finished.connect(self.browser.refresh)  # a saved material appears under My library
+            self.dialog.finished.connect(self.dialog.deleteLater)
         except ValueError as exc:
             self.dialog = None
             self._say(str(exc))

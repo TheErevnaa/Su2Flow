@@ -7,10 +7,10 @@ from enum import IntEnum, auto
 
 from su2flow_core.late_imports import pd
 import qasync
-from PySide6.QtCore import QObject, Signal, QSize
+from PySide6.QtCore import QObject, Qt, Signal, QSize
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem, QHeaderView, QMenu, QMessageBox
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QLabel
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QLabel, QVBoxLayout
 
 from widgets.async_message_box import AsyncMessageBox, showWarning
 from widgets.progress_dialog import ProgressDialog
@@ -163,6 +163,12 @@ class BatchCaseList(QObject):
         self._currentCase = None
         self._project = Project.instance()
 
+        self._hint = QLabel(self.tr('Press Generate or Import to add cases.'), self._list.viewport(), wordWrap=True)
+        self._hint.setObjectName('batchNoCases')
+        self._hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        QVBoxLayout(self._list.viewport()).addWidget(self._hint)
+
         self._list.setColumnWidth(Column.LOADED_ICON, 20)
         self._list.header().setSectionResizeMode(Column.CASE_NAME, QHeaderView.ResizeMode.ResizeToContents)
         self._list.header().setSectionResizeMode(Column.CALCULATION, QHeaderView.ResizeMode.ResizeToContents)
@@ -196,6 +202,7 @@ class BatchCaseList(QObject):
         self._parameters = None
         self._cases = {}
         self._items = {}
+        self._hint.show()
 
     def importFromDataFrame(self, df, loading=False):
         if df is None:
@@ -253,6 +260,7 @@ class BatchCaseList(QObject):
             self._items[name].setStatus(status)
 
     def _adjustSize(self):
+        self._hint.setVisible(not self._cases)
         if self._cases:
             rowHeight = self._list.rowHeight(self._list.model().index(0, 0, self._list.rootIndex()))
             # UI2 PKG-03: about 8 rows show; more rows scroll inside the tree
@@ -294,7 +302,7 @@ class BatchCaseList(QObject):
     @qasync.asyncSlot()
     async def _loadCase(self, item):
         progressDialog = ProgressDialog(self._parent, self.tr('Case Loading'))
-        progressDialog.setLabelText(self.tr('Loading Batch Case...'))
+        progressDialog.setLabelText(self.tr('Loading Batch Case…'))
         WorkflowAPIFacade.instance().progress.connect(progressDialog.setLabelText)
         progressDialog.open()
         try:
@@ -315,7 +323,7 @@ class BatchCaseList(QObject):
     @qasync.asyncSlot()
     async def _initialize(self, item):
         progressDialog = ProgressDialog(self._parent, self.tr('Case Initializing'))
-        progressDialog.setLabelText(self.tr('Initializing Batch Case...'))
+        progressDialog.setLabelText(self.tr('Initializing Batch Case…'))
         WorkflowAPIFacade.instance().progress.connect(progressDialog.setLabelText)
         progressDialog.open()
 
@@ -494,7 +502,7 @@ async def _BatchCaseList_loadCase_routed(self, item):
     if not _projectOpen():
         return await self._loadCaseLocal.__wrapped__(self, item)
     from su2flow_ui.commands import session
-    await _loadWithProgress(self, self.tr('Case Loading'), self.tr('Loading Batch Case...'), self.tr('Load Case'),
+    await _loadWithProgress(self, self.tr('Case Loading'), self.tr('Loading Batch Case…'), self.tr('Load Case'),
                             lambda: session().call_async('run.batch.case.load', {'name': item.name()}))
 
 
@@ -505,7 +513,7 @@ async def _BatchCaseList_initialize_routed(self, item):
     from su2flow_ui.commands import session
     # the menu entry is the user's word: the operation's confirm
     await _loadWithProgress(
-        self, self.tr('Case Initializing'), self.tr('Initializing Batch Case...'), self.tr('Initialize Case'),
+        self, self.tr('Case Initializing'), self.tr('Initializing Batch Case…'), self.tr('Initialize Case'),
         lambda: session().call_async('run.batch.case.initialize', {'name': item.name(), 'confirm': True}))
 
 
@@ -542,13 +550,13 @@ async def _BatchCaseList_delete_routed(self, items):
 # rules.load_case (the class's slots above keep their place: lines cited by the register).
 async def _BatchCaseList_loadCaseLocal(self, item):
     await _loadWithProgress(
-        self, self.tr('Case Loading'), self.tr('Loading Batch Case...'), self.tr('Load Case'),
+        self, self.tr('Case Loading'), self.tr('Loading Batch Case…'), self.tr('Load Case'),
         lambda: _batch.load_case(WorkflowAPIFacade.instance(), BatchCase(item.name(), self._cases[item.name()])))
 
 
 async def _BatchCaseList_initializeLocal(self, item):
     await _loadWithProgress(
-        self, self.tr('Case Initializing'), self.tr('Initializing Batch Case...'), self.tr('Initialize Case'),
+        self, self.tr('Case Initializing'), self.tr('Initializing Batch Case…'), self.tr('Initialize Case'),
         lambda: _batch.load_case(WorkflowAPIFacade.instance(), BatchCase(item.name(), self._cases[item.name()]),
                                  initialize=True))
 

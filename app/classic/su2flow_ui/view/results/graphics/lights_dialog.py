@@ -24,8 +24,8 @@ class LightsDialog(QDialog):
         self.setWindowTitle(self.tr('Lights'))
         self._options = renderOptions
         form = QFormLayout(self)
-        what = QLabel(self.tr('Acts on surfaces in one colour and on the mesh. Coloured fields are drawn '
-                              'without light, so that they fit the colour bar'), self)
+        what = QLabel(self.tr('Acts on surfaces in one color and on the mesh. Colored fields are drawn '
+                              'without light, so that they fit the color bar'), self)
         what.setObjectName('openLightsDialogWhat')
         what.setProperty('role', 'caption')
         what.setWordWrap(True)
@@ -36,7 +36,7 @@ class LightsDialog(QDialog):
         form.addRow(self.tr('Headlight intensity'), self.head)
         self.color = ColourField(P.getStr(renderOptions, L.COLOR, '#ffffff') or '#ffffff',
                                  self, name='openLightsDialogColor')
-        form.addRow(self.tr('Light colour'), self.color)
+        form.addRow(self.tr('Light color'), self.color)
         self.elevation = QDoubleSpinBox(decimals=1, minimum=-90.0, maximum=90.0)
         self.elevation.setObjectName('openLightsDialogElevation')
         self.elevation.setValue(P.getFloat(renderOptions, L.ELEVATION, 0.0))
@@ -56,7 +56,7 @@ class LightsDialog(QDialog):
         self.ambient.setObjectName('openLightsDialogAmbient')
         self.ambient.setValue(P.getFloat(renderOptions, 'lights.ambient', 0.0))
         form.addRow(self.tr('Ambient level'), self.ambient)
-        self.coloured = QCheckBox(self.tr('Light on coloured fields too'), self)
+        self.coloured = QCheckBox(self.tr('Light on colored fields too'), self)
         self.coloured.setObjectName('openLightsDialogColoured')
         self.coloured.setChecked(P.getBool(renderOptions, 'lights.coloured'))
         form.addRow(self.coloured)
@@ -69,7 +69,7 @@ class LightsDialog(QDialog):
     def accept(self):
         if not QColor(self.color.text().strip() or '#ffffff').isValid():
             QMessageBox.warning(self, self.tr('Lights'),
-                                self.tr('Light colour "{}" is not a colour (#rrggbb)')
+                                self.tr('Light color "{}" is not a color (#rrggbb)')
                                 .format(self.color.text()))
             return
         super().accept()

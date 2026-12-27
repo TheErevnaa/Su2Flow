@@ -235,8 +235,8 @@ class ResultsActionBar(QWidget):
                 key = action.objectName()[len('results.'):]
                 self._entries[key] = action
                 self._sourceOf[key] = lambda a=action: a
-        self._addEntry(menu, 'new.graphic.custom', _ellipsis(self.tr('Custom...')),
-                       lambda: self._menuAction('_newGraphicButton', 'Custom...'))
+        self._addEntry(menu, 'new.graphic.custom', _ellipsis(self.tr('Custom…')),
+                       lambda: self._menuAction('_newGraphicButton', 'Custom…'))
 
     def _addSurfaceEntries(self, menu, items) -> None:
         for label, kind in items:

@@ -1,12 +1,13 @@
 """The SU2 rows of the setup pages, grouped by task (see native_pages), and the buttons below them."""
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import (QApplication,QComboBox,QFormLayout,QFrame,QGroupBox,
-    QMessageBox,QPushButton,QVBoxLayout,QWidget)
+from PySide6.QtWidgets import (QApplication,QComboBox,QDialog,QDialogButtonBox,QFormLayout,QFrame,QGroupBox,
+    QLabel,QPlainTextEdit,QPushButton,QVBoxLayout,QWidget)
 from core.su2model.navigation import group_visible,page_visible,panel_visible
 from su2flow_ui.view.widgets.collapsible_group import CollapsibleGroup
 from su2flow_ui.view.widgets.flow_layout import FlowLayout
 from su2flow_ui.view.widgets.layout_sizing import FormColumns
 from .boundary_names import shown as plain_text
+from .message_names import place_of
 from .desktop_fields import FieldRows
 from .guided_geometry import show_row
 from .value_names import unit_text
@@ -23,6 +24,30 @@ WINDOW_BUTTONS={
 def valid(widget):
     from shiboken6 import isValid
     return widget is not None and isValid(widget)
+
+
+def ask_reset(parent,question,lines):
+    """Yes or No to ``question``. The settings are listed in a box that scrolls, so the buttons stay on screen."""
+    dialog=QDialog(parent)
+    dialog.setWindowTitle('Reset to defaults')
+    column=QVBoxLayout(dialog)
+    column.addWidget(QLabel(question,wordWrap=True))
+    names=QPlainTextEdit('\n'.join(lines),readOnly=True,objectName='su2_reset_names')
+    names.setLineWrapMode(QPlainTextEdit.NoWrap)
+    names.setMinimumWidth(440)
+    names.setFixedHeight(min(240,(len(lines)+2)*names.fontMetrics().lineSpacing()))
+    column.addWidget(names)
+    buttons=QDialogButtonBox(QDialogButtonBox.Yes|QDialogButtonBox.No)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    column.addWidget(buttons)
+    no=buttons.button(QDialogButtonBox.No)          # Enter must not reset anything
+    no.setDefault(True)
+    no.setFocus()
+    try:
+        return dialog.exec()==QDialog.Accepted
+    finally:
+        dialog.deleteLater()
 
 
 def location(nav):
@@ -87,6 +112,7 @@ class NativePanel(FieldRows,QWidget):
         self.column.setContentsMargins(0,0,0,0)
         self.scope=QComboBox()
         self.scope.setAccessibleName('Configuration or zone')
+        self.scope.setObjectName('NativePanel.scope')     # keeps its hint when the page holds it, above the monitors
         self.scope.activated.connect(self.change_scope)
         self.column.addWidget(self.scope)
         self.container=None
@@ -160,7 +186,9 @@ class NativePanel(FieldRows,QWidget):
         from .home_links import add as add_links
         if not add_links(self,body,scope) and not sections:
             unset=session.case.get('SOLVER',scope).value in (None,'NONE')
-            self.note('Choose the Flow Type on the General page first.' if unset else self.NOTHING)
+            zoned=scope=='master' and any(self.sections(zone) for zone in session.zones())
+            self.note('Choose the Flow Type on the General page first.' if unset else
+                      'Choose a zone above to see its settings.' if zoned else self.NOTHING)
         self.button_states()
 
     def button_states(self):
@@ -180,7 +208,7 @@ class NativePanel(FieldRows,QWidget):
             self.column.removeWidget(old)
             old.hide()
             old.deleteLater()
-        self.column.insertWidget(1,body)            # below the choice of the zone
+        self.column.insertWidget(self.column.indexOf(self.scope)+1,body)     # below the choice of the zone, if it is here
 
     def fill(self,body,sections,scope):
         layout=QVBoxLayout(body)
@@ -252,7 +280,7 @@ class NativePanel(FieldRows,QWidget):
         if self.ident=='initialization' and key in hidden(self,scope):
             self.message.setText('Choose “An earlier result” at Start From to see this setting.')
         else:
-            self.message.setText(plain_text(key+' does not act with the current solver and models.'))
+            self.message.setText(plain_text((place_of(key) or key)+' does not act with the current solver and models.'))
         self.message.show()
         return False
 
@@ -277,9 +305,8 @@ class NativePanel(FieldRows,QWidget):
             self.message.setText('This page already uses the defaults.')
             self.message.show()
             return
-        if QMessageBox.question(self,'Reset to defaults',
-                plain_text('Remove these settings from '+self.scope.currentText()+'? You can undo this with Ctrl+Z.\n\n'+'\n'.join(keys)),
-                QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
+        question=plain_text('Remove these settings from '+self.scope.currentText()+'? You can undo this with Ctrl+Z.')
+        if not ask_reset(self,question,[place_of(key) or plain_text(key) for key in keys]):
             return
         def change(draft):
             for key in keys:
@@ -315,6 +342,8 @@ def attach(page,document,ident):
     if valid(panel) and panel.document is not document:
         from .settings_window import close_all
         close_all(page)
+        if ident=='monitors':
+            panel.scope.deleteLater()       # it stands on the page itself
         panel.setParent(None)
         panel.deleteLater()
         panel=None
@@ -334,6 +363,8 @@ def attach(page,document,ident):
             layout.setStretchFactor(listed.list,1)
             listed.list.setMinimumHeight(156)
         layout.insertWidget(at,panel)
+        if listed:                              # the choice of the zone stands at the top, as on the other pages
+            layout.insertWidget(layout.indexOf(listed.widget)-1,panel.scope)
         buttons(panel,page,ident)
     if not (ident=='monitors' and hasattr(page,'_ui')) and layout.itemAt(layout.count()-1).spacerItem() is None:
         layout.addStretch()

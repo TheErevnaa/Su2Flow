@@ -112,9 +112,9 @@ class OptionsRail(QWidget):
         lay.setSpacing(2)
         texts = {'contour': self.tr('Contour'), 'vectors': self.tr('Vectors'),
                  'streamlines': self.tr('Lines'),
-                 'mesh': self.tr('Mesh'), 'colours': self.tr('Colours'), 'legend': self.tr('Legend'),
+                 'mesh': self.tr('Mesh'), 'colours': self.tr('Colors'), 'legend': self.tr('Legend'),
                  'range': self.tr('Range'), 'surfaces': self.tr('Surfaces'), 'look': self.tr('Look'),
-                 'section': self.tr('Section'), 'all': self.tr('All...')}
+                 'section': self.tr('Section'), 'all': self.tr('All…')}
         self._buttons: dict[str, QToolButton] = {}
         for key, text in texts.items():
             if key == 'all':
@@ -228,7 +228,7 @@ class OptionsPanel(QFrame):
         foot = QGridLayout(self._foot)
         foot.setContentsMargins(0, 0, 0, 0)
         foot.setSpacing(8)
-        self.copyButton = QPushButton(self.tr('Copy settings to...'), self._foot)
+        self.copyButton = QPushButton(self.tr('Copy settings to…'), self._foot)
         self.copyButton.setObjectName('results.options.copy')
         self.copyButton.clicked.connect(lambda _c=False: self.copyClicked.emit())
         self.resetButton = QPushButton(self.tr('Reset'), self._foot)
@@ -479,16 +479,16 @@ class OptionsBar(QObject):
         self._opacity.setKeyboardTracking(False)
         self._opacity.valueChanged.connect(lambda v: self._storeItems(opacity=v / 100.0))
         form.addRow(with_unit(self.tr('Opacity'), '%'), self._opacity)
-        self._oneColour = QCheckBox(self.tr('One colour'))
+        self._oneColour = QCheckBox(self.tr('One color'))
         self._oneColour.setObjectName('lookOneColour')
-        self._oneColour.setToolTip(self.tr('Paint the surfaces in one colour instead of the field values'))
+        self._oneColour.setToolTip(self.tr('Paint the surfaces in one color instead of the field values'))
         self._oneColour.toggled.connect(self._onOneColour)
         form.addRow(self._oneColour)
         from su2flow_ui.view.widgets.colour_field import ColourField
         self._colour = ColourField()
         self._colour.setObjectName('lookColour')
         self._colour.colourChanged.connect(lambda c: self._storeItems(color=c.name()))
-        form.addRow(self.tr('Colour'), self._colour)
+        form.addRow(self.tr('Color'), self._colour)
         self._faces = QCheckBox(self.tr('Filled faces'))
         self._faces.setObjectName('lookFaces')
         self._faces.toggled.connect(lambda on: self._storeItems(faces=bool(on)))
@@ -698,7 +698,7 @@ class OptionsBar(QObject):
         self.panel._title.show()
         titles = {'contour': self.tr('Contour'), 'vectors': self.tr('Vectors'),
                   'streamlines': self.tr('Streamlines'),
-                  'mesh': self.tr('Mesh'), 'colours': self.tr('Colours'), 'legend': self.tr('Legend'),
+                  'mesh': self.tr('Mesh'), 'colours': self.tr('Colors'), 'legend': self.tr('Legend'),
                   'range': self.tr('Range'), 'surfaces': self.tr('Surfaces'), 'look': self.tr('Look')}
         self.panel.showGroup(self._forms['look' if key == 'mesh' else key], titles[key], ICONS[key])
         self.panel.resetButton.setEnabled(key != 'surfaces')

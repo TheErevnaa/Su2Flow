@@ -14,6 +14,7 @@ import su2_results
 from .project_store import ZoneSnapshot
 from .desktop_series import ready as ready_time,select,times
 from . import gallery_mixed,gallery_scene,point_pictures
+from .field_names import shown
 
 
 def scalars(w):
@@ -28,7 +29,7 @@ def scalars(w):
                 name=a.GetName()
                 zone=su2_results.region(w)
                 key='su2:'+association+':'+('' if zone==DEFAULT_REGION_NAME else zone+':')+name
-                title=name if zone==DEFAULT_REGION_NAME else f'{zone} · {name}'
+                title=shown(name) if zone==DEFAULT_REGION_NAME else f'{zone} · {shown(name)}'
                 out[key]=images.ImageItem(key,title,association.capitalize()+' scalar',
                     'Points' if association=='point' else 'Cells',field=name)
     return out
@@ -370,7 +371,7 @@ def install_recipes():
         page.store.save()
 
     def choices(b):
-        return fields(b)+[(k,f'{item.field} ({item.sub})') for k,item in scalars(app.window).items()]
+        return fields(b)+[(k,f'{shown(item.field)} ({item.sub})') for k,item in scalars(app.window).items()]
 
     def stamps(b):
         return list(map(float,times(app.window)['seconds'])) or clock(b)
@@ -727,8 +728,9 @@ def install_thumbnails():
         actor,table=su2_results.scalar_actor(w,item.field,item.id.startswith('su2:cell:'))
         point_pictures.colours(table)
         bar=vtkScalarBarActor()
+        title,table=su2_results.bar_title(w,item.field,item.id.startswith('su2:cell:'),table)
         bar.SetLookupTable(table)
-        bar.SetTitle(item.field)
+        bar.SetTitle(title)
         bar.SetVerticalTitleSeparation(14)
         bar.SetNumberOfLabels(5)
         bar.SetPosition(.85,.24)

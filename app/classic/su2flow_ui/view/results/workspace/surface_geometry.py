@@ -391,16 +391,17 @@ def fieldRange(data, fieldName: str, component=None) -> tuple[float, float]:
     """(min, max) of a field on a VTK data set (cell data first, then point data)."""
     if data is None:
         raise GeometryError('No results are loaded.')
+    from su2flow_ui.core_utils.util import finiteRange
     for attrs in (data.GetCellData(), data.GetPointData()):
         array = attrs.GetArray(fieldName)
         if array is None:
             continue
         if array.GetNumberOfComponents() == 1:
-            lo, hi = array.GetRange(0)
+            lo, hi = finiteRange(array, 0)
         elif component in (0, 1, 2):
-            lo, hi = array.GetRange(component)
+            lo, hi = finiteRange(array, component)
         else:
-            lo, hi = array.GetRange(-1)   # magnitude
+            lo, hi = finiteRange(array, -1)   # magnitude
         return float(lo), float(hi)
     raise GeometryError(f'The field {fieldName} is not loaded at this time.')
 

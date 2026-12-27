@@ -39,6 +39,7 @@ class ModelItem(QListWidgetItem):
     def load(self):
         setting = self._load()
         self.setText(self._title + setting)
+        self.setToolTip(setting if ': ' in setting else '')        # the zones of a case can need more than the column
         self.setData(_ROLE_MODEL, self._title[:-3])
         self.setData(_ROLE_SETTING, setting)
         self.setData(_ROLE_INACTIVE, setting.strip() in _INACTIVE_WORDS)

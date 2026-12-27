@@ -115,6 +115,75 @@ def renamed(names):
     return [text + ' Rename it in the mesh file. Use letters, numbers and _ only.' for text in names]
 
 
+#: nodes of the element types of a mesh with first-order elements
+NODES = {3: 2, 5: 3, 9: 4, 10: 4, 12: 8, 13: 6, 14: 5}
+ENDED = dict(NPOIN='points', NELEM='elements', MARKER_ELEMS='boundary elements')
+
+
+def broken(path, name=None):
+    """'<file>, line N: what is wrong' for a file that the reader could not read, or ''. For the message only."""
+    name = name or Path(path).name
+    key, left, declared, dimensions, points = '', 0, 0, 0, None
+    markers, tags = 0, 0
+    row = 0
+    with Path(path).open('rb') as stream:
+        for row, raw in enumerate(stream, 1):
+            text = raw.decode('utf-8', 'replace').partition('%')[0].strip()
+            if not text:
+                continue
+            words = text.split()
+            if left:
+                if '=' in text:
+                    return (f'{name}, line {row}: only {declared - left} of the {declared} {ENDED[key]} of {key}= are there '
+                            f'before "{text[:40]}".')
+                left -= 1
+                if key == 'NPOIN':
+                    wanted = words[:dimensions or 2]
+                    if len(wanted) < (dimensions or 2) or not all(_is(float, w) for w in wanted):
+                        return f'{name}, line {row}: a point needs {dimensions or 2} coordinates. The line is "{text[:60]}".'
+                    continue
+                if not all(_is(int, w) for w in words):
+                    return f'{name}, line {row}: an element holds whole numbers only. The line is "{text[:60]}".'
+                nodes = NODES.get(int(words[0]))
+                if nodes:
+                    if len(words) < nodes + 1:
+                        return f'{name}, line {row}: an element of type {words[0]} needs {nodes} points. The line is "{text[:60]}".'
+                    if points and not all(0 <= int(w) < points for w in words[1:nodes + 1]):
+                        return f'{name}, line {row}: the element names a point that the list of points does not have.'
+                continue
+            key, _, value = (part.strip() for part in text.partition('='))
+            key = key.upper()
+            if key in ('NDIME', 'NPOIN', 'NELEM', 'NMARK', 'MARKER_ELEMS'):
+                first = value.split()
+                if not first or not _is(int, first[0]):
+                    return f'{name}, line {row}: {key}= needs a whole number. The line is "{text[:60]}".'
+                number = int(first[0])
+                if key == 'NDIME':
+                    dimensions, points = number, None
+                elif key == 'NMARK':
+                    markers, tags = number, 0
+                else:
+                    left = declared = number
+                    if key == 'NPOIN':
+                        points = number
+            elif key == 'MARKER_TAG':
+                tags += 1
+    if left:
+        return (f'{name}, line {row}: the file ends before all {key}= {ENDED[key]}. {declared - left} of {declared} '
+                'are there.')
+    if tags < markers:
+        return f'{name}, line {row}: the file ends before all boundaries. NMARK= declares {markers} and {tags} are there.'
+    return ''
+
+
+def _is(kind, word):
+    try:
+        kind(word)
+        return True
+    except ValueError:
+        return False
+
+
 def review(path, cancelled=None, name=None):
     """Notes on the marker names of a file that a person wants to load. Refuses another mesh."""
     with Path(path).open('rb') as stream:

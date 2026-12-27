@@ -270,9 +270,9 @@ _A, _V = 'r:ctx.actor/', 'r:ctx.viewport/'
 _VW = 'w:results:VisualReportView:'
 PART3A = {
     **{_A + '/' + n + '#0': ITEM for n in (
-        'Colour', 'Cull Front-face', 'Filters & Contours...', 'Hide Streamlines', 'Hide Vectors', 'Hide', 'More...',
-        'Opacity', 'Reveal Front-face', 'Show Streamlines', 'Show Vectors', 'Show', 'Streamline options...',
-        'Vector options...')},
+        'Color', 'Cull Front-face', 'Filters & Contours...', 'Hide Streamlines', 'Hide Vectors', 'Hide', 'More…',
+        'Opacity', 'Reveal Front-face', 'Show Streamlines', 'Show Vectors', 'Show', 'Streamline options…',
+        'Vector options…')},
     **{_A + n + '#0': ITEM for n in ('Colour Mode/Field', 'Colour Mode/Solid', 'Display Mode/Surface with Edges',
                                       'Display Mode/Surface', 'Display Mode/Wireframe')},
     _A + '/Export Streamlines...#0': GV + 'streamlines_export',

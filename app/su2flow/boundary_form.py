@@ -331,10 +331,17 @@ def notes(session,scope,marker,kind,partner=None,adds=False):
     place='master' if kind in INTERFACES and scope not in case.zone_scopes() else scope
     problem=finding(case,place,KIND_BY_NAME[kind].key) if kind in KIND_BY_NAME else None
     found=[problem.text] if problem else []
+    if kind=='giles' and not any(case.get('MARKER_TURBOMACHINERY',s).value for s in {place,'master'}):
+        found.append('Giles needs the pairs of turbomachinery inflow and outflow boundaries. Set them under '
+                     'More settings on this page, in “Turbomachinery Inflow and Outflow”.')
     from .heat_guidance import open_end
     found+=open_end(case,marker,kind,partner,adds)
     from .page_hints import far_field
     found+=far_field(case,scope,kind)
+    from .silent_heat import note
+    silent=note(case,place,kind,marker)
+    if silent:
+        found.append(silent)
     owner,values=condition(session,scope,marker)
     if not values or values['kind'] not in KIND_BY_NAME or values['kind']==kind:
         return found
@@ -622,13 +629,21 @@ def copy_losses(session,scope,source,targets):
     return rows
 
 
+def copy_refusal(session,scope,source):
+    """Why the condition of ``source`` cannot be copied, or ''."""
+    values=condition(session,scope,source)[1]
+    if not values or values['kind'] not in KIND_BY_NAME:
+        return 'Set a boundary condition on '+source+' first.'
+    kind=KIND_BY_NAME[values['kind']]
+    return kind.label+' joins two boundaries and cannot be copied.' if kind.partner else ''
+
+
 def copy(session,scope,source,targets):
     owner,values=condition(session,scope,source)
-    if not values or values['kind'] not in KIND_BY_NAME:
-        raise ValueError('Set a boundary condition on '+source+' first.')
+    refused=copy_refusal(session,scope,source)
+    if refused:
+        raise ValueError(refused)
     kind=KIND_BY_NAME[values['kind']]
-    if kind.partner:
-        raise ValueError(kind.label+' joins two boundaries and cannot be copied.')
     names=[f.name for f in kind.fields]+[f for f,(_,primary) in ALIGNED.items() if primary==kind.key]
     record={n:values[n] for n in names if values.get(n) is not None}
     optional={}

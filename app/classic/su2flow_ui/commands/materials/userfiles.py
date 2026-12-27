@@ -27,7 +27,7 @@ from .vocabulary import FAMILY, PAGE, REFUSED
 
 MANAGER = 'su2flow_ui.view.setup.materials.user_library_dialog.UserLibraryDialog'
 SAVE_DIALOG = 'su2flow_ui.view.setup.materials.user_library_dialog.SaveToLibraryDialog'
-EMPTY = 'Your library is empty. Use "Save to my library" in a material, or Import.'
+EMPTY = 'Your library is empty. Use "Save to My Library" in a material, or Import.'
 
 
 def _refused(field, message, code='refused', cause=None, reason=REFUSED):
@@ -174,14 +174,20 @@ def export(entry_id, directory) -> dict:
 def import_entry(path, new_id=None, overwrite=False) -> dict:
     """``importFile``: an id the library holds gets a unique one unless ``overwrite``."""
     from su2flow_ui.base.material.library import UserLibraryError
+    from su2flow_ui.base.material.library.user_library import read_export
     lib = _lib()
     path = Path(path)
-    if new_id is None and lib.exists(path.stem) and not overwrite:
-        new_id = lib.unique_id(path.stem)
     try:
+        if new_id is None and not overwrite:
+            # the id inside the file counts: a second download is often renamed, 'name (1).json'
+            old = read_export(path)['id']
+            if old.casefold() in (i.casefold() for i in lib.ids()):
+                new_id = lib.unique_id(old)
         entry = lib.import_entry(path, new_id=new_id, overwrite=bool(overwrite))
     except (UserLibraryError, FileExistsError, OSError, ValueError) as exc:
         raise _refused('path', f'Import refused: {exc}', cause=exc)
+    except (KeyError, TypeError, AttributeError, IndexError) as exc:
+        raise _refused('path', f'Import refused: {path.name} is damaged.', cause=exc)
     return {'id': entry.id, 'message': f'Imported "{entry.id}".'}
 
 

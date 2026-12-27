@@ -178,7 +178,7 @@ class OutputStrip(QObject):
         minimise = QToolButton(ctl)
         minimise.setObjectName(f'{self._name}.minimise')
         minimise.setText('—')
-        minimise.setToolTip(self.tr('Minimise (Ctrl+`)'))
+        minimise.setToolTip(self.tr('Minimize (Ctrl+`)'))
         minimise.clicked.connect(self._minimise)
         for b in (arrange, viewer, minimise):
             cl.addWidget(b)

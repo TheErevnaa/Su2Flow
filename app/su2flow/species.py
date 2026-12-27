@@ -44,17 +44,21 @@ def read(case):
     incompressible = (solver in ("INC_NAVIER_STOKES", "INC_RANS")
                       and get("FLUID_MODEL") == "CONSTANT_DENSITY"
                       and get("INC_DENSITY_MODEL") == "CONSTANT")
+    mixture = (solver in ("INC_NAVIER_STOKES", "INC_RANS")
+               and get("FLUID_MODEL") == "FLUID_MIXTURE"
+               and get("INC_DENSITY_MODEL") == "VARIABLE")
     compressible = (solver in ("NAVIER_STOKES", "RANS")
                     and get("FLUID_MODEL") in ("STANDARD_AIR", "IDEAL_GAS"))
     if (
         case.zone_scopes()
-        or not (incompressible or compressible)
+        or not (incompressible or compressible or mixture)
         or get("SYSTEM_MEASUREMENTS") != "SI"
         or get("MATH_PROBLEM") != "DIRECT"
     ):
         raise ValueError(
-            "Choose direct single-zone SI Navier–Stokes or RANS with standard air, ideal gas "
-            "or constant-density incompressible flow. Use More settings for other cases."
+            "Choose direct single-zone SI Navier–Stokes or RANS with standard air, ideal gas, "
+            "constant-density incompressible flow or a variable-density species mixture. "
+            "Use More settings for other cases."
         )
     if (
         get(MODEL) not in ("NONE", SPECIES)
@@ -116,7 +120,8 @@ def edits(case, enabled, initial, inlets, model, coefficient, turbulent):
 
     def coefficient_value(key, text):
         value = number(text, key)
-        if value != case.get(key).value or not case.is_set(key, "master"):
+        # A default that was not typed is written only when this turns species transport on.
+        if value != case.get(key).value or (not case.is_set(key, "master") and case.get(MODEL).value != SPECIES):
             change(key, value)
 
     coefficient_value(COEFFICIENT[model], coefficient)

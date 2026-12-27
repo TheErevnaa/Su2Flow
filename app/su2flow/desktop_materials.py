@@ -4,7 +4,7 @@ import math
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox,QDialog,QVBoxLayout,QFormLayout,QComboBox,QDoubleSpinBox,
     QDialogButtonBox,QLabel,QTableWidget,QTableWidgetItem,QAbstractItemView,QHeaderView)
-from .boundary_names import shown
+from .boundary_names import label,shown
 from . import material_units,materials
 from .material_search import hint,searchable
 from .unit_label import with_unit
@@ -43,6 +43,28 @@ def case_values(case,scope,fields):
     """Library values in the unit system of the case: (key, value, unit)."""
     return [(key,value if isinstance(value,(list,str)) else material_units.to_case(case,scope,key,value),
              material_units.unit(case,scope,key,unit)) for key,value,unit in fields]
+
+
+def _series(text):
+    """'( a, b, c )' as separate terms, each with its power of the temperature."""
+    powers=('constant','T','T²','T³','T⁴','T⁵','T⁶','T⁷')
+    return ' · '.join(f'{float(x):.7g} ({powers[i] if i<len(powers) else i})'
+                      for i,x in enumerate(text.strip('() ').split(',')))
+
+
+def value_line(case,scope,key,text,unit):
+    """One value that will be written, with the name of the page and the unit of the case."""
+    if text.startswith('('):
+        return f'{label(key)} ({unit}): {_series(text)}'
+    _,number,unit=case_values(case,scope,[(key,float(text),unit)])[0]
+    return f'{label(key)}: {number:.7g} {unit}'.rstrip()
+
+
+def stored_text(raw):
+    """The stored value of a setting without the brackets of the configuration file."""
+    if raw is None or not str(raw).strip('() '):
+        return 'Default'
+    return ' · '.join(x.strip() for x in str(raw).strip('() ').split(',') if x.strip())
 
 
 class HeatCapacityImport(QDialog):
@@ -122,7 +144,8 @@ class HeatCapacityImport(QDialog):
                     self.table.setItem(i,j,QTableWidgetItem(f'{x:.7g}'))
             self.note.setText(f"Cp in J/(kg K) · maximum sampled error {100*fit['max_sample_relative_error']:.5g}% "
                               f"at {fit['worst_temperature']:.5g} K over {fit['samples']} samples.\n"
-                              f"CP_POLYCOEFFS = {fit['config']}\n{fit['limitation']}")
+                              f"{value_line(self.session.case,self.scope,'CP_POLYCOEFFS',fit['config'],'J/(kg K)')}\n"
+                              f"{fit['limitation']}")
             self.result=fit
             if self.saved_note:
                 self.note.setText(self.saved_note+'\n'+self.note.text())
@@ -236,8 +259,8 @@ class SolidImport(QDialog):
             result=preview(row['id'],self.temperature.value() if bounds else None,self.properties)
             shown_values=case_values(self.case,self.scope,[(k,v,result['units'][k]) for k,v in result['fields'].items()])
             for i,(key,value,unit) in enumerate(shown_values):
-                old=self.case.get(key,self.scope).raw or 'Default'
-                for j,text in enumerate((key,old,f'{value:.10g}',unit)):
+                old=stored_text(self.case.get(key,self.scope).raw)
+                for j,text in enumerate((label(key),old,f'{value:.7g}',unit)):
                     self.table.setItem(i,j,QTableWidgetItem(text))
             thermal='' if result['diffusivity'] is None else f"Thermal diffusivity {result['diffusivity']:.7g} m²/s · "
             self.note.setText(f"{thermal}{result['limitation']}\n"
@@ -399,10 +422,8 @@ class TransportImport(QDialog):
             error=r['max_sample_relative_error']
             lines=[f"Maximum sampled error {100*error:.5g}% at {r['worst_temperature']:.6g} K · {r['source_points']} source points"]
             for key,text in r['fields'].items():
-                if material_units.us(self.case,self.scope) and not text.startswith('('):
-                    key,number,unit=case_values(self.case,self.scope,[(key,float(text),'')])[0]
-                    text=f'{number:.10g} {unit}'
-                lines.append(f'{key} = {text}')
+                unit='K' if key in ('MU_T_REF','SUTHERLAND_CONSTANT') else r['unit']
+                lines.append(value_line(self.case,self.scope,key,text,unit))
             lines.append(r['limitation'])
             if self.review_note:
                 lines.append(self.review_note)
@@ -515,7 +536,7 @@ class LiquidImport(QDialog):
                 title=('Density','Cp')[i]+' · '+prop['unit']
                 for j,text in enumerate([title,f'{old:.8g}',f"{prop['value']:.8g}",f"{100*prop['error']:.6g}%"]):
                     item=QTableWidgetItem(text)
-                    item.setToolTip(f"{key} · largest relative difference at {prop['worst']:.6g} K")
+                    item.setToolTip(f"{label(key)} · largest relative difference at {prop['worst']:.6g} K")
                     self.table.setItem(i,j,item)
             ok=report['max_error']<=self.tolerance.value()/100
             self.apply.setEnabled(agreed(self,report['max_error'],not ok))

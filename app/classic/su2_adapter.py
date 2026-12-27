@@ -74,6 +74,7 @@ def status(owner):
     label.mousePressEvent=lambda _:offline(owner)
     owner.statusBar().insertPermanentWidget(0,label)
     owner._statusWidgets.install(owner.statusBar())
+    owner._statusWidgets.hideSolverText()       # this label already names the state of the solver
 
 def install():
     from su2flow import modal_tasks

@@ -132,8 +132,11 @@ def materialize(page):
     except Exception as exc:    # noqa: BLE001 - shown to the user
         _say(page, f'✗ {exc}', status_colors.danger())
         return None
-    _say(page, f"✓ {row['field']} is a field in Results at every loaded time. Unit unknown. No file was written.",
-         status_colors.success())
+    text = f"✓ {row['field']} is a field in Results at every loaded time. Unit unknown. No file was written."
+    bad, total = shown.not_finite(rx.su2_window(), row['expression_id'])
+    if bad:
+        text += f' {bad} of {total} values are not finite numbers (for example from a division by zero).'
+    _say(page, text, status_colors.warning() if bad else status_colors.success())
     return row
 
 

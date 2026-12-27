@@ -105,7 +105,7 @@ def wallPath(pts: np.ndarray, normalAxis: int = 2, start='front',
     centroid, monotone), x and xc (x / chord)."""
     pts = np.asarray(pts, dtype=float).reshape(-1, 3)
     if len(pts) < 3:
-        raise ValueError('The plane cuts fewer than three points of the patch')
+        raise ValueError('The plane cuts fewer than three points of the boundary')
     front, up = planeAxes(normalAxis)
     closed = np.linalg.norm(pts[0] - pts[-1]) < 1e-9 * max(1.0, np.ptp(pts))
     if closed:

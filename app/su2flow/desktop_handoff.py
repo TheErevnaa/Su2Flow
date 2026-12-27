@@ -13,7 +13,7 @@ from su2flow_ui.coredb.project import Project
 from core import load_trace,source_store
 from .boundary_names import label,shown
 from .mesh_handoff import read,topology,grade
-from .mesh_setup import edits,WIDTHS,tokens_for,revision_changes,cleared_roles
+from .mesh_setup import edits,WIDTHS,tokens_for,revision_changes,cleared_roles,imported_uses
 from .model import Session
 import su2_mesh
 import su2_results
@@ -154,7 +154,7 @@ async def load(window,path):
         try:
             return await _load(window,path,stop,record)
         except source_store.Cancelled:
-            window.appendConsole(f'Loading {Path(path).name} was cancelled. The project is unchanged.\n')
+            window.appendConsole(f'Loading {Path(path).name} was canceled. The project is unchanged.\n')
             return None
 
 
@@ -232,6 +232,7 @@ async def _load(window,path,stop,record):
             Session.write_field(draft,**change)
         info={k:v for k,v in data.items() if k!='raw'}
         info['cleared']=cleared_roles(previous,session.case,roles)
+        info['uses']=imported_uses(previous,values)
         info.update(roles=roles,notes=notes,written={k:draft.get(k,'master').raw for k in values})
         from .handoff_revision import withdrawn_values
         withdrawn=withdrawn_values(previous or {},values,session.case)

@@ -63,6 +63,7 @@ class ExpressionDialog(QDialog):
         self.fieldName.setObjectName('fieldName')
         self.region = QLineEdit(self._data.region, self)
         self.region.setObjectName('region')
+        self.region.setPlaceholderText(self.tr('Empty: all zones'))
         # Says whether the expression will work before it is saved.
         self._status = QLabel(self)
         self._status.setWordWrap(True)
@@ -78,7 +79,7 @@ class ExpressionDialog(QDialog):
         output.setObjectName('outputFieldGroup')
         form = QFormLayout(output)
         form.addRow(self.tr('Field name'), self.fieldName)
-        form.addRow(self.tr('Region'), self.region)
+        form.addRow(self.tr('Zone'), self.region)
         form.addRow(self.tr('Dimensions'), self.dimensions)
 
         self._previewGroup = QGroupBox(self)

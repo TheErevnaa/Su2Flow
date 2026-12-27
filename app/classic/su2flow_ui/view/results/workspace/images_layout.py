@@ -13,9 +13,10 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QScrollArea, QToolButton, QVBoxLayout, QWidget
 
 FOLD = 'settingsOpen'       # beside the export settings in the store
-LIST_ROOM = 110             # a list lower than this gives the preview's room back
+LIST_ROOM = 188             # one whole row of cards with their names; the preview shrinks to keep it
 LIST_LEAST = 24             # while a message or the button below it needs a line more
 CANVAS = 170
+CANVAS_SHRUNK = 90          # the preview gives this much way to the list before it folds
 CANVAS_LEAST = 40           # the preview in place of the list in a very low window
 SIDE_FROM = 720             # a page this wide has room for the settings beside the cards
 SIDE_WIDTH = 340
@@ -134,13 +135,25 @@ class ImagesFolds(QObject):
             self.window.hide()                  # it belongs to the page
         return False
 
+    def _size(self) -> None:
+        """The preview takes what the list does not need, between its shrunk and its usual height."""
+        page = self._page
+        spare = page.height() - self.needed()
+        if not page.statusLabel.isHidden():     # a message takes from the preview before the list
+            width = page.width() - 2 * page.layout().contentsMargins().left()
+            spare -= _height(page.layout().itemAt(page.layout().indexOf(page.statusLabel)), width) + page.layout().spacing()
+        page.preview.canvas.setMinimumHeight(
+            CANVAS_LEAST if self.low else max(CANVAS_SHRUNK, min(CANVAS, CANVAS_SHRUNK + spare)))
+
     def fit(self) -> None:
         low = self._page.height() < self.needed()
         if low != self.low:
             self.low = low
             self._previewChoice = None
             self._apply()
-        elif self.settingsOpen and ((self._page.width() >= SIDE_FROM) != self.wide
+            return
+        self._size()
+        if self.settingsOpen and ((self._page.width() >= SIDE_FROM) != self.wide
                                     or (not self.wide and self.window.isHidden() and self._page.isVisible())):
             self._apply()
 
@@ -155,14 +168,14 @@ class ImagesFolds(QObject):
                    if item.widget() is not None and item.widget() not in passing and not item.widget().isHidden()]
         if page._chipHolder.isHidden():
             heights.append(page._chipHolder.heightForWidth(width))
-        heights += [page.preview.openHeight(width, CANVAS), LIST_ROOM]
+        heights += [page.preview.openHeight(width, CANVAS_SHRUNK), LIST_ROOM]
         return sum(heights) + outer.spacing() * (len(heights) - 1) + margins.top() + margins.bottom()
 
     def _apply(self) -> None:
         page, outer = self._page, self._page.layout()
         preview = self.previewOpen()
         alone = self.low and preview
-        page.preview.canvas.setMinimumHeight(CANVAS_LEAST if self.low else CANVAS)
+        self._size()
         page.preview.setOpen(preview)
         self.wide = page.width() >= SIDE_FROM
         column = self._sideColumn if self.wide else self._windowColumn

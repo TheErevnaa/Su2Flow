@@ -25,21 +25,27 @@ def getVectorRange(dataSet: vtkDataSet, field: Field, vectorComponent: VectorCom
 
     if vectorComponent == VectorComponent.MAGNITUDE:
         # R11.14 A2.4 P1: numpy instead of a vtkArrayCalculator on the window
-        # thread.  Same numbers: |v| in double, NaN and inf results replaced by
-        # 0.0 (the calculator's ReplaceInvalidValuesOn / SetReplacementValue(0)),
-        # the range taken by VTK's own GetRange.
+        # thread.  Same numbers: |v| in double. Points without a finite value do not count.
         return magnitudeRange(vectors)
 
     elif vectorComponent == VectorComponent.X:
-        return vectors.GetRange(0)
+        return finiteRange(vectors, 0)
     elif vectorComponent == VectorComponent.Y:
-        return vectors.GetRange(1)
+        return finiteRange(vectors, 1)
     elif vectorComponent == VectorComponent.Z:
-        return vectors.GetRange(2)
+        return finiteRange(vectors, 2)
+
+
+def finiteRange(array: vtkDataArray, component: int = 0) -> tuple[float, float]:
+    """(min, max) of the finite values of a component, -1 for the magnitude. NaN when there are none."""
+    if array.GetNumberOfTuples() == 0:
+        return vtkMath.Nan(), vtkMath.Nan()
+    low, high = array.GetFiniteRange(component)
+    return (low, high) if low <= high else (vtkMath.Nan(), vtkMath.Nan())
 
 
 def magnitudeRange(vectors: vtkDataArray) -> tuple[float, float]:
-    """Range of ``|v|`` as ``vtkArrayCalculator('mag(v)')`` with invalid values 0.0 gave it."""
+    """Range of ``|v|`` over the points where it is finite."""
     if vectors.GetNumberOfTuples() == 0:     # the calculator wrote no array: no range
         return vtkMath.Nan(), vtkMath.Nan()
     values = numpy_support.vtk_to_numpy(vectors)
@@ -51,9 +57,10 @@ def magnitudeRange(vectors: vtkDataArray) -> tuple[float, float]:
         squares = squares + values[:, k] * values[:, k]
     with np.errstate(invalid='ignore', over='ignore'):
         magnitude = np.sqrt(squares)
-    magnitude[~np.isfinite(magnitude)] = 0.0
-    result = numpy_support.numpy_to_vtk(np.ascontiguousarray(magnitude), deep=1)
-    return result.GetRange()
+    magnitude = magnitude[np.isfinite(magnitude)]
+    if not magnitude.size:
+        return vtkMath.Nan(), vtkMath.Nan()
+    return float(magnitude.min()), float(magnitude.max())
 
 
 def getScalarRange(dataSet: vtkDataSet, field: Field, useNodeValues: bool) -> tuple[float, float]:
@@ -64,7 +71,7 @@ def getScalarRange(dataSet: vtkDataSet, field: Field, useNodeValues: bool) -> tu
         scalars: vtkDataArray = dataSet.GetCellData().GetScalars(solverFieldName)
 
     if scalars:
-        return scalars.GetRange()
+        return finiteRange(scalars)
     else:
         return vtkMath.Nan(), vtkMath.Nan()
 

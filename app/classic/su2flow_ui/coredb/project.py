@@ -199,6 +199,9 @@ class _Project(QObject):
             self._settingsFile = path / 'local.cfg'
 
             self._settings = None
+            self.wasReset = False       # local.cfg could not be read, so these are the defaults
+            # Read before _load moves an unreadable file aside. An earlier try may have done that already.
+            self.belongsToProject = self._settingsFile.is_file() or self.asideOf(path).is_file()
 
             if baseSettings:
                 self._settings = baseSettings._settings
@@ -219,11 +222,17 @@ class _Project(QObject):
             # STB-12: atomic write (temp file + fsync + os.replace).
             dump_yaml_settings(self._settingsFile, self._settings)
 
+        @staticmethod
+        def asideOf(path) -> Path:
+            """Where load_yaml_settings keeps an unreadable local.cfg."""
+            return Path(path) / 'local.cfg.corrupt'
+
         def _load(self):
             settings = load_yaml_settings(self._settingsFile) if self._settingsFile.is_file() else None
             if settings is not None:  # STB-12: safe_load; unreadable -> .corrupt kept, defaults
                 self._settings = settings
             else:
+                self.wasReset = self.belongsToProject
                 parallelEnvironment = AppSettings.getParallenEnvironment()
 
                 self._settings = {
@@ -524,8 +533,10 @@ class _Project(QObject):
             except ProjectSaveError:
                 raise
             except Exception as e:
-                raise ProjectSaveError(f'The project could not be saved: {e}. '
-                                       f'The previous project file is unchanged.') from e
+                reason = f'{e.strerror}' if isinstance(e, OSError) and e.strerror else str(e) or type(e).__name__
+                raise ProjectSaveError(f'The project could not be saved: {reason.rstrip(". ")}. '
+                                       f'The previous project file is unchanged. If it fails again, use '
+                                       f'File > Save Project As to save the case in another folder.') from e
         finally:
             self._savingCount -= 1
 
@@ -620,9 +631,15 @@ class _Project(QObject):
         if route != ProjectOpenType.SAVE_AS:
             self._projectSettings = ProjectSettings()
 
+        # A project whose local.cfg is damaged has no id any more. It gets a new one, as a copied project does.
+        known = self.uuid or self._settings.belongsToProject and (
+            FileDB.exists(path) or bool(FileDB.findRecoveryCandidates(path)))
+        if route == ProjectOpenType.EXISTING and not known:
+            raise FileNotFoundError     # before anything is written there
+
         self._settings.set(SettingKey.PATH, str(path))
 
-        if route != ProjectOpenType.EXISTING or self.uuid:
+        if route != ProjectOpenType.EXISTING or known:
             projectPath = None
             if self.uuid and self._projectSettings.load(self.uuid):
                 projectPath = Path(self._projectSettings.path)
@@ -673,6 +690,11 @@ class _Project(QObject):
         tell the user that changes after the previous save may be missing."""
         fileDB = getattr(self, '_fileDB', None)
         return fileDB.recoveredFrom if fileDB is not None else None
+
+    @property
+    def localSettingsReset(self) -> bool:
+        """True when local.cfg could not be read and the project was opened with the default local settings."""
+        return bool(getattr(self._settings, 'wasReset', False))
 
     async def _safeTeardown(self):
         """Best-effort cleanup for a project that failed to open partway through.

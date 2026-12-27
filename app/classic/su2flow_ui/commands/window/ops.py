@@ -114,7 +114,7 @@ def operations() -> list:
         Operation('window.project.save_copy', FAMILY, _call('project_save_copy'),
                   (Param('path', 'string', kind='path_out', description='the folder of the copy'),),
                   result='object', result_schema=_STARTED, errors=_SWITCH_ERRORS, needs_case=False, writes=True,
-                  description='File > Save Setup As New Project: configuration and mesh copied to a new project folder (results '
+                  description='File > Save setup as new project: configuration and mesh copied to a new project folder (results '
                   'are not copied); refused while a solver or batch runs',
                   source='view.main_window.main_window.MainWindow._saveAsDirectorySelected'),
         Operation('window.page.list', FAMILY, _call('pages'), (), result='object', result_schema=_PAGES, **common,

@@ -43,6 +43,7 @@ async def load(window, path):
     from su2flow.load_progress import loading
     project=Project.instance().path
     preview=Preview(window)
+    raw=None
     try:
         # Everything up to install_mesh works on a private copy. The open project is untouched.
         with loading(window,'Mesh',f'Reading {Path(path).name}…') as (stop,progress):
@@ -64,14 +65,22 @@ async def load(window, path):
         reports=await install_mesh(window,path,mesh,raw,reports,built,preview)
         for text in names:
             window.appendConsole(text+'\n')
+        if any(not zone.markers for zone in mesh.zones):
+            window.appendConsole(NO_BOUNDARIES+'\n')
         if names:
             reports[0]['reading']=names
         return reports
     except source_store.Cancelled:
-        window.appendConsole(f'Loading {Path(path).name} was cancelled. The project is unchanged.\n')
+        window.appendConsole(f'Loading {Path(path).name} was canceled. The project is unchanged.\n')
         return None
     except source_store.SourceChanged:
         raise ValueError('Mesh changed during import') from None
+    except (ValueError,IndexError,KeyError) as exc:
+        # the reader's own words ('list index out of range') say neither the file nor the line
+        found='' if raw is None or isinstance(exc,su2_reading.MeshTextError) else su2_reading.broken(raw.stored.path,Path(path).name)
+        if found:
+            raise ValueError(found) from exc
+        raise
     finally:
         preview.clear()
 
@@ -320,6 +329,14 @@ def check(window):
         window.appendConsole(f"Connectivity check · {path.name} · zone {row['zone']} · {row['points']} points · {row['cells']} elements · {len(row['markers'])} boundaries · {row['unused_points']} unused points · {row['coincident_points']} coincident points\n")
     return reports
 
+NO_BOUNDARIES='The mesh has no boundaries (NMARK is missing or 0), so no boundary conditions can be set.'
+
+
+def warn_no_boundaries(window,reports):
+    """A box for a person who loaded the file. The console says it for every way of loading."""
+    if reports and any(not row['markers'] for row in reports):
+        QMessageBox.warning(window,'Mesh',NO_BOUNDARIES)
+
 def install(cls):
     original=cls._runCheckMesh
     def run(window,*_):
@@ -335,7 +352,7 @@ def install(cls):
         path,_=QFileDialog.getOpenFileName(window,'Load mesh','','SU2 mesh (*.su2)')
         if path:
             try:
-                await load(window,path)
+                warn_no_boundaries(window,await load(window,path))
             except Exception as exc:
                 QMessageBox.warning(window,'Mesh',str(exc))
     init=cls.__init__

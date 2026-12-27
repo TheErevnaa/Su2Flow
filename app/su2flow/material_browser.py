@@ -12,7 +12,7 @@ from . import material_offers as offers
 from .library_names import title as model_title
 from .user_materials_transfer import catalog
 
-MINE = 'My library'
+MINE = 'My Library'
 COMMON = 'Common materials (constant values)'
 EXPAND = 80                                 # open every category when no more entries are left
 KEY, GROUP = Qt.UserRole, Qt.UserRole+1
@@ -161,7 +161,7 @@ class MaterialBrowser(QWidget):
         column.addWidget(self.tree, 1)
         row = QHBoxLayout()
         self.count = QLabel(objectName='libraryCount', wordWrap=True)
-        self.manage = QPushButton('Manage My library…', objectName='manageUserLibrary')
+        self.manage = QPushButton('Manage My Library…', objectName='manageUserLibrary')
         self.manage.setAutoDefault(False)
         self.manage.clicked.connect(self._manage)
         row.addWidget(self.count, 1)

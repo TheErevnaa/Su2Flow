@@ -148,7 +148,7 @@ async def _import_mesh(window, format, file, token):
     if done is None:
         raise ValueError('The import was cancelled. The project is unchanged.')
     if format == 'su2':
-        # As File > Load Mesh: the settings of a loaded case are not touched, only the file is marked changed.
+        # As File > Load mesh: the settings of a loaded case are not touched, only the file is marked changed.
         from su2flow_ui.coredb.project import Project
         Project.fileDB()._modifiedAfterSaved = True
     notes = [text for row in done if format == 'su2' for text in row.get('reading', ())]
@@ -233,8 +233,8 @@ def _history(case, scope):
 
 
 GROUPS = {'RMS_RES': 'RMS_', 'MAX_RES': 'MAX_', 'AERO_COEFF': FORCE_FIELDS}
-ZONE_FILE = ('SU2 writes this value to no file while WRT_ZONE_HIST is NO. To get it, set Per-Zone History Files '
-             '(WRT_ZONE_HIST) to YES in Monitors, More settings.')
+ZONE_FILE = ('SU2 writes this value to no file while WRT_ZONE_HIST is NO. To get it, set WRT_ZONE_HIST to YES '
+             'in Monitors, More settings.')
 NO_FILE = ('SU2 writes this value to no file. The Master history of several zones takes only names with a zone number, '
            'such as DRAG[0]. Add the monitor in a zone.')
 

@@ -1,14 +1,23 @@
-# SU2Flow 1.0.1 release notes
+# SU2Flow 1.0.2 release notes
 
 SU2Flow is an independent window for SU2 8.6.0. It prepares, runs and reads SU2 cases on Windows with WSL and on Linux. The Linux desktop was tested in Ubuntu under WSL, not on a PC that runs Linux itself.
 
-Version of 27 December 2026. Two packages are on the Releases page of the repository: `SU2Flow-1.0.1.zip` for Windows and Linux, and `SU2Flow-1.0.1-windows.zip`, which starts with `SU2Flow.exe` and brings its own Python. They open .foammesh and .foamesh files. The source copy in the repository cannot.
+Version of 28 December 2026. Two packages are on the Releases page of the repository: `SU2Flow-1.0.2.zip` for Windows and Linux, and `SU2Flow-1.0.2-windows.zip`, which starts with `SU2Flow.exe` and brings its own Python. They open .foammesh and .foamesh files. The source copy in the repository cannot.
 
-Tests: 635 unit test files and 115 window checks passed on Windows, and all 64 usable SU2 tutorials keep every setting. 44 checks with real SU2 runs passed on an earlier version. They were not repeated for this one. One short run of a tutorial with SU2 8.6.0 in WSL checked the values of the monitors.
+Tests: 670 unit test files and 114 of 115 window checks passed on Windows. One check stops at a known small fault: the Dynamic Mesh settings window needs a little scrolling. No complete solver runs were repeated with this version. Runs with SU2 8.6.0 passed on earlier versions.
 
 ## Read this first
 
 - **Save a copy of your projects.** Older projects open here and keep their content. A project that you save with this version does not open in an earlier SU2Flow version.
+- **Check cases in US units.** The items below had wrong numbers in 1.0.1 and earlier. The wrong values are in your project, so please check them.
+  - Material values from **Fit data > Use in Case** were written in SI units. A viscosity was about 48 times too large. Fit again.
+  - Gases from the material library were read at a much too high pressure when the case had no pressure typed. The conductivity of air was about 20 % too high. Apply the material again.
+  - Force reports of a moment used the reference length in inches. The result was 12 times too large. Open the report and press OK.
+  - The rotation center from a FoamMesh file was 12 times too far from the origin. Import again or enter it in feet.
+  - Gravity offered from a FoamMesh file was 9.81 instead of 32.17 ft/s². Enter it again.
+  - The hint of the reference area named ft². SU2 reads in², or inches for the chord of a 2D case.
+- **Check the thermal values of structural cases.** If you changed the deformation and Thermal stress in one step, the old thermal expansion stayed in the case.
+- **Check transition models.** If a file named a transition model that SU2 8.6.0 does not know, OK in the Viscous Model window removed it without a message.
 - **Run cases with heat source formulas again.** Earlier versions passed the formula value to SU2 without dividing it by density and heat capacity. The source was far too strong.
 - **Check saved adjoint gradients.** Some objectives are not evaluated by the chosen solver. SU2 then gives a zero gradient without an error. SU2Flow now stops these cases before the start and tells you why.
 - **Check boundaries that you filled with Copy.** Roughness, wall function or inlet turbulence of the target could stay in place. They are now cleared.
@@ -25,6 +34,73 @@ Tests: 635 unit test files and 115 window checks passed on Windows, and all 64 u
 - **Check force reports.** With a sideslip angle, drag and lift had wrong directions. In older 3D reports the lift may point along y. Compute them again.
 - **Check fits from tables with commas.** A table with decimal commas or with several properties could be read wrongly.
 - **Check periodic pairs of cases in US units.** An earlier version could report a wrong pair as matched.
+
+## New in 1.0.2: repairs
+
+The window was checked page by page after 1.0.1. 185 faults are repaired. These are the ones you may notice.
+
+### Moved, renamed and removed
+
+- Removed: the list **Defaults in use now** in the material window. The boxes show their defaults in grey.
+- FFD and design windows: **Used by** is **Used for**, with the choices Optimization run, Single adjoint run (or Mesh deformation and gradient runs) and Both. **Tag** is **Box name**.
+- Expression window: **Region** is **Zone**. Zones and meshes window: the column **Physics** is **Solver**.
+- Structural window: the boxes are named Thermal expansion coefficient, Stress-free temperature and Body temperature.
+- File menu: **Load point solution…** stands above the line before Exit. Settings menu: the two entries of the local interface are **Local API, on at every start…** and **Start program API for this session…**.
+- Menus use sentence case, and all texts use American spelling. The material library is called **My Library** everywhere.
+- The status bar gives the solver state once. On Monitors the list of zones stands above the list of monitors.
+- On a narrow time bar, Follow latest, Loop and the direction move into **More**.
+- A group of values that are set on another page has one link instead of one for each line.
+
+### Setup
+
+- A box that takes one boundary opens a list for one boundary. Earlier the list allowed several, and OK dropped them.
+- A boundary cannot get a second condition by accident. Files that already have two still open, with a warning.
+- The outlet window refuses a pressure of zero or less for compressible flow.
+- After a change between SA and SST the window names the inlets whose turbulence values belong to the other model. OK removes those values, and Undo brings them back.
+- After a change of the flow type, General lists the inlet and outlet values to check.
+- Initialization shows the free-stream values that the chosen turbulence model reads.
+- Unknown values in a file are shown as undecided. OK waits for your choice.
+- X, Y and Z of the moment origin are written together. Dynamic Mesh has one named row for each moving boundary.
+- Species & Combustion opens for variable-density species mixtures.
+- My Library asks before unsaved changes are lost and refuses files that do not fit. Enter saves an entry.
+
+### Mesh, import and export
+
+- A damaged mesh file is reported with its line. A mesh without boundaries is reported at once.
+- Export offers to add a missing mesh name and to turn lines that SU2 would stop on into comments. Undo still works after an export.
+- Import and New case settings are refused during a run.
+- A new FoamMesh revision keeps the walls out of the forces that you removed, and does not take an old wall proposal as your choice.
+
+### Runs, monitors and optimization
+
+- A new monitor keeps your entries when you choose another zone.
+- Missing objective weights and design values are filled with the numbers that change nothing.
+- FFD corners start around the wall or design boundary with a margin, not around the far field.
+- CG, BFGS and POWELL accept designs with very wide bounds.
+- The question of Reset to Defaults fits on small screens.
+- Run errors, states and reviews use the names of the boxes.
+
+### Results
+
+- Scenes keep the field, range and color scale of every graphic. A scene of an earlier version still opens and says that it holds one color scale only.
+- A custom range, Lock and Log scale belong to the field they were set for. They no longer pass to another field when you save.
+- Values that are infinite or not a number no longer spoil the color range. The window says how many there are.
+- Views, scenes and camera paths keep the view angle and the projection.
+- The threshold field is a list. Levels start inside the data range.
+- Saved pictures have the same title, unit and zone line as the 3D view. Table and CSV heads have units when they are known.
+- **Add as a field** refuses an expression that has no finite value.
+
+### Projects
+
+- Recovery after a crash also restores the report title page and the saved Results view.
+- If the mesh or result data of a project are damaged and the backup is whole, SU2Flow asks to restore it. The damaged file is kept.
+- A project with a damaged `local.cfg` opens with default local settings and says so.
+- A project in a read-only folder, or a damaged one, is refused with the reason before your open project is closed.
+
+### Known faults that remain
+
+- The Dynamic Mesh settings window still scrolls when it is narrow. Folding its groups would hide settings.
+- A field change through the local interface leaves Log scale on.
 
 ## New in 1.0.1: changes after the test of all tutorials
 

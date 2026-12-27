@@ -34,11 +34,11 @@ _LAYOUT_TOGGLES = ('autoSwitch', 'autoOpen')
 
 # (title, key, [(value, label)])
 _SEGMENTS = (
-    ('Output area', 'outPlace', (('bottom', 'Under the model'), ('right', 'Right side'), ('float', 'Floating'))),
+    ('Output area', 'outPlace', (('bottom', 'Under the model'), ('right', 'Down the right side'), ('float', 'Floating'))),
     ('Arrange', 'outMode', (('tabs', 'Tabs'), ('split', 'Split'), ('tiles', 'Tiles'))),
-    ('Outline', 'nav', (('tree', 'Tree'), ('rail', 'Icons'), ('hidden', 'Hidden'))),
-    ('Settings sheet', 'sheet', (('docked', 'Docked'), ('float', 'Floating'), ('min', 'Tab'))),
-    ('Sheet side', 'side', (('left', 'Left'), ('right', 'Right'))),
+    ('Outline', 'nav', (('tree', 'Tree'), ('rail', 'Icon rail'), ('hidden', 'Hidden'))),
+    ('Settings sheet', 'sheet', (('docked', 'Docked'), ('float', 'Floating over the model'), ('min', 'Minimized to a tab'))),
+    ('Sheet side', 'side', (('left', 'On the left'), ('right', 'On the right'))),
 )
 
 # (key, label)
@@ -48,7 +48,7 @@ _TOGGLES = (
     ('pin.top', 'Pin the top toolbar'),
     ('pin.right', 'Pin the side rail'),
     ('pin.bot', 'Pin the bottom bar'),
-    ('legend', 'Colour legend'),
+    ('legend', 'Color legend'),
     ('triad', 'Axes triad'),
     ('showClear', 'Show the clear area (dashed)'),
     ('newMarks', 'Mark new controls with a green dot'),
@@ -118,7 +118,7 @@ class CustomiseDialog(QDialog):
     def __init__(self, shell: Any, parent=None):
         super().__init__(parent)
         self.setObjectName(OBJECT_NAME)
-        self.setWindowTitle(self.tr('Customise the layout'))
+        self.setWindowTitle(self.tr('Customize the layout'))
         self.setModal(False)
         self._shell = shell
         self._state = shell.state().copy()
@@ -179,7 +179,7 @@ class CustomiseDialog(QDialog):
             lay = QVBoxLayout(card)
             lay.setContentsMargins(6, 4, 6, 18)
             mini = _PresetMini(name, card)
-            lay.addWidget(mini, 0, Qt.AlignmentFlag.AlignHCenter)
+            lay.addWidget(mini, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)     # the name is below it
             card.setMinimumSize(96, 62)
             card.clicked.connect(lambda _c=False, n=name: self._onPreset(n))
             grp.addButton(card)
@@ -208,7 +208,7 @@ class CustomiseDialog(QDialog):
             h.addStretch(1)
             host.addLayout(h)
 
-        layoutBox.addWidget(self._heading(self.tr('Behaviour')))
+        layoutBox.addWidget(self._heading(self.tr('Behavior')))
         styleBox.addWidget(self._heading(self.tr('Bars and overlays')))
         for key, label in [t for t in _TOGGLES if t[0] not in _NO_READER]:   # FA-A15-6
             cb = QCheckBox(label, self)
@@ -380,6 +380,8 @@ def _gw6Build(self) -> None:
         card.setIcon(QIcon(blank))
         card.setIconSize(QSize(80, 34))
         card.layout().setContentsMargins(6, 4, 6, 4)
+    for card in self._cards.values():       # the whole name, never '...' in its middle
+        card.setMinimumWidth(max(card.minimumWidth(), card.fontMetrics().horizontalAdvance(card.text()) + 28))
     tallest = max([74] + [card.sizeHint().height() for card in self._cards.values()])
     for card in self._cards.values():
         card.setMinimumHeight(max(card.minimumHeight(), tallest))
@@ -392,12 +394,12 @@ def _gw6Build(self) -> None:
             _gw6RowsLabelLeft(self, box.layout())
     if layoutBox is not None:
         host = layoutBox.layout()
-        behaviour = QGroupBox(self.tr('Behaviour'), layoutBox)
+        behaviour = QGroupBox(self.tr('Behavior'), layoutBox)
         behaviour.setObjectName('shell.cust.group.behaviour')
         behaviourLayout = QVBoxLayout(behaviour)
         for w in reversed(layoutWidgets(host)):
             # layoutWidgets: read without wrapping the items (no bare itemAt)
-            if isinstance(w, QLabel) and w.text() == self.tr('Behaviour'):
+            if isinstance(w, QLabel) and w.text() == self.tr('Behavior'):
                 host.removeWidget(w)
                 w.hide()
                 w.deleteLater()

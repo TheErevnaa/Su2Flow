@@ -254,9 +254,9 @@ async def _computeThroughOperation(self):
             self, self.tr('Input Error'),
             self._noRegionMessage() if coordinate is not None else self._coordinateMessage())
         return
-    self._ui.resultValue.setText('Calculating...')
+    self._ui.resultValue.setText('Calculating…')
     progressDialog = ProgressDialog(self, self.tr('Point Report'), openDelay=500)
-    progressDialog.setLabelText(self.tr('Generating Report...'))
+    progressDialog.setLabelText(self.tr('Generating Report…'))
     progressDialog.open()
     try:
         result = await computeThroughOperation('point', self.reportDefinitionOptions())

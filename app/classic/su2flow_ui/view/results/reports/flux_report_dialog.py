@@ -214,7 +214,7 @@ async def _computeThroughOperation(self):
         self._computeButton.setEnabled(True)
         return
     progressDialog = ProgressDialog(self, self.tr('Flux Report'), openDelay=500)
-    progressDialog.setLabelText(self.tr('Computing fluxes for {} boundaries...')
+    progressDialog.setLabelText(self.tr('Computing fluxes for {} boundaries…')
                                 .format(len(boundaries)))
     progressDialog.open()
     self._rows = []

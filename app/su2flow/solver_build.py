@@ -4,7 +4,7 @@ CDataDrivenFluid.cpp 53 and CFluidFlamelet.cpp 96 stop with a sentence that stan
 import asyncio
 
 TEXT = ('This SU2 was built without MLPCpp, so it cannot read the neural networks of this case. '
-        'Choose another SU2 program folder under Settings, Solver Environment.')
+        'Choose another SU2 program folder under Settings, Solver environment.')
 KNOWN = {}      # (distribution, program folder): True, False or None
 
 

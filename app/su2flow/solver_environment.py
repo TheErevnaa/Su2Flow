@@ -68,7 +68,8 @@ class SolverEnvironmentDialog(QDialog):
         self.check.setEnabled(False)
         self.result.setPlainText('Checking…')
         try:
-            text = report(await original_commands._validate_environment(self.values(), True))
+            # the boxes as they are shown: an empty one is the variable, then the default, not what was saved before
+            text = report(await original_commands._validate_environment(self.values(), True, usual()))
         except Exception as exc:
             text = str(exc)
         try:

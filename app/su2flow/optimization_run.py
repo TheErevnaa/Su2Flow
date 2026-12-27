@@ -101,8 +101,8 @@ class RunOptimizationPage(RunView):
         links.setColumnStretch(0,1)
         self.link_rows={}
         for row,(name,text,title,menu) in enumerate((
-                ('deform','DEFORM settings of the mesh deformation run','Dynamic Mesh','MENU_SETUP_DYNAMIC_MESH'),
-                ('output','MESH_OUT_FILENAME, the new mesh','General','MENU_SETUP_GENERAL'))):
+                ('deform','Settings of the mesh deformation run','Dynamic Mesh','MENU_SETUP_DYNAMIC_MESH'),
+                ('output','Output Mesh File, the name of the new mesh','General','MENU_SETUP_GENERAL'))):
             label=line(text)
             button=QPushButton(title)
             button.setObjectName(name+'Link')
@@ -202,9 +202,8 @@ class RunOptimizationPage(RunView):
             errors=preflight(app.window,**self.package.params())['errors']
         except Exception as exc:
             errors=[str(exc)]
-        from .setup_check import EXPLICIT
-        lines+=['Missing · '+EXPLICIT.sub('Choose a value. The solver has no usable default here.',error)
-                .replace('master / ','Whole case / ',1) for error in errors[:MOST_ERRORS]]
+        from .design_package import plain_error
+        lines+=[error if error.startswith('Add ') else 'Missing · '+error for error in map(plain_error,errors[:MOST_ERRORS])]
         if len(errors)>MOST_ERRORS:
             lines.append(f'{len(errors)-MOST_ERRORS} more. Choose Review inputs.')
         self.missing.setText(shown('\n'.join(lines)))
@@ -224,7 +223,12 @@ class RunOptimizationPage(RunView):
         if job.optimizer.get('termination'):
             optimizer.insert(0,job.optimizer['termination'])
         from .host_state import WORDS
-        values={'State':job.phase+(' · batch of cases' if batch else ''),'Workflow':WORDS.get(report.get('mode',''),report.get('mode','')),
+        from .run_page import first_error
+        state,why=job.phase,''
+        found=first_error(job.tail) if job.phase in ('Failed','Interrupted') else None
+        if found:                                   # as in Solution > Run
+            state,why=f'{job.phase} · {found[0]}','\n'.join(found[1])
+        values={'State':state+(' · batch of cases' if batch else ''),'Workflow':WORDS.get(report.get('mode',''),report.get('mode','')),
                 'Last report':progress if job.active or report else '',
                 'Limits':', '.join(job.limits)+' · convergence unverified' if job.limits else '',
                 'Optimizer':' · '.join(optimizer),'Folder':job.folder.name if job.folder else ''}
@@ -234,6 +238,7 @@ class RunOptimizationPage(RunView):
             if label.text()!=text:
                 label.setText(text)
             self.state.setRowVisible(label,bool(text))
+        self.values['State'].setToolTip(shown(why))
         self.values['Folder'].setToolTip(str(job.folder or ''))
         self.stop.setEnabled(bool(job.can_stop if job.active else batch and not batch.stopping))
         self.stop.setText('Stopping…' if job.active and job.phase=='Stopping' else 'Stop now')
@@ -259,7 +264,7 @@ class DesignHistoryPage(RunView):
     TITLE='Design History'
 
     def fill(self,layout):
-        self.root=self.stamp=None
+        self.root=self.stamp=self.filled=None
         self.note=line(name='designHistoryNote')
         layout.addWidget(self.note)
         self.table=QTableWidget(0,3)
@@ -313,10 +318,18 @@ class DesignHistoryPage(RunView):
         else:
             try:
                 self.fill_table(root,designs(root))
+                self.filled=root
             except Exception as exc:
-                self.empty(f'Run {root.name}. The design history cannot be read: {exc}')
+                text=str(exc)
+                if text=='No results found':        # the header only, or nothing yet
+                    self.empty(f'Run {root.name}. No design has finished yet.')
+                elif text.startswith(('Row ','Incomplete history')) and self.filled==root:
+                    return                          # a row is being written: the last table stays
+                else:
+                    self.empty(f'Run {root.name}. The design history cannot be read: {exc}')
 
     def empty(self,text):
+        self.filled=None
         self.note.setText(shown(text))
         self.table.hide()
         self.open.hide()
@@ -336,7 +349,7 @@ class DesignHistoryPage(RunView):
         limits=[f"{target_names.target(c['field'])} {c['op']} {c['bound']:.6g}" for c in first['checks']]
         more=list(first['more'])
         self.table.setColumnCount(len(names)+2+len(limits)+len(more))
-        self.table.setHorizontalHeaderLabels(['Design',*names,'Constraints',*limits,
+        self.table.setHorizontalHeaderLabels(['Design',*map(target_names.target,names),'Constraints',*limits,
                                               *({'AOA':'Angle of attack'}.get(n,target_names.target(n)) for n in more)])
         self.table.setRowCount(len(designs))
         self.numbers=[design['number'] for design in designs]

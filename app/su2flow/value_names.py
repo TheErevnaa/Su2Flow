@@ -32,8 +32,30 @@ def _count(case, key, scope):
     return len(components(case.get(key, scope).raw or ''))
 
 
-def name(case, key, scope, index):
-    """What value ``index`` (from 0) of ``key`` belongs to."""
+# What SU2 writes without OUTPUT_FILES, and readable names of the common files (CConfig.cpp 3737-3741).
+DEFAULT_FILES = ('RESTART', 'PARAVIEW', 'SURFACE_PARAVIEW')
+FILE_NAMES = {'RESTART': 'Restart file', 'RESTART_ASCII': 'ASCII restart file', 'PARAVIEW': 'ParaView volume file',
+              'SURFACE_PARAVIEW': 'ParaView surface file', 'PARAVIEW_MULTIBLOCK': 'ParaView multiblock file'}
+
+
+def _output_file(case, scope, index):
+    """The name of the file that interval ``index`` belongs to, or ''."""
+    try:
+        files = case.get('OUTPUT_FILES', scope).value or DEFAULT_FILES
+    except (KeyError, ValueError):
+        files = DEFAULT_FILES
+    files = (files,) if isinstance(files, str) else tuple(files)
+    if index >= len(files):
+        return ''
+    code = str(files[index])
+    if code in FILE_NAMES:
+        return FILE_NAMES[code]
+    from .plain_names import of
+    return of('OUTPUT_FILES').get(code, code) + ' file'
+
+
+def name(case, key, scope, index, boxes=None):
+    """What value ``index`` (from 0) of ``key`` belongs to. ``boxes`` is how many boxes are on screen."""
     number = index+1
     if key in FLUID:
         if case.get('FLUID_MODEL', scope).value == 'FLUID_MIXTURE':
@@ -56,10 +78,9 @@ def name(case, key, scope, index):
         found = _entry(case, 'OBJECTIVE_FUNCTION', scope, index)
         return f'Weight of {found}' if found else f'Weight of objective {number}'
     if key == 'OUTPUT_WRT_FREQ':
-        if index == 0 and _count(case, key, scope) < 2:
-            return 'Interval of all output files'
-        found = _entry(case, 'OUTPUT_FILES', scope, index)
-        return f'Interval of {found}' if found else f'Interval of output file {number}'
+        if index == 0 and (_count(case, key, scope) if boxes is None else boxes) < 2:
+            return 'All output files'
+        return _output_file(case, scope, index) or f'Output file {number}'
     if key == 'CHT_INTERFACE_CONTACT_RESISTANCE':
         if index == 0 and _count(case, key, scope) < 2:
             return 'All interface pairs'

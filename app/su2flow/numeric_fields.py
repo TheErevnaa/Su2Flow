@@ -16,7 +16,16 @@ def components(raw):
     return tuple(s.strip() for s in text.split(',')) if ',' in text else tuple(text.split())
 
 
-def caption(session,key,scope,index):
+def moving(session,key,scope):
+    """The moving boundaries when ``key`` holds one group of values for each of them, else ()."""
+    repeat=session.nav.item(key).repeat
+    if not (isinstance(repeat,dict) and repeat.get('per')=='MARKER_MOVING'):
+        return ()
+    marks=session.case.get('MARKER_MOVING',scope).value or ()
+    return tuple(str(m) for m in marks if str(m).upper()!='NONE')
+
+
+def caption(session,key,scope,index,boxes=None):
     from .ffd_planes import FIELDS
     if key in FIELDS:
         from .ffd_planes import limit
@@ -25,9 +34,11 @@ def caption(session,key,scope,index):
     parts=item.parts or ()
     spec=session.schema.get(key)
     part=parts[index%len(parts)] if parts and (item.repeat or index<len(parts)) else None
-    label=part.label if part else name(session.case,key,scope,index)
+    label=part.label if part else name(session.case,key,scope,index,boxes)
     if part and item.repeat:
-        label=f'{index//len(parts)+1} · {label}'
+        marks=moving(session,key,scope)
+        row=index//len(parts)
+        label=f'{marks[row] if row<len(marks) else row+1} · {label}'
     if key in ('SPECIES_INIT','SPECIES_CLIPPING_MIN','SPECIES_CLIPPING_MAX') and (
             session.case.get('KIND_SCALAR_MODEL',scope).value=='FLAMELET'):
         from .flame_labels import scalar

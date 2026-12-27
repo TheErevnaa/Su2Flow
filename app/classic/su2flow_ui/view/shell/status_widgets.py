@@ -214,6 +214,10 @@ class StatusWidgets(QObject):
         self._layout.setText(VIEW_PREFIX + layoutText(state))
         self.fit()
 
+    def hideSolverText(self) -> None:
+        """For a window whose own label in the bar names the state of the solver."""
+        self._solver.hide()
+
     def setSolverStatus(self, status: Any, *_) -> None:
         self._solver.setText(solverText(status))
 

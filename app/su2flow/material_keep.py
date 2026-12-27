@@ -20,6 +20,8 @@ def add(dialog, row):
 
 def keep(dialog):
     from . import desktop_material_page as materials
+    if not dialog._settle():
+        return None
     zones = materials.scopes(materials.document().session)
     if len(zones) == 1:
         return save(dialog, zones[0][1])

@@ -528,7 +528,9 @@ def look(editor) -> dict:
     yLabel = extra.get('yLabel') or ('Residual' if frame.attrs.get('residuals') else autoYLabel(frame, extra))
     xLabel = extra.get('xTitle') or extra.get('xLabel') or str(frame.index.name or '')
     if editor.kind() == 'hist':
-        xLabel = extra.get('xTitle') or str(frame.index.name or '') or extra.get('xLabel')
+        from su2flow_ui.view.results.plots.plot_p4_panels import _head
+        name = str(frame.index.name or '')
+        xLabel = extra.get('xTitle') or (_head(name) if name else extra.get('xLabel'))
     styles = list(extra.get('styles') or [])
     out = {'xLabel': xLabel, 'yLabel': yLabel, 'bars': extra.get('chart') == 'bar',
            'logX': extra.get('logX'), 'reverseX': extra.get('reverseX'), 'reverseY': extra.get('reverseY'), 'grid': bool(extra.get('grid')),

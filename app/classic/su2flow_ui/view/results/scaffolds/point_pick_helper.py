@@ -128,7 +128,7 @@ class PointPickController(QObject):
         if self._activeButton is None:
             return
         if armed:
-            self._activeButton.setText(self.tr('Click a point in 3D view...'))
+            self._activeButton.setText(self.tr('Click a point in 3D view…'))
         else:
             self._activeButton.setText(
                 self._labels.get(self._activeButton, self.tr('Pick from 3D view')))

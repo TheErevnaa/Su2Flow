@@ -453,6 +453,7 @@ class SceneManager:
             'viewUp': cam.GetViewUp(),
             'parallel': bool(cam.GetParallelProjection()),
             'parallelScale': cam.GetParallelScale(),
+            'viewAngle': camera_lens.userAngle(cam),
             'aspect': self._aspect(),
         }
 
@@ -464,6 +465,8 @@ class SceneManager:
         cam = self._renderer.GetActiveCamera()
         camera_lens.releaseWideLens(cam)
         cam._ffStraight = None
+        if data.get('viewAngle'):       # views saved up to version 1.0.1 have none: the angle stays as it is
+            camera_lens.setUserAngle(cam, data['viewAngle'])
         cam.SetPosition(*data['position'])
         cam.SetFocalPoint(*data['focalPoint'])
         cam.SetViewUp(*data['viewUp'])

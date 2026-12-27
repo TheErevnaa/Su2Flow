@@ -79,8 +79,10 @@ class MeshStrip(QFrame):
     def _showChip(self, text):
         """UI-B-020: its own sheet, as the chrome's 14 px min-width beats setMinimumWidth."""
         self._chip.setText(text)
-        self._chip.setStyleSheet('QToolButton { color: %s;%s min-width: %dpx; }' % (
-            self._tone(), ' font-weight: bold;' if self._chip.property('strong') else '', self._textWidth(text) + 16))
+        self._cells.ensurePolished()        # the chip has the text size of the items beside it
+        self._chip.setStyleSheet('QToolButton { color: %s; font-size: %dpx; padding: 0 7px; border: none; min-height: 0px; max-height: %dpx;%s min-width: %dpx; }' % (
+            self._tone(), self._cells.fontInfo().pixelSize(), STRIP_H,
+            ' font-weight: bold;' if self._chip.property('strong') else '', self._textWidth(text) + 16))
 
     def sizeHint(self):
         """The whole strip, whatever is hidden now (so the status bar's fit is stable)."""
@@ -133,22 +135,24 @@ class MeshStrip(QFrame):
     # ---- data in ------------------------------------------------------------------------
     def setCounts(self, cells, patches, is2D):
         self._counts = dict(cells=cells, patches=patches, is2D=is2D)
-        self._cells.setText(counted(cells, 'cell') if cells is not None else self.tr('- cells'))
-        self._patches.setText(counted(patches, 'boundary') if patches is not None else self.tr('- boundaries'))
+        none = cells is None and patches is None                   # no mesh: the chip says so, the counts are empty
+        self._cells.setText(counted(cells, 'cell') if cells is not None else '' if none else self.tr('- cells'))
+        self._patches.setText(counted(patches, 'boundary') if patches is not None else
+                              '' if none else self.tr('- boundaries'))
         self._dim.setText('' if is2D is None else (self.tr('2D') if is2D else self.tr('3D')))
+        self._chipTexts()
 
     def counts(self):
         return dict(self._counts)
 
     def setResult(self, res):
-        """Show the quality result (None clears the chip to 'mesh not checked')."""
+        """Show the quality result (None clears the chip to 'Mesh not checked')."""
         import su2_results
         from su2flow_ui.app import app
         res, note = self._worstZone(res)
         q = res.quality if res is not None else 'unknown'
         text = res.summaryText() if res is not None else ''
         checked = text not in ('', 'not checked')
-        text = text if checked else self.tr('mesh not checked')
         if su2_results.active(getattr(app, 'window', None)):
             self.refreshFromCase()      # a check may cover one zone only: the totals are those of the mesh
         elif res is not None and res.cells:
@@ -157,8 +161,8 @@ class MeshStrip(QFrame):
         self._chip.setProperty('quality', q)
         self._chip.setProperty('strong', q in ('ok', 'warn', 'failed'))
         self._tone = {'ok': sc.success, 'warn': sc.warning, 'failed': sc.danger}.get(q, sc.primary)
-        self._texts = (text, text if checked else self.tr('not checked'))
-        self._showChip(text)
+        self._checked = text if checked else ''
+        self._chipTexts()
         self._chip.setToolTip(self.tr('Result of the last mesh check. Click for the table.') if checked else
                               self.tr('The quality of the mesh was not checked. Click to check it. '
                                       'Validate checks the settings only.'))
@@ -166,6 +170,19 @@ class MeshStrip(QFrame):
             self._chip.setToolTip(note + '\n' + self._chip.toolTip())
         if self.isVisible():              # measured earlier, the chip would miss the style of the window
             self._compact(self.width())
+
+    def _chipTexts(self):
+        """The result of the check, or what stands in its place: no check yet, or no mesh at all."""
+        if not hasattr(self, '_checked'):
+            return
+        none = self._counts.get('cells') is None and self._counts.get('patches') is None
+        self._texts = ((self._checked, self._checked) if self._checked else
+                       (self.tr('No mesh loaded'), self.tr('No mesh')) if none else
+                       (self.tr('Mesh not checked'), self.tr('Not checked')))
+        if self._chip.text() != self._texts[0]:
+            self._showChip(self._texts[0])
+            if self.isVisible():
+                self._compact(self.width())
 
     def _worstZone(self, res):
         """A mesh with several zones is checked zone by zone: the worst of the checked ones, and which it is."""

@@ -26,6 +26,7 @@ from su2flow_ui.base.graphic import props_xml as P
 from su2flow_ui.base.render import colormap_defaults as D
 from su2flow_ui.base.render import colormap_options as O
 from su2flow_ui.view.results.graphics import colormap_range_modes as RM
+from su2flow_ui.view.results.graphics import field_in_editor
 from su2flow_ui.view.results.graphics import legend_units
 from su2flow_ui.view.results.workspace.input_feedback import ExactSpinBox
 from su2flow_ui.view.widgets.colour_field import (
@@ -94,7 +95,7 @@ class PointsEditor(QWidget):
         layout.addWidget(self.preview)
         self.table = QTableWidget(0, 2, self)
         self.table.setObjectName('cmapPointsTable')
-        self.table.setHorizontalHeaderLabels([self.tr('Position'), self.tr('Colour')])
+        self.table.setHorizontalHeaderLabels([self.tr('Position'), self.tr('Color')])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -264,24 +265,24 @@ class ColormapExtras:
         props = self.graphic.renderOptions
         tr = dialog.tr
 
-        box = QGroupBox(tr('More colour-map options'))
+        box = QGroupBox(tr('More color-map options'))
         box.setObjectName('cmapMoreOptions')
         self.box = box
         form = QFormLayout(box)
         self.form = form
 
         # CMAP-02 / 19 / 10 / 11
-        self.reverse = QCheckBox(tr('Reverse the colour map'))
+        self.reverse = QCheckBox(tr('Reverse the color map'))
         self.reverse.setObjectName('cmapReverse')
         self.reverse.setChecked(O.getBool(props, O.REVERSE))
         form.addRow(self.reverse)
         self.centre = QLineEdit(props.get(O.CENTER, ''))
         self.centre.setObjectName('cmapCentre')
-        self.centre.setPlaceholderText(tr('empty: not centred, e.g. 0'))
-        self.centre.setToolTip(tr('The middle colour of the map sits at this value '
-                                  '(a diverging map centred at zero, for example).'))
+        self.centre.setPlaceholderText(tr('empty: not centered, e.g. 0'))
+        self.centre.setToolTip(tr('The middle color of the map sits at this value '
+                                  '(a diverging map centered at zero, for example).'))
         unit = legend_units.graphicDisplay(self.graphic).unit   # A4-05: the shown unit
-        form.addRow(tr('Centre at') + (f' [{unit}]' if unit and unit != '-' else ''),
+        form.addRow(tr('Center at') + (f' [{unit}]' if unit and unit != '-' else ''),
                     self.centre)
         self.opacity = QLineEdit(props.get(O.OPACITY, ''))
         self.opacity.setObjectName('cmapOpacity')
@@ -291,7 +292,7 @@ class ColormapExtras:
         form.addRow(tr('Opacity function'), self.opacity)
         self.nanColor = Swatch('cmapNanColor', props.get(O.NAN_COLOR, O.DEFAULT_NAN))
         self.nanPair = pairedWithHex(self.nanColor)
-        form.addRow(tr('No-value (NaN) colour'), self.nanPair)
+        form.addRow(tr('No-value (NaN) color'), self.nanPair)
 
         # CMAP-09: control points
         imported = props.get(O.IMPORTED, '')
@@ -301,7 +302,7 @@ class ColormapExtras:
                 points = O.pointsFromRgbPoints(json.loads(imported))
             except (ValueError, TypeError):
                 points = []
-        self.usePoints = QCheckBox(tr('Colour by my own control points'))
+        self.usePoints = QCheckBox(tr('Color by my own control points'))
         self.usePoints.setObjectName('cmapUsePoints')
         self.usePoints.setChecked(bool(imported and points))
         self.points = PointsEditor(points or None)
@@ -380,7 +381,7 @@ class ColormapExtras:
         form.addRow(tr('Label size'), self.fontSize)
         self.textColor = Swatch('cmapTextColor', props.get(O.TEXT_COLOR, O.DEFAULT_TEXT))
         self.textPair = pairedWithHex(self.textColor)
-        form.addRow(tr('Text colour'), self.textPair)
+        form.addRow(tr('Text color'), self.textPair)
         self.ticks = QLineEdit(props.get(O.TICKS, ''))
         self.ticks.setObjectName('cmapTicks')
         self.ticks.setPlaceholderText(tr('empty: automatic; e.g. 0, 0.5, 1'))
@@ -488,14 +489,14 @@ class ColormapExtras:
 
 
     def _exportClicked(self):
-        path, _ = QFileDialog.getSaveFileName(self.dialog, self.dialog.tr('Export Colour Map'),
-                                              '', 'ParaView colour map (*.json)')
+        path, _ = QFileDialog.getSaveFileName(self.dialog, self.dialog.tr('Export Color Map'),
+                                              '', 'ParaView color map (*.json)')
         if not path:
             return
         try:
             self.exportTo(path)
         except OSError as exc:
-            QMessageBox.warning(self.dialog, self.dialog.tr('Export Colour Map'), str(exc))
+            QMessageBox.warning(self.dialog, self.dialog.tr('Export Color Map'), str(exc))
 
     def currentEntry(self) -> dict:
         d = self.dialog
@@ -519,8 +520,8 @@ class ColormapExtras:
 
     def _showDefault(self, extra=''):
         has = D.defaultFor(self.graphic.field) is not None
-        text = self.dialog.tr('This field has a default colour map.') if has else \
-            self.dialog.tr('No default colour map for this field.')
+        text = self.dialog.tr('This field has a default color map.') if has else \
+            self.dialog.tr('No default color map for this field.')
         self.clearDefault.setEnabled(has)
         self.defaultNote.setText((extra + ' ' + text).strip())
 
@@ -543,7 +544,8 @@ class ColormapExtras:
 
     def refreshHistogram(self):
         try:
-            values = graphicValues(self.graphic) * legend_units.graphicDisplay(self.graphic).factor
+            graphic = field_in_editor.shown(self.dialog)
+            values = graphicValues(graphic) * legend_units.graphicDisplay(graphic).factor
             lo, hi = self._shownRange()
             counts, edges = O.histogram(values, 32, lo, hi)
         except Exception:   # noqa: BLE001 - no data yet
@@ -580,10 +582,10 @@ class ColormapExtras:
             return f'{P.numberText(shown[0])},{P.numberText(shown[1])}'
         lo, hi = self._shownRange()
         if lo is not None and hi is not None:
-            lo, hi = legend_units.storedRange(self.graphic, lo, hi)   # GH U-2: locks store values
+            lo, hi = legend_units.storedRange(field_in_editor.shown(self.dialog), lo, hi)   # GH U-2: locks store values
         if lo is None or not lo < hi:
             try:
-                lo, hi = self.graphic.getValueRange(self.graphic.useNodeValues,
+                lo, hi = field_in_editor.shown(self.dialog).getValueRange(self.graphic.useNodeValues,
                                                     self.graphic.relevantScaffoldsOnly)
             except Exception:   # noqa: BLE001
                 lo, hi = 0.0, 1.0
@@ -635,9 +637,9 @@ def addEditorRows(editor, f, gate=None) -> bool:
     if x is None:
         return False
     g = gate or (lambda: True)
-    f.section('Colour map', when=g)
+    f.section('Color map', when=g)
     f.row('Reverse', x.reverse, when=g)
-    f.row('Centre at', x.centre, when=g)
+    f.row('Center at', x.centre, when=g)
     f.row('Opacity function', x.opacity, when=g)
     f.row('No-value colour', [x.nanColor, hexFieldFor(x.nanColor)], when=g)
     f.row('Control points', x.usePoints, when=g)
@@ -651,7 +653,7 @@ def addEditorRows(editor, f, gate=None) -> bool:
     f.section('Legend text and box', when=g)
     f.row('Units', x.units, when=g)
     f.row('Font', [x.fontFamily, x.fontSize], when=g)
-    f.row('Text colour', [x.textColor, hexFieldFor(x.textColor)], when=g)
+    f.row('Text color', [x.textColor, hexFieldFor(x.textColor)], when=g)
     f.row('Tick values', x.ticks, when=g)
     f.row('Range labels', x.rangeLabels, when=g)
     f.row('Background', [x.background, x.backgroundColor, hexFieldFor(x.backgroundColor)], when=g)

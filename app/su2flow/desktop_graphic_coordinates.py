@@ -26,7 +26,7 @@ def problem(title, texts):
     names = [end + axis for end in ("Min ", "Max ") for axis in "XYZ"] if volume else "XYZ"
     for name, text in zip(names, texts):
         if not _NUMBER.fullmatch(text) or abs(float(text)) > 1e30:
-            return f"Enter one number from −1e30 to 1e30 for {title} {name}."
+            return f"Enter one number for {title} {name}."
     values = [float(text) for text in texts]
     if volume:
         for axis, low, high in zip("XYZ", values[:3], values[3:]):
@@ -54,7 +54,9 @@ def _coordinate_check(editor, tab, label):
         if boxes is None or boxes.isHidden():
             return  # the row does not apply to the chosen type
         texts = _texts(boxes)
-        message = problem(label, texts) if texts is not None else ""
+        caption = form._form.labelForField(boxes)     # the words beside the boxes, such as "Point 1"
+        shown = caption.text() if caption is not None and hasattr(caption, "text") and caption.text() else label
+        message = problem(shown, texts) if texts is not None else ""
         if message and message not in problems:
             problems.append(message)
     return check

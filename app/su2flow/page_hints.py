@@ -31,6 +31,10 @@ def box_hint(key, label, dimension=None):
             'Along the direction below.'
     if key == 'MARKER_PRESSURE':
         return 'A positive value pushes against the surface.'
+    if key == 'MARKER_INLET_TURBULENT' and label == 'Turbulence intensity':
+        return 'A share: 0.05 stands for 5 %.'
+    if key == 'MARKER_INLET_TURBULENT' and label == 'Turbulent to laminar viscosity ratio':
+        return 'SU2 name NuFactor: the Spalart-Allmaras variable nu_tilde divided by the laminar viscosity nu.'
     return ''
 
 
@@ -147,12 +151,13 @@ def marker_tip(session, scope, marker, caption):
 
 
 def region_title(case, zones, region):
-    """'zone1 · solid.cfg' for the group of one mesh zone. The mesh name alone while no configuration is linked."""
+    """'Zone 2 · solid.cfg' for the group of one mesh zone. The mesh name alone while no configuration is linked."""
     scopes = list(case.zone_scopes())
     names = [f'zone{z.zone_id}' for z in zones]
     if region not in names or len(scopes) != len(names):
         return region
-    return f'{region} · {case.zone_filename(scopes[names.index(region)])}'
+    at=names.index(region)
+    return f'Zone {at+1} · {case.zone_filename(scopes[at])}'
 
 
 def mesh_markers(session, scope):
@@ -175,8 +180,8 @@ def _count(n, word, many=''):
 
 
 def zone_size(zone):
-    """'zone1 · 1,521 cells · 4 markers' of one zone of the loaded mesh."""
-    return f'zone{zone.zone_id} · {_count(len(zone.elements), "cell")} · {_count(len(zone.markers), "boundary", "boundaries")}'
+    """'Zone 2 · 1,521 cells · 4 boundaries' of one zone of the loaded mesh."""
+    return f'Zone {zone.zone_id+1} · {_count(len(zone.elements), "cell")} · {_count(len(zone.markers), "boundary", "boundaries")}'
 
 
 def zone_lines(zones, linked):

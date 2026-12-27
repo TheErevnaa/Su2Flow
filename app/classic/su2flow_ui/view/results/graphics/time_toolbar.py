@@ -115,12 +115,12 @@ class TimeToolbar(QDialog):
         self._orbitButton.clicked.connect(self._runOrbit)
         layout.addWidget(self._orbitButton)
 
-        self._sweepButton = QPushButton(self.tr('Sweep...'))
+        self._sweepButton = QPushButton(self.tr('Sweep…'))
         self._sweepButton.setObjectName('sweepButton')
         self._sweepButton.clicked.connect(self._runSweep)
         layout.addWidget(self._sweepButton)
 
-        self._cameraButton = QPushButton(self.tr('Camera...'))
+        self._cameraButton = QPushButton(self.tr('Camera…'))
         self._cameraButton.setObjectName('cameraButton')
         self._cameraButton.clicked.connect(self._runCameraAnimation)
         layout.addWidget(self._cameraButton)

@@ -42,6 +42,26 @@ _USER_TYPES = {'id': str, 'name': str, 'category': str, 'subcategory': str, 'for
 SOLVER_FAMILIES = ('incompressible', 'compressible', 'multiphase', 'combustion', 'solid')
 
 
+def check_user_data(data: dict) -> tuple[dict, str]:
+    """The field types a user entry needs to be listed. Returns its constants and grade."""
+    for key, kind in _USER_TYPES.items():
+        value = data.get(key)
+        if value is not None and (not isinstance(value, kind)
+                                  or kind is list and not all(isinstance(v, str) for v in value)):
+            raise LibraryDataError(f'"{key}" has the wrong type')
+    consts = data.get('constants') or {}
+    for key in ('Tmin', 'Tmax', 'molWeight'):
+        if not isinstance(consts.get(key), (int, float, type(None))):
+            raise LibraryDataError(f'"{key}" is not a number')
+    grade = (data.get('quality') or {}).get('overall') or 'user'
+    if not isinstance(grade, str):
+        raise LibraryDataError('"quality" has the wrong type')
+    for key, model in (data.get('models') or {}).items():
+        if isinstance(model, dict):
+            LibraryModel(key, model, None)          # a wrong model fails here, not in a list
+    return consts, grade
+
+
 @dataclass(frozen=True)
 class CatalogItem:
     """One row of the catalog (cheap; built from index.json / a user JSON / materials.yaml)."""
@@ -180,21 +200,7 @@ class MaterialCatalog:
             raise LibraryDataError('it is not a material entry')
         if path.stem != data['id']:
             raise LibraryDataError(f'the file name differs from its id {data["id"]}')
-        for key, kind in _USER_TYPES.items():
-            value = data.get(key)
-            if value is not None and (not isinstance(value, kind)
-                                      or kind is list and not all(isinstance(v, str) for v in value)):
-                raise LibraryDataError(f'"{key}" has the wrong type')
-        consts = data.get('constants') or {}
-        for key in ('Tmin', 'Tmax', 'molWeight'):
-            if not isinstance(consts.get(key), (int, float, type(None))):
-                raise LibraryDataError(f'"{key}" is not a number')
-        grade = (data.get('quality') or {}).get('overall') or 'user'
-        if not isinstance(grade, str):
-            raise LibraryDataError('"quality" has the wrong type')
-        for key, model in (data.get('models') or {}).items():
-            if isinstance(model, dict):
-                LibraryModel(key, model, None)          # a wrong model fails here, not in a list
+        consts, grade = check_user_data(data)
         phases = data.get('phases') or []
         place = classify(data.get('category'), data.get('subcategory'), phases, data.get('flags') or {},
                          (data.get('source') or {}).get('tool'), data.get('name'))

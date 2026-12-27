@@ -144,7 +144,7 @@ def volume_rows(controls, parent):
     rows.setParent(parent)
     original.setParent(rows)
     original.hide()
-    rows.setToolTip("Position on the colour range and opacity there, both from 0 to 1.")
+    rows.setToolTip("Position on the color range and opacity there, both from 0 to 1.")
     controls.opacity = rows
     original.textChanged.connect(lambda *_: controls._syncPreset())
     return rows
@@ -237,7 +237,7 @@ def install():
     def hint(self, *_, **__):
         caption = self.findChild(QLabel, "volumeOpacityHint")
         if caption is not None:
-            caption.setText("Position on the colour range and opacity there, both from 0 to 1")
+            caption.setText("Position on the color range and opacity there, both from 0 to 1")
 
     after(VolumeDialog, hint)
 

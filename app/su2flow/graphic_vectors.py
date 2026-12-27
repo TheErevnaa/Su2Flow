@@ -70,11 +70,38 @@ def prepared(data, dimension):
     try:
         values = _velocity(data, dimension)
     except ValueError:
-        return output
+        values = _finite_velocity(data, dimension)
+        if values is None:
+            return output
     alias = numpy_to_vtk(values, deep=True)
     alias.SetName("U")
     output.GetPointData().AddArray(alias)
     return output
+
+
+def _finite_velocity(data, dimension):
+    """The velocity of a result with points that hold no finite value: 0 there, so that a line or an arrow ends.
+
+    The view tells how many there are. None when the velocity cannot be drawn for another reason."""
+    import numpy as np
+    from vtkmodules.util.numpy_support import numpy_to_vtk
+    from .quantity_streamline import _velocity
+
+    found = velocity_of(data)
+    if found is None or len(found) != data.GetNumberOfPoints():
+        return None
+    sound = np.isfinite(found).all(axis=1)
+    if sound.all() or not sound.any():
+        return None
+    array = numpy_to_vtk(np.where(sound[:, None], found, 0.0), deep=True)
+    array.SetName("Velocity")
+    trial = data.NewInstance()
+    trial.ShallowCopy(data)
+    trial.GetPointData().AddArray(array)
+    try:
+        return _velocity(trial, dimension)
+    except ValueError:
+        return None
 
 
 def pressure_problem(case):
@@ -101,10 +128,10 @@ def pressure_alias(data):
     if source.GetNumberOfComponents() != 1 or source.GetNumberOfTuples() != data.GetNumberOfPoints():
         raise ValueError("Expected one pressure per point.")
     values = vtk_to_numpy(source)
-    if not np.isfinite(values).all():
-        raise ValueError("The Pressure array contains non-finite values.")
+    if not np.isfinite(values).any():
+        raise ValueError("The Pressure array contains no finite value.")
     if points.HasArray("p"):
-        if not np.array_equal(values, vtk_to_numpy(points.GetArray("p"))):
+        if not np.array_equal(values, vtk_to_numpy(points.GetArray("p")), equal_nan=True):
             raise ValueError("Conflicting Pressure and p arrays.")
         return data
     if data.GetCellData().HasArray("p"):
@@ -163,7 +190,7 @@ def pressure_missing(source):
     names = point_arrays(source)
     if "p" in names or "Pressure" not in names:
         return ""
-    return "Pressure needs one finite value per point and must agree with any p array in the same file."
+    return "Pressure needs one value per point, not all of them infinite or invalid, and must agree with any p array in the same file."
 
 
 def unsteady_problem(case):

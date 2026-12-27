@@ -60,7 +60,7 @@ class LegendPopup(QFrame):
         self._persist = persist
 
         layout = QVBoxLayout(self)
-        title = QLabel(self.tr('Colour legend') + ' · ' + str(graphic.fieldDisplayName))
+        title = QLabel(self.tr('Color legend') + ' · ' + str(graphic.fieldDisplayName))
         title.setObjectName('results.legendPopup.title')
         self._badge = QLabel()
         self._badge.setObjectName('results.legendPopup.rangeBadge')
@@ -91,7 +91,7 @@ class LegendPopup(QFrame):
         for scheme in ColormapScheme:
             self._scheme.addItem(colormapName[scheme], scheme)
         self._scheme.setCurrentIndex(max(0, self._scheme.findData(graphic.colorScheme)))
-        form.addRow(self.tr('Colour scale'), self._scheme)
+        form.addRow(self.tr('Color scale'), self._scheme)
 
         self._levels = QSpinBox()
         self._levels.setObjectName('results.legendPopup.levels')
@@ -148,7 +148,7 @@ class LegendPopup(QFrame):
         self._refreshLock()
         self._syncMode()
 
-        self._edit = QPushButton(self.tr('Edit colour map…'))
+        self._edit = QPushButton(self.tr('Edit color map…'))
         self._edit.setObjectName('results.legendPopup.editColormap')
         layout.addWidget(self._edit)
 
@@ -186,7 +186,7 @@ class LegendPopup(QFrame):
         self._fieldUndo = previous
         RM.fieldChanged(graphic)
         graphic.fieldDisplayName = graphic.getDefaultFieldDisplayName()
-        self._title.setText(self.tr('Colour legend') + ' · ' + str(graphic.fieldDisplayName))
+        self._title.setText(self.tr('Color legend') + ' · ' + str(graphic.fieldDisplayName))
         self._syncMode()
         index = self._findField(field, component)
         if index >= 0 and self._field.currentIndex() != index:
@@ -212,7 +212,7 @@ class LegendPopup(QFrame):
     def _fieldFailed(self, graphic, text):
         """T3-33: the graphic is back on its old field; so are these controls."""
         try:
-            self._title.setText(self.tr('Colour legend') + ' · ' + str(graphic.fieldDisplayName))
+            self._title.setText(self.tr('Color legend') + ' · ' + str(graphic.fieldDisplayName))
             index = self._findField(graphic.field, getattr(graphic, 'fieldComponent', None))
             if index >= 0 and self._field.currentIndex() != index:
                 self._field.blockSignals(True)
@@ -490,6 +490,8 @@ async def refreshGraphicField(graphic: Graphic, previous=None, failed=None) -> b
     await graphic.updatePolyMesh()
     graphic.rangeMin, graphic.rangeMax = graphic.getValueRange(
         graphic.useNodeValues, graphic.relevantScaffoldsOnly)
+    from su2flow_ui.view.results.graphics.field_in_editor import tellLogDropped
+    tellLogDropped(graphic)
     await _gfx.apply(graphic)   # S6A S6-3: results.graphic_edit.apply
     return True
 
@@ -518,7 +520,7 @@ def _legendInitP4(self, graphic, openColormapDialog, parent=None,
                   persist=persistGraphic, **extra):
     _p4LegendInit(self, graphic, openColormapDialog, parent, persist, **extra)
     from su2flow_ui.base.render import colormap_options as O
-    self._reverse = QCheckBox(self.tr('Reverse colours'))
+    self._reverse = QCheckBox(self.tr('Reverse colors'))
     self._reverse.setObjectName('results.legendPopup.reverse')
     self._reverse.setChecked(O.getBool(graphic.renderOptions, O.REVERSE))
     self._reverse.toggled.connect(self.setReversed)

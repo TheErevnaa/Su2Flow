@@ -188,7 +188,7 @@ class ProcessInformationPage(ContentPage):
         self._setRunningMode(RunningMode.LIVE_RUNNING_MODE)
 
         progressDialog = ProgressDialog(self, self.tr('Case Loading'))
-        progressDialog.setLabelText(self.tr('Loading Live Case...'))
+        progressDialog.setLabelText(self.tr('Loading Live Case…'))
         progressDialog.open()
 
         try:
@@ -273,6 +273,7 @@ class ProcessInformationPage(ContentPage):
 
     def _updateUserParameters(self):
         self._userParameters = _run.user_parameters()
+        self._noParameters.setVisible(not self._userParameters)
 
         self._ui.userParameterList.clear()
         for name, data in self._userParameters.items():
@@ -414,6 +415,9 @@ class ProcessInformationPage(ContentPage):
         column.insertWidget(column.indexOf(ui.batchCases) + 1, stop)
 
         # User Parameters (its check box shows and hides the table)
+        self._noParameters = QLabel(self.tr('Edit adds parameters.'), ui.userParameters, wordWrap=True)
+        self._noParameters.setObjectName('noUserParameters')
+        ui.verticalLayout_3.addWidget(self._noParameters)
         column.insertWidget(column.indexOf(stop) + 1, ui.userParametersGroup)
 
         # Configuration tools

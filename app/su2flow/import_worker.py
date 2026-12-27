@@ -163,7 +163,7 @@ async def run(window, title, text, work, stop=None):
 
 
 def cancelled(window, what):
-    window.appendConsole(f'Loading {what} was cancelled. The current result is unchanged.\n')
+    window.appendConsole(f'Loading {what} was canceled. The current result is unchanged.\n')
 
 
 _SHOWN = ('su2_blocks', 'su2_solution', 'su2_snapshot', 'su2_frames', '_su2_motion_scope',

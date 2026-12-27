@@ -8,6 +8,14 @@ from .aligned_lists import PRIMARY,names,place
 from .value_names import unit_text
 
 
+# The box of one entry of a list of choices, named after what is chosen.
+OPTION_LABELS = {'OUTPUT_FILES': 'File type', 'OBJECTIVE_FUNCTION': 'Objective', 'DV_KIND': 'Design variable',
+                 'SA_OPTIONS': 'Model option', 'SST_OPTIONS': 'Model option', 'LM_OPTIONS': 'Model option',
+                 'SURFACE_MOVEMENT': 'Movement', 'INC_INLET_TYPE': 'Inlet type', 'INC_OUTLET_TYPE': 'Outlet type',
+                 'TURBOMACHINERY_KIND': 'Machine type', 'TURBO_PERF_KIND': 'Performance type',
+                 'TOPOL_OPTIM_FILTER_KERNEL': 'Filter shape'}
+
+
 def supported(spec):
     return (spec.name=="CUSTOM_OUTPUTS" or spec.codec in ('aligned_list','enum_list','file_list','marker_list','marker_pairs','token_list')
             or spec.codec in ('marker_stride','marker_enum_values'))
@@ -18,7 +26,7 @@ def turbulence_parts(case, scope):
     if case.get('SOLVER',scope).value not in ('RANS','INC_RANS'):
         return ()
     model=case.get('KIND_TURB_MODEL',scope).value
-    return {'SA':('NuFactor',),
+    return {'SA':('turbulent to laminar viscosity ratio',),
             'SST':('turbulence intensity','turbulent-to-laminar viscosity ratio')}.get(model,())
 
 
@@ -70,7 +78,7 @@ def columns(session,key,scope,index,row,rows=None):
     if key == 'USER_SOURCE_NAMES':
         return [('Production source', 'text', ()), ('Consumption source', 'text', ())]
     if spec.codec in ('enum_list','aligned_list'):
-        return [('Option','enum',session.options(key,scope))]
+        return [(OPTION_LABELS.get(key,'Choice'),'enum',session.options(key,scope))]
     if spec.codec in ('token_list','file_list','marker_list'):
         return [({'file_list':'File','token_list':'Name','marker_list':'Boundary'}[spec.codec],'text',())]
     case=session.case
@@ -138,6 +146,8 @@ def columns(session,key,scope,index,row,rows=None):
             for part in parts:
                 units=part.get('unit') or {}
                 caption=part['label']+(f' ({unit_text(units[system])})' if units.get(system) else suffix)
+                if part['name']=='nu_factor':
+                    caption='Turbulent to laminar viscosity ratio'     # the SU2 name is in the tooltip
                 if part['name']=='rans_model':
                     result.append((caption,'enum',('NONE','SA','SST')))
                 else:

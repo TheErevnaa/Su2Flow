@@ -1,8 +1,9 @@
 """The Run page of SU2: state, last iteration and run folder, the folded Details, and what Stop does."""
 from pathlib import Path
+import re
 import signal
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QEvent, QObject, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QFormLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSizePolicy,
     QVBoxLayout, QWidget)
@@ -117,6 +118,34 @@ def _line(name, height=1):
     return label
 
 
+class StatusLines(QObject):
+    """The state on the first line and the error below it, shortened to the width, so the state is never cut off."""
+
+    def __init__(self, label):
+        super().__init__(label)
+        self.label, self.state, self.error = label, '', ''
+        label.installEventFilter(self)
+
+    def say(self, state, error):
+        self.state, self.error = state, ' '.join(error.split())
+        self.write()
+
+    def write(self):
+        label = self.label
+        label.setAlignment(Qt.AlignmentFlag.AlignLeft |
+                           (Qt.AlignmentFlag.AlignTop if self.error else Qt.AlignmentFlag.AlignVCenter))
+        if not self.error:
+            label.setText(self.state)
+            return
+        room = max(0, label.contentsRect().width() - 2*label.margin() - 4)
+        label.setText(self.state + '\n' + label.fontMetrics().elidedText(self.error, Qt.TextElideMode.ElideRight, room))
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Resize and self.error:
+            self.write()
+        return False
+
+
 def arrange(page):
     """State, last iteration and run folder in the Process group. The rest is in the folded Details."""
     from su2flow_ui.view.widgets.collapsible_group import CollapsibleGroup
@@ -150,6 +179,7 @@ def arrange(page):
     ui.status.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
     ui.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
     ui.status.setFixedHeight(2*ui.status.fontMetrics().lineSpacing() + 4)
+    page.su2_status = StatusLines(ui.status)
     iteration, folder = _line('su2LastIteration'), _line('su2RunFolder')
     folder.setTextFormat(Qt.TextFormat.RichText)
     folder.linkActivated.connect(lambda path: QDesktopServices.openUrl(QUrl.fromLocalFile(path)))
@@ -197,6 +227,7 @@ def show(page):
     if job.active:
         page._ui.cancelCalculation.setToolTip(stop_hint(job))
     if batch:
+        page.su2_status.error = ''                 # the batch writes the status line itself
         return
     iteration, folder = page.su2_rows[1], page.su2_rows[3]
     text = shown(last_iteration(job.progress)) or '—'
@@ -205,11 +236,13 @@ def show(page):
     path = str(job.folder or '')
     folder.setText(f'<a href="{Path(path).as_posix()}">{Path(path).name}</a>' if path else '—')
     folder.setToolTip(path)
-    state, tip = job.phase, ''
+    error, tip = '', ''
     found = first_error(job.tail) if job.phase in ('Failed', 'Interrupted') else None
     if found:
-        state, tip = f'{job.phase} · {shown(found[0])}', shown('\n'.join(found[1]))
-    page._ui.status.setText(state)
+        # The line of the state already says that the run failed.
+        error = re.sub(r'^(?:Run failed|SU2 job failed)\s*(?:·|:)?\s*', '', shown(found[0]))
+        tip = shown('\n'.join(found[1]))
+    page.su2_status.say(job.phase, error)
     page._ui.status.setToolTip(tip)
 
 

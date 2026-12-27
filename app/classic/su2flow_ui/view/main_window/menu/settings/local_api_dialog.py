@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Settings > Local API...: the switch of the local API (off by default).
+"""Settings > Local API, on at every start: the switch of the local API (off by default).
 
 The row (``su2flow_ui.view.widgets_local_api.settings_row.LocalApiSettingsRow``)
 stores the setting and starts or stops the API itself; this dialog only holds it."""
@@ -13,7 +13,7 @@ class LocalApiDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName('localApiDialog')
-        self.setWindowTitle(self.tr('Local API'))
+        self.setWindowTitle(self.tr('Local API, on at every start'))
 
         layout = QVBoxLayout(self)
         self.row = LocalApiSettingsRow(self)

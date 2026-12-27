@@ -52,7 +52,7 @@ class IsoSurfaceDialog(QDialog):
         if isNew:
             self._ui.ok.setText('Create')
 
-        self._timeSlider = TimeSlider(self._ui.slider, self._ui.currentTime, self._ui.lastTime)
+        self._timeSlider = TimeSlider(self._ui.slider, self._ui.currentTime, self._ui.lastTime, self._ui.startTime)
         times = list(times or ['0'])
         self._timeSlider.updateTimeValues(times)
         self._timeSlider.setCurrentTime(times[-1])
@@ -87,17 +87,17 @@ class IsoSurfaceDialog(QDialog):
         fieldComponent: VectorComponent = self._ui.fieldComponent.currentData()
 
         progressDialog = ProgressDialog(self, self.tr('Range Calculation'))
-        progressDialog.setLabelText(self.tr('Computing range...'))
+        progressDialog.setLabelText(self.tr('Computing range…'))
         progressDialog.open()
 
         try:  # W1-E (C-13): a failure must reach the user, not strand the dialog
             if isinstance(field, CollateralField):
-                progressDialog.setLabelText(self.tr('Calculating Collateral Field...'))
+                progressDialog.setLabelText(self.tr('Calculating Collateral Field…'))
                 rc = await calculateCollateralField([field], [time])
                 if rc != 0:
                     progressDialog.finish(self.tr('Calculation failed'))
                     return
-            progressDialog.setLabelText(self.tr('Computing range...'))
+            progressDialog.setLabelText(self.tr('Computing range…'))
             # R11.14 A2.4 P2 (FF-1115r): the range is the volume_ops answer
             # field.range on the point values (the values the contour reads),
             # not an own reader and merge in the window: the volume at this

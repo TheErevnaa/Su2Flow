@@ -323,7 +323,7 @@ async def _computeThroughOperation(self):
         await AsyncMessageBox().warning(self, self.tr('Warning'), self.tr('Select Boundaries'))
         return
     self._ui.compute.setEnabled(False)
-    self._setResults({field: 'Calculating...' for field in FORCE_RESULT_FIELDS})
+    self._setResults({field: 'Calculating…' for field in FORCE_RESULT_FIELDS})
     self._lastRows = []
     try:
         result = await computeThroughOperation('force', self.reportDefinitionOptions())

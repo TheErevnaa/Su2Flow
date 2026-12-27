@@ -103,7 +103,7 @@ KEYS = {
     'RAMP_MUSCL_POWER': 'Exponent of the ramp to second order: below 1 it rises early, above 1 it rises late. The default is 1.',
     'RAMP_OUTLET': 'Raises or lowers the outlet pressure or mass flow step by step. It needs a non-reflecting Giles outlet.',
     'READ_BINARY_RESTART': 'Reads the restart file in the binary form of SU2 instead of as text. On by default.',
-    'REF_AREA': 'Area for the force coefficients in m^2 or ft^2, 1 by default; 0 computes it from the mesh. In 2D enter the chord length.',
+    'REF_AREA': 'Area for the force coefficients in m^2 or in^2, 1 by default; 0 computes it from the mesh. In 2D enter the chord length in m or in.',
     'REF_VELOCITY': 'Velocity scale of incompressible flow. SU2 8.6.0 replaces it, so it has no effect.',
     'REF_VISCOSITY': 'Viscosity scale of incompressible flow. SU2 8.6.0 replaces it, so it has no effect.',
     'REFERENCE_GEOMETRY': 'Compares the structure with a target shape, for the objective on the target geometry.',
@@ -671,7 +671,7 @@ BOXES.update({
     'MonitorDialog.average': 'Draws a second curve: the mean of the last iterations. The history file stays the same.',
     'RecordDialog.controls[]:Kind': 'Kind of shape parameter, such as a bump on an airfoil or a point of a deformation box.',
     'RecordDialog.controls[]:Scale': 'Factor on the step of this variable that the optimizer takes; 1 is usual.',
-    'RecordDialog.controls[]:Used by': 'Objective or constraint that this entry belongs to.',
+    'RecordDialog.controls[]:Used for': 'Objective or constraint that this entry belongs to.',
     'RecordDialog.controls[]:Value': 'Limit or target value of this constraint.',
     'SolutionImport.model': 'Way the property is written for the solver, such as a constant or a polynomial.',
     'UserImport.model': 'Way the property is written for the solver, such as a constant or a polynomial.',
@@ -1332,16 +1332,39 @@ def _with_name(box, text):
     return f'{name}\n{text}' if name and name == box.accessibleName().strip() and not text.startswith(name) else text
 
 
+def _refit(box):
+    """The label of a box can change its unit after the first hint. The hint that stands here from give() follows."""
+    source, old = box.property('su2_hint_source'), box.property('su2_hint_fitted')
+    if not source:
+        return
+    from .hint_units import fit
+    text = fit(box, source)
+    if text == old:
+        return
+    if box.toolTip() == old:
+        box.setToolTip(text)
+    if box.property('su2_help') == old:
+        box.setProperty('su2_help', text)
+    if box.accessibleDescription() == spoken(old):
+        box.setAccessibleDescription(spoken(text))
+    box.setProperty('su2_hint_fitted', text)
+
+
 def give(box):
     """Set the hint of a box that has none. Returns True when the box has a hint afterwards."""
     if not lacks(box) and not _replaced(box):
+        _refit(box)
         return True
     text = text_of(box)
     if not text:
         return False
+    from .hint_units import fit
     from .words import hint
-    text = _with_name(box, hint(text))
+    source = _with_name(box, hint(text))
+    text = fit(box, source)
     box.setToolTip(text)
+    box.setProperty('su2_hint_source', source)
+    box.setProperty('su2_hint_fitted', text)
     if not box.property('su2_help'):
         box.setProperty('su2_help', text)       # field_errors sets this again after a correction
     if not box.accessibleDescription():

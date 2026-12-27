@@ -98,6 +98,33 @@ def detach(blocks):
                     dataset.Modified()
 
 
+def _count(made, blocks):
+    """(values that are not finite numbers, all values) of a planned field in the volume of the loaded frame."""
+    import numpy as np
+    bad = total = 0
+    for region, place, program in made.programs:
+        dataset = blocks[region]['internalMesh'].dataSet
+        data, count = _data(dataset, place)
+        if not all(data.HasArray(name) and data.GetArray(name).GetNumberOfTuples() == count
+                   for name in program['fields']):
+            continue
+        values = np.asarray(programs.run(program, data.GetArray, count))
+        finite = np.isfinite(values)
+        if finite.ndim > 1:
+            finite = finite.all(axis=1)      # a vector counts once per place
+        bad += int(finite.size - finite.sum())
+        total += int(finite.size)
+    return bad, total
+
+
+def not_finite(window, id):
+    """(bad, all) of a shown expression in the loaded frame."""
+    made = next((p for p in _state(window).plans if p.id == str(id)), None)
+    if made is None:
+        return 0, 0
+    return _count(made, next(iter(_loaded(_content(window))), None) or window.su2_blocks)
+
+
 # ------------------------------------------------------------------ plans
 class _Frame(rx.Frame):
     """Names of explicit blocks. Units play no part in the numbers, so they are not looked up."""
@@ -268,6 +295,10 @@ def show(window, id):
     made = plan(window, record, blocks)             # refuse before anything changes
     if any(p.field == made.field and p.id != id for p in state.plans):
         raise ValueError(f'Another shown expression is named {made.field}.')
+    bad, total = _count(made, blocks)
+    if total and bad == total:
+        raise ValueError('This expression gives no finite number at any point, so no field was added. '
+                         'Check for a division by zero or a root of a negative number.')
     _change(window, (*(i for i in state.ids if i != id), id))
     return next(row for row in shown(window) if row['expression_id'] == id)
 

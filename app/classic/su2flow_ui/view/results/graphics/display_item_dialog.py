@@ -65,7 +65,7 @@ class DisplayItemDialog(QDialog):
             or forward != item.streamlinesIntegrateForward \
                 or backward != item.streamlinesIntegrateBackward:
             progressDialog = ProgressDialog(self, self.tr('Graphics Parameters'), openDelay=500)
-            progressDialog.setLabelText(self.tr('Updating Graphics...'))
+            progressDialog.setLabelText(self.tr('Updating Graphics…'))
             progressDialog.open()
 
             item.maxNumberOfSamplePoints = maxNumber

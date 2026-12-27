@@ -107,7 +107,8 @@ async def _load(window, path, then):
             await browse(window, path)
         else:
             import su2_mesh
-            await su2_mesh.load(window, path)
+            reports = await su2_mesh.load(window, path)
+            QTimer.singleShot(0, lambda: su2_mesh.warn_no_boundaries(window, reports))
         case = window.su2_document.session.case
         if then and _shown(window) and (wanted(case) is None or _same(case, _shown(window))):
             then()

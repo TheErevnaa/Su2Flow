@@ -33,7 +33,7 @@ SECTION_NAME = 'results.graphicEditor.section'
 _ARROWS = ('▾ ', '▸ ')
 
 #: sections closed by default (each opens by itself when it holds a non-default choice)
-COLLAPSED_BY_DEFAULT = ('More map options', 'Out-of-range colours', 'Text and box', 'Advanced')
+COLLAPSED_BY_DEFAULT = ('More map options', 'Out-of-range colors', 'Text and box', 'Advanced')
 #: (tab, section) keys this session has already given their default state
 _SEEDED: set = set()
 
@@ -396,7 +396,7 @@ def oneRow(rows: list, name: str) -> Optional[QWidget]:
 # --------------------------------------------------------------------------- #
 # the specs (decisions results_ws/01..21)
 COLOUR_SPEC = [
-    S('Colour map'),
+    S('Color map'),
     R('Map and range/Scheme'), R('Map and range/Custom'), R('Map and range/Min · max colour'),
     R('Colour map/Reverse'), R('Map and range/Log scale'),
     R('Levels/Levels'), R('Levels/Banded', label='Discrete bands'),
@@ -408,7 +408,7 @@ COLOUR_SPEC = [
     R('Map and range/Range'), R('Map and range/Min · max'), R('Map and range/Now', label='Data now'),
     R('Range options/Visible data'), R('Range options/Lock'), R('Map and range/Clip to range'),
     R('Range options/Link range with'), R('Range options/Values'),
-    S('Out-of-range colours'),
+    S('Out-of-range colors'),
     R('Out-of-range colours/Below range'), R('Out-of-range colours/Above range'),
     R('Colour map/No-value colour'),
     S('Legend'),
@@ -614,7 +614,7 @@ def _specs(editor, kind: str, pool: Pool) -> dict:
                            R('Colour:Colour by/Min · max', indent=True),
                            S('Orientation'), R('/Orient by')]
     if kind in ('contour', 'vectors', 'pathlines'):
-        head = [S('Colour by')]
+        head = [S('Color by')]
         if kind == 'vectors':
             head += [R('Colour by/Colour by'), R('Colour by/Colour'), R('Display:Appearance/Colour mode'),
                      R('Display:Appearance/Solid colour', when=lambda: False)]
@@ -626,7 +626,7 @@ def _specs(editor, kind: str, pool: Pool) -> dict:
         colour = list(COLOUR_SPEC)
         if kind == 'contour':
             colour = [e for e in colour if e[1] not in ('Levels/Levels', 'Levels/Banded')]
-        specs['Colour'] = head + colour
+        specs['Color'] = head + colour
         specs['Display'] = displaySpec(kind)
         specs['Filters'] = filtersSpec(kind)
     if kind == 'pathlines':
@@ -655,7 +655,7 @@ def _specs(editor, kind: str, pool: Pool) -> dict:
                             R('/Fields', label='Quality fields'),
                             N('Generate fields first if the metric list is empty.',
                               name='results.graphicEditor.mqHint'),
-                            S('Colour map'),
+                            S('Color map'),
                             R('Colour map/Log scale'), R('Colour map/Reverse'), R('Colour map/Control points'),
                             R('Colour map/'), R('Colour map/#2'), R('Colour map/Levels'),
                             R('Colour map/Banded', label='Discrete bands'),
@@ -734,33 +734,33 @@ def _rules(editor, kind: str, placed: dict) -> None:
         solid = (lambda: modeRow.field.currentData() == 'solid') if modeRow is not None else (lambda: False)
         fixedTest = lambda: False   # noqa: E731
         if kind == 'vectors':
-            cb = _byOrig(placed, 'Colour', 'Colour by', 'Colour by')
+            cb = _byOrig(placed, 'Color', 'Color by', 'Color by')
             fixedTest = (lambda: cb.field.currentData() == 'fixed') if cb is not None else fixedTest
-            swatch = _byOrig(placed, 'Colour', 'Colour by', 'Colour')
+            swatch = _byOrig(placed, 'Color', 'Color by', 'Color')
             if swatch is not None:
                 swatch.conds = [lambda: fixedTest() or solid()]
         if kind == 'pathlines':
-            captions(_byOrig(placed, 'Colour', 'Colour by', 'Field'), ('field', 'component'))
+            captions(_byOrig(placed, 'Color', 'Color by', 'Field'), ('field', 'component'))
         below = False
-        for r in placed.get('Colour', []):
-            if r.isSection and r.text == 'Colour map':
+        for r in placed.get('Color', []):
+            if r.isSection and r.text == 'Color map':
                 below = True
             if below and not r.isSection:
                 r.conds.append(lambda: not solid() and not fixedTest())
             if below and r.isSection:
                 r.opts = dict(getattr(r, 'opts', {}), gate=lambda: not solid() and not fixedTest())
-        showRow = _byOrig(placed, 'Colour', 'Legend', 'Show')
+        showRow = _byOrig(placed, 'Color', 'Legend', 'Show')
         if showRow is not None:
             shown = showRow.field.isChecked
             for key in LEGEND_DETAIL:
                 sec, text = key.split('/', 1)
-                add(_byOrig(placed, 'Colour', sec, text), shown)
+                add(_byOrig(placed, 'Color', sec, text), shown)
             c = editor._panels.get('colour')
-            place = _byOrig(placed, 'Colour', 'Legend', 'Place · x, y')
+            place = _byOrig(placed, 'Color', 'Legend', 'Place · x, y')
             if place is not None and c is not None:
                 add(place, lambda: not c._autoPosition.isChecked())
         # Min · max of the range: editable only for a Custom range
-        rng = _byOrig(placed, 'Colour', 'Map and range', 'Range')
+        rng = _byOrig(placed, 'Color', 'Map and range', 'Range')
         c = editor._panels.get('colour')
         if rng is not None and c is not None:
             edits = (c._ui.customRangeMin, c._ui.customRangeMax)
@@ -798,8 +798,8 @@ def _rules(editor, kind: str, placed: dict) -> None:
     if kind == 'vectors':
         gu = editor._ui('graphic')
         notFixed = (lambda: not gu.vectorFixedLength.isChecked()) if gu is not None else (lambda: True)
-        clamp = _byOrig(placed, 'Colour', 'Colour by', 'Clamp')
-        mm = _byOrig(placed, 'Colour', 'Colour by', 'Min · max')
+        clamp = _byOrig(placed, 'Color', 'Color by', 'Clamp')
+        mm = _byOrig(placed, 'Color', 'Color by', 'Min · max')
         if clamp is not None:
             clamp.conds = [notFixed]      # the clamp limits glyph length: off with Fixed length
         if mm is not None and clamp is not None:
@@ -850,7 +850,7 @@ def _seedCollapsed(editor, placed: dict) -> None:
         try:
             if section == 'More map options' and x is not None:
                 return x.usePoints.isChecked()
-            if section == 'Out-of-range colours' and c is not None:
+            if section == 'Out-of-range colors' and c is not None:
                 return c._useRangeColors.isChecked() or c._useAboveRangeColor.isChecked()
             if section == 'Advanced' and fp is not None:
                 return bool(fp._contourMode.currentData())

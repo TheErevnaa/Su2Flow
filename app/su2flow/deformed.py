@@ -20,7 +20,7 @@ def offered_factor(data) -> float:
         return 1.0
     bounds = data.GetBounds()
     size = max(bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4])
-    top = max((leaf.GetPointData().GetArray(name).GetRange(-1)[1] for leaf in _leaves(data)
+    top = max((leaf.GetPointData().GetArray(name).GetFiniteRange(-1)[1] for leaf in _leaves(data)
                if leaf.GetNumberOfPoints()), default=0.0)
     return float(f'{SHARE * size / top:.3g}') if size > 0 and top > 0 else 1.0
 

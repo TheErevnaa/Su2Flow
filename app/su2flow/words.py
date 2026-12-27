@@ -250,6 +250,9 @@ _HINT = [(re.compile(pattern), word) for pattern, word in (
 )]
 
 
+_TWICE = re.compile(r'\b([Tt]he) the\b')        # a name of SU2 can have its own article in front
+
+
 def hint(text):
     lines = text.split('\n')
     for at, line in enumerate(lines):
@@ -257,5 +260,5 @@ def hint(text):
             for pattern, word in _HINT:
                 line = pattern.sub(word, line)
             lines[at] = line
-    text = '\n'.join(lines)
+    text = _TWICE.sub(r'\1', '\n'.join(lines))
     return text[:1].upper() + text[1:]

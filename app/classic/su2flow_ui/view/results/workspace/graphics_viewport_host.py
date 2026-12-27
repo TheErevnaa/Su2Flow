@@ -80,7 +80,7 @@ class GraphicsViewportHost(QWidget):
             'no-results': self.tr('No results found. Run the solver or import results, then refresh.'),
             # 'no-surfaces' card removed (GUI register 590, owner yes 2026-12-10)
             'no-graphics': self.tr('Create a graphic to visualize the available surfaces.'),
-            'loading': self.tr('Loading results...'),
+            'loading': self.tr('Loading results…'),
             'error': self.tr('This graphic could not be displayed.'),
             'empty': self.tr('Double-click a graphics object to display it here.'),
         }

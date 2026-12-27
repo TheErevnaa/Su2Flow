@@ -20,11 +20,14 @@ The strip never keeps a disposed controller: on ``timeControllerChanged(None)``
 import logging
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QMenu,
+from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QLayout, QMenu,
                                QPushButton, QSlider, QToolButton, QWidget)
 import shiboken6
 
 logger = logging.getLogger(__name__)
+
+
+SLIDER_LEAST = 60          # a slider narrower than this cannot be used
 
 
 class TimeStrip(QWidget):
@@ -37,6 +40,7 @@ class TimeStrip(QWidget):
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4, 2, 4, 2)
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)   # see minimumSizeHint
 
         from su2flow_ui.view.theming.icons import drawnIcon
 
@@ -107,7 +111,7 @@ class TimeStrip(QWidget):
         self._dialogButton = QPushButton(self.tr('More'))
         self._dialogButton.setObjectName('results.timeDialog')
         self._dialogButton.setToolTip(self.tr(
-            'Record a video, orbit, sweep a clip plane, camera path, colour range while playing'))
+            'Record a video, orbit, sweep a clip plane, camera path, color range while playing'))
         self._menu = QMenu(self._dialogButton)
         self._menu.setObjectName('results.timeMenu')
         self._menu.aboutToShow.connect(self._fillMenu)
@@ -222,6 +226,59 @@ class TimeStrip(QWidget):
         view = self._view
         if view is not None and shiboken6.isValid(view):
             time_playback.fillMenu(self._menu, view, self.tr)
+        self._addFoldedControls()
+
+    # ------------------------------------------------------------------ #
+    # a narrow bar: Follow latest, Loop and the direction are items of "More", so no word is cut
+    def _folding(self):
+        return (self._follow, self._loop, self._playMode)       # the first one folds first
+
+    def _fit(self) -> None:
+        layout = self.layout()
+        items = [w for w in (layout.itemAt(i).widget() for i in range(layout.count()))
+                 if w is not None and w is not self._recording]
+        margins = layout.contentsMargins()
+        need = margins.left() + margins.right() + layout.spacing() * (len(items) - 1) + sum(
+            SLIDER_LEAST if w is self._slider else w.sizeHint().width() for w in items)
+        if not self._recording.isHidden():
+            need += self._recording.sizeHint().width() + layout.spacing()
+        for w in self._folding():
+            fold = need > self.width()
+            if fold:
+                need -= w.sizeHint().width() + layout.spacing()
+            if w.isHidden() != fold:
+                w.setVisible(not fold)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit()
+
+    def minimumSizeHint(self):
+        hint, layout = super().minimumSizeHint(), self.layout()
+        for w in self._folding():
+            if not w.isHidden():
+                hint.setWidth(hint.width() - w.minimumSizeHint().width() - layout.spacing())
+        return hint
+
+    def _addFoldedControls(self) -> None:
+        hidden = [w for w in self._folding() if w.isHidden()]
+        if not hidden:
+            return
+        self._menu.addSeparator()
+        for box in (self._loop, self._follow):
+            if box in hidden:
+                action = self._menu.addAction(box.text())
+                action.setCheckable(True)
+                action.setChecked(box.isChecked())
+                action.setEnabled(box.isEnabled())
+                action.toggled.connect(box.setChecked)
+        if self._playMode in hidden:
+            for i in range(self._playMode.count()):
+                action = self._menu.addAction(self._playMode.itemText(i))
+                action.setCheckable(True)
+                action.setChecked(i == self._playMode.currentIndex())
+                action.setEnabled(self._playMode.isEnabled())
+                action.triggered.connect(lambda _on=False, i=i: self._playMode.setCurrentIndex(i))
 
     def _syncRecording(self):
         c = self._live()
@@ -232,6 +289,7 @@ class TimeStrip(QWidget):
                 from su2flow_ui.view.theming.colors import tokenHex
                 self._recording.setStyleSheet(f'color: {tokenHex("status.err")}; font-weight: bold;')
             self._recording.setVisible(on)
+            self._fit()
 
     def _stopRecording(self):
         view = self._view
@@ -320,13 +378,13 @@ class TimeStrip(QWidget):
         self._syncRecording()
 
     def _preparingText(self, c) -> str:
-        return self.tr('Reading colour ranges: %(i)d of %(n)d') % dict(zip('in', c.preparedTimes()))
+        return self.tr('Reading color ranges: %(i)d of %(n)d') % dict(zip('in', c.preparedTimes()))
 
     def _playTip(self, c) -> str:
         from su2flow_ui.view.results.graphics.time_playback import ALL_TIMES
         if c.playbackRange() == ALL_TIMES:
-            return self.tr('Play / pause. The colours keep one range over all times (see More).')
-        return self.tr('Play / pause. The colours use the range of each time (see More).')
+            return self.tr('Play / pause. The colors keep one range over all times (see More).')
+        return self.tr('Play / pause. The colors use the range of each time (see More).')
 
     def closeEvent(self, event):
         self.unbindView()

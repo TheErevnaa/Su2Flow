@@ -221,10 +221,10 @@ def install(page, form) -> None:
     from su2flow_ui.view.widgets.colour_field import ColourSwatch, hexFieldFor
     page._fontColour = page._reg('fontColour', ColourSwatch('', '#ffffff',
                                                             showText=False))
-    page._fontColour.setToolTip(tr('Text and arrow colour'))
+    page._fontColour.setToolTip(tr('Text and arrow color'))
     page._fontColour.setFixedWidth(36)
     page._fontHex = '#ffffff'
-    page._fontAuto = page._reg('fontAuto', QCheckBox(tr('Colour follows the background')))
+    page._fontAuto = page._reg('fontAuto', QCheckBox(tr('Color follows the background')))
     page._fontAuto.setChecked(True)
     page._fontAuto.toggled.connect(lambda _on: page._writeAnnotations())
     row = wrapRow([page._fontFamily, page._fontBold, page._fontItalic, page._fontAuto, page._fontColour,

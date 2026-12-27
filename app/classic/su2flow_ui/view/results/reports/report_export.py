@@ -55,7 +55,7 @@ class ReportExportDialog(QDialog):
         self._path = QLineEdit()
         self._path.setObjectName('path')
         pathRow.addWidget(self._path, 1)
-        browse = QPushButton(self.tr('Browse...'))
+        browse = QPushButton(self.tr('Browse…'))
         browse.setObjectName('initBrowse')
         browse.clicked.connect(self._browse)
         pathRow.addWidget(browse)

@@ -219,7 +219,7 @@ CommandRunner.run = _run_resolving_aliases
 
 
 # Q-KRW-3 (owner 2026-11-20): the operations the window keeps for people only
-# (su2flow_ui/commands/person_only.py: its own layout and File > Load Mesh folder)
+# (su2flow_ui/commands/person_only.py: its own layout and File > Load mesh folder)
 # are not offered to API clients, as FF-0290 keeps the Local API switch and
 # "Disconnect clients": a call is refused with the reason (an alias resolved
 # first), and the catalogue served here leaves them out. The window's own

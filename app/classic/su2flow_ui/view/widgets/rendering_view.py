@@ -149,7 +149,7 @@ class RenderingView(QWidget):
         self._dialog.open()
 
     def _newBGColorDialog(self, anchor, current: QColor):
-        dialog = PaletteChooser(anchor, title=self.tr('Background colour'))
+        dialog = PaletteChooser(anchor, title=self.tr('Background color'))
         dialog.setCurrentColor(current)
         return dialog
 

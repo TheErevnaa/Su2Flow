@@ -4,7 +4,7 @@ from functools import wraps
 import math
 
 from PySide6.QtCore import QSignalBlocker
-from PySide6.QtWidgets import QGridLayout, QLabel, QLineEdit, QPushButton, QWidget
+from PySide6.QtWidgets import QGridLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 from .desktop_surface_vectors import _valid
 
 KINDS = ("isoSurface", "isoClip")
@@ -30,6 +30,7 @@ class Values(QWidget):
         grid.setVerticalSpacing(3)
         grid.setColumnStretch(1, 1)
         self.boxes = []
+        self.remark = ""
         for row in range(self.SIZE):
             label = QLabel()
             edit = QLineEdit()
@@ -41,7 +42,7 @@ class Values(QWidget):
             for column, widget in enumerate((label, edit, delete)):
                 grid.addWidget(widget, row, column)
             self.boxes.append((label, edit, delete))
-        self.warning = QLabel(wordWrap=True)
+        self.warning = Note(wordWrap=True)
         self.warning.setObjectName(self.prefix + "warning")
         grid.addWidget(self.warning, self.SIZE, 0, 1, 3)
         for col, key, caption, fn in [
@@ -90,11 +91,17 @@ class Values(QWidget):
     def check(self):
         bad = next((i for i, value in enumerate(self.values) if not _valid(value)), None)
         error = "" if bad is None else f"Isovalue {bad+1} needs one finite number."
-        self.warning.setText(error)
-        self.warning.setVisible(bool(error))
+        self.warning.setText(error or self.remark)
+        self.warning.setVisible(bool(error or self.remark))
+        self.warning.fit()
         for row, (_, edit, _) in enumerate(self.boxes):
             edit.setAccessibleDescription(error if self.offset + row == bad else "")
         return error
+
+    def note(self, text):
+        """A remark about valid values. An error stays in front."""
+        self.remark = text
+        self.check()
 
     def edit(self, row, text):
         self.values[self.offset + row] = text
@@ -141,9 +148,58 @@ def _range(grid, name, index):
             return 0.0, 0.0
     elif array.GetNumberOfComponents() != (1 if index is None else 3):
         return None
-    lo, hi = array.GetRange(0 if index is None else index)
+    lo, hi = array.GetFiniteRange(0 if index is None else index)
     if math.isfinite(lo) and math.isfinite(hi) and lo <= hi:
         return lo, hi
+
+
+def outside_text(values, limits):
+    """What to say about isovalues where the field has no such value; '' when all lie in its range."""
+    from su2flow_ui.view.results.workspace.surface_editor import _num
+    if limits is None or not values:
+        return ""
+    lo, hi = limits
+    out = [v for v in values if not lo <= v <= hi]
+    if not out:
+        return ""
+    span = f"the field goes from {lo:.6g} to {hi:.6g}"
+    if len(out) == len(values):
+        return f"Outside the data range: {span}. The surface will be empty."
+    shown = ", ".join(_num(v) for v in out[:3]) + (", …" if len(out) > 3 else "")
+    return f"No surface at {shown}: {span}."
+
+
+def kept_text(low, high, limits):
+    """The same for a clip that keeps the cells between two values."""
+    if limits is None or not (high < limits[0] or low > limits[1]):
+        return ""
+    return f"Outside the data range: the field goes from {limits[0]:.6g} to {limits[1]:.6g}. No cell is kept."
+
+
+class Note(QLabel):
+    """A wrapped line that keeps the height its text needs, so that the row above is not squeezed."""
+
+    def fit(self):
+        self.setMinimumHeight(self.heightForWidth(self.width()) if self.text() else 0)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit()
+
+
+def _noted(row, name):
+    """The input with a line below it for the note."""
+    box = QWidget()
+    layout = QVBoxLayout(box)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(3)
+    note = Note(wordWrap=True)
+    note.setObjectName(name)
+    note.setProperty("role", "caption")
+    note.hide()
+    layout.addWidget(row)
+    layout.addWidget(note)
+    return box, note
 
 
 def install():
@@ -179,10 +235,49 @@ def install():
                 text = "No result loaded"
             editor.edit("time").setText(text)
 
+    def limits_of(editor):
+        """The range of the chosen field in the loaded result; None when it is not known."""
+        field = editor.edit("field").currentData()
+        block = app.window.su2_blocks.get(su2_results.region(app.window))
+        grid = block["internalMesh"].dataSet if block else None
+        if field is None:
+            return None
+        component = None
+        if field.type == FieldType.VECTOR:
+            comp = editor.edit("comp").currentData()
+            component = {VectorComponent.X: 0, VectorComponent.Y: 1, VectorComponent.Z: 2}.get(comp, -1)
+        return _range(grid, field.name, component)
+
+    def range_note(editor):
+        if editor._kind not in KINDS:
+            return
+        notes = getattr(editor, "_su2_range_notes", {})
+        method = editor.method()
+        key = "lo" if editor._kind == "isoClip" else {"one": "val", "range": "from"}.get(method)
+        text = ""
+        try:
+            if su2_results.active(app.window) and isinstance(editor.edit("field").currentData(), PointField):
+                limits = limits_of(editor)
+                if editor._kind == "isoClip":
+                    text = kept_text(float(editor.edit("lo").text()), float(editor.edit("hi").text()), limits)
+                else:
+                    text = outside_text([float(v) for v in original_values(editor).split()], limits)
+        except (ValueError, TypeError):      # an unfinished input has its own message on Save
+            text = ""
+        for (kind, name), note in notes.items():
+            if kind == editor._kind:
+                own = text if name == key else ""
+                note.setText(own)
+                note.setHidden(not own)
+                note.fit()
+        if editor._kind == "isoSurface":
+            editor.edit("list").su2_values.note(text if method == "list" else "")
+
     @wraps(original_info)
     def info(editor):
         original_info(editor)
         time_label(editor)
+        range_note(editor)
 
     @wraps(make)
     def inputs(editor, key, wkind, extra):
@@ -190,6 +285,9 @@ def install():
         if editor._kind == "isoSurface" and key == "list":
             row = Values(binding, se.PREFIX)
             binding.su2_values = row
+        if (editor._kind, key) in (("isoSurface", "val"), ("isoSurface", "from"), ("isoClip", "lo")):
+            row, note = _noted(row, se.PREFIX + key + ".note")
+            editor.__dict__.setdefault("_su2_range_notes", {})[editor._kind, key] = note
         return binding, row
 
     @wraps(original_values)
@@ -262,13 +360,7 @@ def install():
         if field is not None and not isinstance(field, PointField):
             return original_range(editor)
         label = editor.edit("drange")
-        block = app.window.su2_blocks.get(su2_results.region(app.window))
-        grid = block["internalMesh"].dataSet if block else None
-        component = None
-        if field and field.type == FieldType.VECTOR:
-            comp = editor.edit("comp").currentData()
-            component = {VectorComponent.X: 0, VectorComponent.Y: 1, VectorComponent.Z: 2}.get(comp, -1)
-        limits = _range(grid, field.name, component) if field else None
+        limits = limits_of(editor)
         if limits is None:
             label.setText("No point data for this field at the current time.")
             return None

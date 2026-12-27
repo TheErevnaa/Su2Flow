@@ -298,7 +298,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
         layout.setSpacing(4)
         self._navigatorFilter = QLineEdit(container)
         self._navigatorFilter.setObjectName('navigatorFilter')
-        self._navigatorFilter.setPlaceholderText(self.tr('Filter outline...'))
+        self._navigatorFilter.setPlaceholderText(self.tr('Filter outline…'))
         self._navigatorFilter.setClearButtonEnabled(True)
         layout.addWidget(self._navigatorFilter)
         tree.setParent(container)
@@ -549,8 +549,8 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
         super().changeEvent(event)
 
     def _setupShortcuts(self):
-        self._ui.actionNewProject = QAction(self.tr('New Project...'), self)
-        self._ui.actionOpenProject = QAction(self.tr('Open Project...'), self)
+        self._ui.actionNewProject = QAction(self.tr('New project…'), self)
+        self._ui.actionOpenProject = QAction(self.tr('Open project…'), self)
         self._ui.actionNewProject.setShortcut('Ctrl+N')
         self._ui.actionOpenProject.setShortcut('Ctrl+O')
         self._ui.actionSave.setShortcut('Ctrl+S')
@@ -569,7 +569,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
 
         self._ui.actionSave.triggered.connect(self._save)
         self._ui.actionSaveAs.triggered.connect(self._saveAs)
-        self._ui.actionSaveProjectAs = QAction(self.tr('Copy Project With Results...'), self)
+        self._ui.actionSaveProjectAs = QAction(self.tr('Copy project with results…'), self)
         self._ui.actionSaveProjectAs.setShortcut('Ctrl+Shift+S')
         self._ui.actionSaveProjectAs.triggered.connect(self._saveProjectAsAction)
         # Insert after Save As
@@ -587,7 +587,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
 
         self._setupThemeMenu()
         # LOOK-04: 3D view quality (anti-aliasing, transparency, graphics processor).
-        self._ui.actionViewportQuality = QAction(self.tr('3D view quality...'), self)
+        self._ui.actionViewportQuality = QAction(self.tr('3D view quality…'), self)
         self._ui.actionViewportQuality.setObjectName('actionViewportQuality')
         self._ui.actionViewportQuality.triggered.connect(self._openViewportQualityDialog)
         self._ui.menuSetting.insertAction(self._ui.actionSolverEnvironment, self._ui.actionViewportQuality)
@@ -1031,7 +1031,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
     @qasync.asyncSlot()
     async def _saveAsDirectorySelected(self, path):
         if await self._saveCurrentPage():
-            progressDialog = ProgressDialog(self, self.tr('Save Setup As New Project'))
+            progressDialog = ProgressDialog(self, self.tr('Save setup as new project'))
             progressDialog.open()
 
             progressDialog.setLabelText(self.tr('Saving project'))
@@ -1451,7 +1451,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
             await AsyncMessageBox().critical(
                 self,
                 self.tr('Save Failed'),
-                self.tr('The project could not be saved.\n\n{0}').format(reason) if reason
+                _saveFailedText(reason) if reason
                 else self.tr('Failed to save the project. Check permissions and disk space.')
             )
             return False
@@ -1465,7 +1465,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
         group.setExclusive(True)
 
         configured = themeManager.configured()
-        for theme, label in ((Theme.SYSTEM, self.tr('Follow System')),
+        for theme, label in ((Theme.SYSTEM, self.tr('Follow system')),
                              (Theme.LIGHT, self.tr('Light')),
                              (Theme.DARK, self.tr('Dark'))):
             action = QAction(label, self, checkable=True)
@@ -1564,15 +1564,15 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
                 self, self.tr("Terminal Launch Failed"), str(exc))
 
     def _retranslateUi(self):
-        self._ui.actionNewProject.setText(QCoreApplication.translate("MainWindow", u"New Project...", None))
-        self._ui.actionOpenProject.setText(QCoreApplication.translate("MainWindow", u"Open Project...", None))
+        self._ui.actionNewProject.setText(QCoreApplication.translate("MainWindow", u"New project…", None))
+        self._ui.actionOpenProject.setText(QCoreApplication.translate("MainWindow", u"Open project…", None))
         self._ui.actionTerminal.setText(QCoreApplication.translate("MainWindow", u"&Terminal", None))
 
     # ── Case Tools ──
 
     def _runCheckMesh(self):
         # su2_mesh.py replaces this for a project with a mesh
-        QMessageBox.information(self, self.tr('Check Mesh'), self.tr('No mesh loaded.'))
+        QMessageBox.information(self, self.tr('Check mesh'), self.tr('No mesh loaded.'))
 
     def _openCaseFolder(self):
         from su2flow_ui.commands.case_tools import rules
@@ -1727,7 +1727,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
             logger.exception('Project save failed')
             await AsyncMessageBox().critical(
                 self, self.tr('Save Failed'),
-                self.tr('The project could not be saved.\n\n{0}').format(_errorText(e)))
+                _saveFailedText(_errorText(e)))
             return False
         return True
 
@@ -1750,14 +1750,14 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
             await save_as_files.save(self, path, progressDialog)
         except Cancelled:
             progressDialog.close()
-            save_notice.tell(self.tr('Save As was cancelled. Nothing was saved.'), self)
+            save_notice.tell(self.tr('Save As was canceled. Nothing was saved.'), self)
             return False
         except Exception as e:
             logger.exception('Project save as failed')
             progressDialog.close()
             await AsyncMessageBox().critical(
                 self, self.tr('Save Failed'),
-                self.tr('The project could not be saved.\n\n{0}').format(_errorText(e)))
+                _saveFailedText(_errorText(e)))
             return False
         return True
 
@@ -1797,7 +1797,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
         except OSError as e:
             logger.warning('Could not create the project folder %s', request.path, exc_info=True)
             await AsyncMessageBox().warning(
-                self, self.tr('New Project'),
+                self, self.tr('New project'),
                 self.tr('The project folder could not be created.\n\n{0}').format(_errorText(e)))
             return None
         return request
@@ -1861,6 +1861,13 @@ def _errorText(e: BaseException) -> str:
     return str(e) or type(e).__name__
 
 
+def _saveFailedText(reason: str) -> str:
+    """The text of the Save Failed box. A reason that already says so stands alone."""
+    if reason.startswith(('The project could not be saved', 'The project was not saved')):
+        return reason
+    return QCoreApplication.translate('MainWindow', 'The project could not be saved.\n\n{0}').format(reason)
+
+
 def _flushPendingPageEdits():
     """P1-14: write the edits that open pages hold on a debounce timer before
     a save takes its snapshot of the project. Results Animations saves its
@@ -1921,7 +1928,7 @@ def _attachLocalApi(window):
     window._localApiLight = LocalApiLight(window.statusBar())
     window.statusBar().addPermanentWidget(window._localApiLight)
 
-    window._ui.actionLocalApi = QAction(window.tr('Local API...'), window)
+    window._ui.actionLocalApi = QAction(window.tr('Local API, on at every start…'), window)
     window._ui.actionLocalApi.setObjectName('actionLocalApi')
     window._ui.actionLocalApi.triggered.connect(window._openLocalApiDialog)
     window._ui.menuSetting.insertAction(window._ui.actionSolverEnvironment, window._ui.actionLocalApi)
@@ -2028,7 +2035,7 @@ def _setupThemeMenuRouted(self):
     group.setExclusive(True)
 
     configured = themeManager.configured()
-    for theme, label in ((Theme.SYSTEM, self.tr('Follow System')),
+    for theme, label in ((Theme.SYSTEM, self.tr('Follow system')),
                          (Theme.LIGHT, self.tr('Light')),
                          (Theme.DARK, self.tr('Dark'))):
         action = QAction(label, self, checkable=True)
@@ -2073,7 +2080,7 @@ def _tellRefused(op, error, log=None):
 
 
 # HO3 G2/G8/G9 (2026-12-06; module tail, so no cited line moves, FF-H712): the FoamMesh file (.foammesh)
-# import -- File > Load Mesh > FoamMesh file (first entry), a drop on the window, the command line and
+# import -- File > Load mesh > FoamMesh file (first entry), a drop on the window, the command line and
 # Mesh > FoamMesh Import Summary.
 from su2flow_ui.view.main_window import foammesh_import_window as _foammeshImportWindow  # noqa: E402
 

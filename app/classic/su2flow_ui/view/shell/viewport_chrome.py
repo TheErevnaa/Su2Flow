@@ -955,7 +955,7 @@ class ViewportChrome(QObject):
         for gname, names in GROUPS:
             g = self._groups[gname]
             if gname == 'BG':
-                lbl = QLabel('BG', g)
+                lbl = QLabel('Background', g)
                 lbl.setObjectName('shell.group.BG.label')
                 g.row.addWidget(lbl)
                 lbl.show()      # in both modes (a child made after its parent is shown starts hidden)
@@ -978,7 +978,7 @@ class ViewportChrome(QObject):
             if kind == 'swatch':
                 _fixSwatch(w)
                 if not w.toolTip():         # two boxes without text: the tip is their only name
-                    w.setToolTip('Background colour, %s' % ('top' if name == 'bg2' else 'bottom'))
+                    w.setToolTip('Background color, %s' % ('top' if name == 'bg2' else 'bottom'))
         self._glyphs = {}
         self._applyGlyphs()
         self._buildLayouts()

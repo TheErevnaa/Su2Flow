@@ -126,6 +126,20 @@ class UserMaterialSpec:
                    cautions=list(entry.cautions), origin=origin, phase_change=entry.phase_change)
 
 
+def read_export(json_path: Path) -> dict:
+    """The data of a material file, or a message a user can act on."""
+    no = f'{json_path.name} is not a material exported from My Library.'
+    try:
+        data = json.loads(json_path.read_text(encoding='utf-8'))
+    except OSError as e:
+        raise UserLibraryError(f'{json_path.name} cannot be read.') from e
+    except (ValueError, RecursionError) as e:
+        raise UserLibraryError(no) from e
+    if not isinstance(data, dict) or data.get('schema') != SCHEMA or not isinstance(data.get('id'), str) or not data['id']:
+        raise UserLibraryError(no)
+    return data
+
+
 class UserLibrary:
     """Read/write access to the user library directory."""
 
@@ -277,18 +291,10 @@ class UserLibrary:
         Accepts user exports and shipped-library entries. ``new_id`` renames it
         (npz references are rewritten). Every table reference is checked.
         """
+        from .catalog import check_user_data
         json_path = Path(json_path)
-        try:
-            data = json.loads(json_path.read_text(encoding='utf-8'))
-        except (OSError, ValueError) as e:
-            raise UserLibraryError(f'{json_path}: not a readable material JSON ({e})') from e
-        if not isinstance(data, dict):
-            raise UserLibraryError(f'{json_path}: it is not a material entry')
-        if data.get('schema') != SCHEMA:
-            raise UserLibraryError(f'{json_path}: schema {data.get("schema")!r} is not {SCHEMA!r}')
-        old_id = data.get('id')
-        if not old_id:
-            raise UserLibraryError(f'{json_path}: entry has no id')
+        data = read_export(json_path)
+        old_id = data['id']
         entry_id = new_id or old_id
         self._check_id(entry_id, allow_existing=overwrite)
         if data.get('category') not in USER_CATEGORIES:
@@ -297,6 +303,16 @@ class UserLibrary:
             _check_finite_json(data, 'entry')
         except UserLibraryError as e:
             raise UserLibraryError(f'{json_path}: {e}') from e
+        # the same checks as the list, so that no file is copied which the list then leaves out
+        try:
+            check_user_data(data)
+            for key in ('models', 'data_points'):
+                if not all(isinstance(value, dict) for value in (data.get(key) or {}).values()):
+                    raise LibraryDataError(f'"{key}" has the wrong type')
+        except LibraryDataError as e:
+            raise UserLibraryError(f'{json_path.name}: {e}') from e
+        except Exception as e:
+            raise UserLibraryError(f'{json_path.name}: it is damaged') from e
 
         # The probe entry: every table must resolve from the source folder.
         probe = MaterialEntry(data, base_dir=json_path.parent, source=SOURCE_USER)

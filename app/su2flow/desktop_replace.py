@@ -13,7 +13,7 @@ from su2flow_ui.coredb.project import Project
 from su2flow_ui.services.region.region_service import RegionService
 import su2_mesh
 import su2_results
-from .boundary_names import shown
+from .boundary_names import label,shown
 from .desktop_handoff import RevisionReview
 from .desktop_transform import current
 from .mesh_replace import filename,parse,review,Upload
@@ -226,12 +226,25 @@ class Replacement:
             w.su2_transform_busy=False
 
 
+def zone_prefix(zones,zone):
+    """'Zone 2 · ' where there are several zones, nothing where there is one."""
+    return f'Zone {zone+1} · ' if len(zones)>1 else ''
+
+
+def old_name_line(where,names):
+    """A setting ('master/MARKER_EULER') that still names boundaries which the new mesh does not have."""
+    scope,_,key=where.rpartition('/')
+    zone=f'Zone {int(scope.split(":")[1])+1}: ' if scope.startswith('zone:') else ''
+    return f"{zone}{label(key)} still names {', '.join(names)}, which the new mesh does not have."
+
+
 def notes(report):
     lines=[]
     for item in report.get('surface_assignments',[]):
         lines.append("Results · {region} · {marker} → {replacement}".format(**item))
     for zone in report['zones']:
-        lines.append("Zone {zone} · {points[0]} → {points[1]} points · {cells[0]} → {cells[1]} cells".format(**zone))
+        lines.append(zone_prefix(report['zones'],zone['zone'])+
+                     "{points[0]} → {points[1]} points · {cells[0]} → {cells[1]} cells".format(**zone))
     if 'deformation' in report:
         d=report['deformation']
         lines.append(('Last finished design   ' if '/' in d['run'] else 'A mesh deformation run   ')+d['run'])
@@ -253,7 +266,7 @@ def notes(report):
     if report['unassigned']:
         lines.append('No primary assignment · '+', '.join(report['unassigned']))
     for key,names in report['removed_references'].items():
-        lines.append(f"Review {key} · {', '.join(names)} remain in the configuration.")
+        lines.append(old_name_line(key,names))
     return lines
 
 
@@ -267,7 +280,7 @@ async def browse(w,path=None):
         report=await operation.prepare(path.name,await asyncio.to_thread(path.read_bytes))
     review=dict(case_id='SU2',before=report['previous'],after=report['name'])
     for field in ('added','retained','removed'):
-        review[field]=[f"Zone {z['zone']} · {name}" for z in report['zones'] for name in z[field]]
+        review[field]=[zone_prefix(report['zones'],z['zone'])+name for z in report['zones'] for name in z[field]]
     dialog=RevisionReview(w,dict(revision_review=review,notes=notes(report),written=report['fields'],surface_markers=report['surface_markers']))
     dialog.setWindowTitle('SU2Flow · Review mesh replacement')
     dialog.buttons.button(QDialogButtonBox.Apply).setText('Replace mesh')

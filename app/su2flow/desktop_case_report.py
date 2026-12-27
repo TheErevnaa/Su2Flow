@@ -7,7 +7,9 @@ import sys
 from uuid import uuid4
 
 from core.mesh_tools import check
+from su2flow.plain_names import name
 from su2flow.value_names import unit_text
+from su2flow_ui.coredb.region_db import DEFAULT_REGION_NAME
 from su2flow_ui.services import case_report_data as D
 from su2flow_ui.services.results.media_service import MediaService
 
@@ -65,11 +67,35 @@ def _settings(session):
         for key in case.keys(scope):
             raw = case.document(scope).get_raw(key)
             spec = session.schema.get(key) if case.table.has(key) else None
+            title = _title(session, key, scope) if spec else ''
             unit = (spec.unit or {}).get(system, '') if spec else ''
             status = 'Unrecognised' if not spec else ('' if key in session.active[scope] else 'Inactive')
-            rows[_section(session, key)].append([scope, spec.label if spec else '', key, raw,
+            rows[_section(session, key)].append([scope, title, key, _shown_value(spec, key, raw),
                                                  unit_text(unit or ''), status])
     return rows
+
+
+def _title(session, key, scope):
+    """The name of a setting as its page shows it."""
+    from .heat_guidance import titled as solid_title
+    from .motion_inputs import titled
+    spec = session.schema.get(key)
+    try:
+        label = session.nav.item(key).label or spec.label or key
+    except KeyError:
+        return spec.label or key
+    return solid_title(session.case, scope, key, titled(session.case, key, label))
+
+
+def _shown_value(spec, key, raw):
+    """A choice and a switch as the pages word them. Every other value as the file holds it."""
+    kind = getattr(spec, 'type', '')
+    text = str(raw).strip()
+    if kind == 'enum':
+        return name(key, text) if name(key, text) != text else raw
+    if kind == 'bool' and text.upper() in ('YES', 'NO'):
+        return text.capitalize()
+    return raw
 
 
 SETTING_HEADERS = ['Scope', 'Setting', 'Option', 'Value', 'Units', 'Status']
@@ -107,6 +133,14 @@ def _ranges(window, cell):
     return out
 
 
+def _one_zone(geometry, rows):
+    """In a one-zone case the loaded result calls its zone 'region0'; the mesh tables call it by its number."""
+    if geometry and len(geometry[1].zones) == 1:
+        zone = geometry[1].zones[0].zone_id
+        return [[zone if row[0] == DEFAULT_REGION_NAME else row[0], *row[1:]] for row in rows]
+    return rows
+
+
 def _mesh(window, geometry):
     if not geometry:
         return [_p('No imported mesh in this project.')]
@@ -126,7 +160,7 @@ def _mesh(window, geometry):
     else:
         blocks.append(_table(['Zone', 'Unused points', 'Coincident points', 'Lower bounds', 'Upper bounds'],
                              [[r['zone'],r['unused_points'],r['coincident_points'],*r['bounds']] for r in rows]))
-    cells = _ranges(window, True)
+    cells = _one_zone(geometry, _ranges(window, True))
     if cells:
         blocks.append(_table(['Zone', 'Cell field', 'Minimum', 'Maximum'], cells))
     return blocks
@@ -315,6 +349,7 @@ def build(window, case_dir, *, title='Case report', author='', organisation='', 
                     if points:
                         from .run_units import report_rows
                         points, reasons = report_rows(window, points)
+                        points = _one_zone(getattr(window, 'su2_geometry', None), points)
                         blocks.append(_table(['Zone','Point field','Minimum','Maximum','Unit'],points))
                         blocks.extend(_p(text) for text in reasons)
                 if not blocks:

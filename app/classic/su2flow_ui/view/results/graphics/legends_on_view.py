@@ -492,7 +492,7 @@ class LegendButtons(QWidget):
         self.oneScale = QToolButton(self)
         self.oneScale.setObjectName('results.useOneScale')
         self.oneScale.setText(_tr('Use one scale'))
-        self.oneScale.setToolTip(_tr('Give the graphics that show the same quantity one colour scale and one legend.'))
+        self.oneScale.setToolTip(_tr('Give the graphics that show the same quantity one color scale and one legend.'))
         self.oneScale.clicked.connect(self._useOneScale)
         row.addWidget(self.folded)
         row.addWidget(self.oneScale)
@@ -590,7 +590,7 @@ def addShareActions(menu, graphic, graphics=None, shown=None) -> None:
     if not CS.colouredByValue(graphic):
         return
     group = CS.members(graphic, graphics)
-    sub = menu.addMenu(_tr('Share colour scale with'))
+    sub = menu.addMenu(_tr('Share color scale with'))
     sub.setObjectName('results.shareScale')
     sub.setToolTipsVisible(True)
     others = [g for g in graphics if g is not graphic and g.uuid != graphic.uuid]
@@ -615,7 +615,7 @@ def addShareActions(menu, graphic, graphics=None, shown=None) -> None:
         sub.addSeparator()
         sub.addAction(_tr('All shown'), lambda: share([graphic, *visible])).setObjectName('results.shareScale.allShown')
     if group:
-        menu.addAction(_tr('Use its own colour scale'), lambda: separate(graphic)).setObjectName(
+        menu.addAction(_tr('Use its own color scale'), lambda: separate(graphic)).setObjectName(
             'results.shareScale.own')
         menu.addAction(_tr('Separate all'), lambda: separate(graphic, True)).setObjectName(
             'results.shareScale.separateAll')
@@ -636,7 +636,7 @@ def addOneScaleAction(menu, graphics) -> None:
     """D1, several graphics selected in the list: "Use one colour scale", greyed with the reason when it cannot be."""
     from su2flow_ui.base.graphic import colour_sharing as CS
     menu.setToolTipsVisible(True)
-    action = menu.addAction(_tr('Use one colour scale'), lambda: share(graphics))
+    action = menu.addAction(_tr('Use one color scale'), lambda: share(graphics))
     action.setObjectName('results.shareScale.one')
     first = graphics[0] if graphics else None
     reason = next((f'{g.name}: {CS.whyNot(first, g)}' for g in graphics if CS.whyNot(first, g)), '')
@@ -644,7 +644,7 @@ def addOneScaleAction(menu, graphics) -> None:
         action.setEnabled(False)
         if reason:
             action.setToolTip(reason)
-            action.setText(_tr('Use one colour scale') + f'  –  {reason}')
+            action.setText(_tr('Use one color scale') + f'  –  {reason}')
     if any(CS.groupOf(g) for g in graphics):
         grouped = next(g for g in graphics if CS.groupOf(g))
         menu.addAction(_tr('Separate all'), lambda: separate(grouped, True)).setObjectName(

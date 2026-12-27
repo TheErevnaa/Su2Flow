@@ -391,6 +391,10 @@ class PlotBuilderMixin:
         if uid and uid in _FRAME_CACHE and uid != str(self._uuid):
             name, frame = _FRAME_CACHE[uid]
             out.append((name, frame))
+        elif uid and uid != str(self._uuid):     # its data is made when it is plotted, and is not kept
+            note = self.tr('The other plot "{0}" is not drawn. Plot it first, then plot this one again.')
+            self.__dict__.setdefault('_plotNotes', []).append(
+                note.format(getattr(self._definition(uid), 'name', '') or self._comparePlot.currentText()))
         return out
 
     def _xLabelText(self):
@@ -398,7 +402,8 @@ class PlotBuilderMixin:
         if kind == 'scatter':
             return self._scatter._xField.currentText()
         if kind == 'hist':
-            return (self._series.series() or [''])[0]
+            from su2flow_ui.view.results.plots.plot_p4_panels import _head
+            return _head(name) if (name := (self._series.series() or [''])[0]) else ''   # the field and its unit
         widget = self._xStack.currentWidget()
         return widget.currentText() if isinstance(widget, QComboBox) else getattr(widget, 'text', str)()
 

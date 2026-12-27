@@ -17,7 +17,7 @@ class ThermalDialog(QDialog):
         form=QVBoxLayout(self)
         form.setContentsMargins(6,11,6,11)
         form.addWidget(QLabel('Select walls to override their numeric values during a direct heat run. '
-                              'Use x, y and z in metres, t in seconds and pi.',wordWrap=True))
+                              'Use x, y and z in meters, t in seconds and pi.',wordWrap=True))
         data=self.session.thermal_formulas()
         scroll=QScrollArea()
         scroll.setWidgetResizable(True)

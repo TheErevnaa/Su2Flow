@@ -547,9 +547,10 @@ def prepare(session,mode='check',ranks=1,gradient=None,optimizer='SLSQP',extras=
                re.match(r'^STATION[0-9]+_',k) for k in quantities):
             if not case.is_set('GEO_MARKER') or not case.get('GEO_MARKER').value:
                 warnings.append('Select GEO_MARKER for geometry objectives or constraints. The geometry evaluation can report zero geometry without it.')
-        for key in ('OPT_OBJECTIVE','DEFINITION_DV'):
+        for key,say in (('OPT_OBJECTIVE','Add an objective under Optimization > Objectives.'),
+                        ('DEFINITION_DV','Add a design variable under Optimization > Design Variables.')):
             if not case.is_set(key):
-                errors.append(f'Optimization requires {key}')
+                errors.append(say)
         if case.is_set('GRADIENT_METHOD') and case.get('GRADIENT_METHOD').value!=gradient:
             errors.append('Driver gradient conflicts with GRADIENT_METHOD')
         asked=case.get('MATH_PROBLEM').value
@@ -558,11 +559,13 @@ def prepare(session,mode='check',ranks=1,gradient=None,optimizer='SLSQP',extras=
         argv=['python3','shape_optimization.py','-f','case.cfg','-n',str(ranks),
               '-g',gradient,'-o',optimizer,'-z',str(max(1,len(case.zone_scopes()))),'-q','False']
         if optimizer!='SLSQP':
-            ignored=[key for key in ('OPT_BOUND_LOWER','OPT_BOUND_UPPER') if case.is_set(key)]
-            if constraints:
-                ignored.append('OPT_CONSTRAINT')
+            # -1E10 and 1E10 are SU2's own values for no bound: nothing is ignored then.
+            bounds=[key for key,sign in (('OPT_BOUND_LOWER',-1),('OPT_BOUND_UPPER',1))
+                    if case.is_set(key) and not sign*float(case.get(key).value)>=1e10]
+            ignored=bounds+(['OPT_CONSTRAINT'] if constraints else [])
             if ignored:
-                errors.append(f"{optimizer} ignores {', '.join(ignored)} in the solver. Select SLSQP to enforce them.")
+                clear=(' Or clear Lower Bound and Upper Bound in Optimization > Settings.' if bounds and not constraints else '')
+                errors.append(f"{optimizer} ignores {', '.join(ignored)} in the solver. Select SLSQP to enforce them.{clear}")
         if optimizer=='POWELL' and gradient!='NONE':
             errors.append('POWELL does not use gradients. Choose NONE or a gradient-based optimizer.')
         if gradient=='CONTINUOUS_ADJOINT' and case.get('REF_DIMENSIONALIZATION').value=='DIMENSIONAL':

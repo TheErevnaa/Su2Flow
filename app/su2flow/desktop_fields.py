@@ -1,4 +1,5 @@
 """The rows of any SU2 key, the group More settings, and their place on the setup pages."""
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox,QComboBox,QFormLayout,QLabel,QLineEdit,
     QPushButton,QVBoxLayout,QWidget,QBoxLayout,QGridLayout)
 from su2flow_ui.view.widgets.collapsible_group import CollapsibleGroup
@@ -20,6 +21,12 @@ def tip(key,text):
     """The hint in words, and the SU2 name in the last line."""
     from .words import hint
     return f'{shown(hint(text))}\nSU2 name: {key}'
+
+
+def beside_first(label):
+    """The name of a tall editor stands beside its first box, not in the middle of the editor."""
+    label.setAlignment(Qt.AlignLeft|Qt.AlignTop)
+    label.setContentsMargins(0,max(0,(QLineEdit().sizeHint().height()-label.fontMetrics().height())//2),0,0)
 
 
 class FieldRows:
@@ -119,6 +126,8 @@ class FieldRows:
             was={k:NumericDraft(components(v.raw or '')) if v.is_set else NumericDraft(()) for k,v in held.items()}
             field.changed.connect(lambda k,draft:self.stage(scope,k,draft,was[k]))
             field.accepted.connect(self.apply)
+            help_text='Point about which the moments are measured.\nSU2 name: REF_ORIGIN_MOMENT_X, _Y and _Z'
+            label.setToolTip(help_text)
         elif spec.codec=='numeric_list':
             from .desktop_numeric import NumericEditor
             from .numeric_fields import NumericDraft,components
@@ -126,6 +135,10 @@ class FieldRows:
             field=NumericEditor(s,key,scope,source)
             if field.unit and not label.text().endswith(')'):
                 label.setText(f'{label.text()} {field.unit}')
+            from .value_names import FLUID,SOLID
+            # one value of one fluid or solid: the name on the left holds the unit, no second name over the box
+            if key in FLUID|SOLID and len(field.fields)==1 and s.case.get('FLUID_MODEL',scope).value!='FLUID_MIXTURE':
+                field.one_line(label)
             saved=NumericDraft(components(original)) if value.is_set else NumericDraft(('',)*len(field.fields))
             field.changed.connect(lambda draft:self.stage(scope,key,draft,saved))
             field.accepted.connect(self.apply)
@@ -212,7 +225,11 @@ class FieldRows:
             field=QLineEdit(text if value.is_set or (scope,key) in doc.pending else '')
             from .applicability import in_use
             from .generator_overlay import grey
-            placeholder=in_use(s.case,scope,key)[0] or grey(s.case,scope,key,0,spec.template_example or '')
+            from .desktop_material_page import FILLED,_filled      # material numbers that SU2 fills in
+            filled=''
+            if key in FILLED:
+                filled=_filled(s.case,scope,key,s.case.get('SYSTEM_MEASUREMENTS',scope).value=='US')
+            placeholder=in_use(s.case,scope,key)[0] or filled or grey(s.case,scope,key,0,spec.template_example or '')
             if key=='CUSTOM_OBJFUNC' and not value.read_only:
                 placeholder=placeholder.strip("'")
             field.setPlaceholderText(placeholder)
@@ -233,6 +250,8 @@ class FieldRows:
         field.setEnabled((active or repair) and not value.read_only and key!='CONFIG_LIST'
                          and not (isinstance(field,QCheckBox) and fixed))
         hint_row(label,field,key)
+        if not isinstance(field,(QLineEdit,QComboBox,QCheckBox)):
+            beside_first(label)
         form.addRow(label,field)
         if unread and (scope,key) not in doc.pending:
             from .field_errors import mark as flag

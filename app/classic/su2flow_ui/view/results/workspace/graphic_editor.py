@@ -203,7 +203,7 @@ class GraphicEditor(QWidget):
         outer.addWidget(self._message)
 
         foot = QHBoxLayout(); outer.addLayout(foot)
-        self._advancedButton = QPushButton(self.tr('Advanced Settings...'), self)
+        self._advancedButton = QPushButton(self.tr('Advanced Settings…'), self)
         self._advancedButton.setObjectName('results.graphicEditor.advanced')
         self._advancedButton.clicked.connect(self.openAdvanced)
         foot.addWidget(self._advancedButton)
@@ -484,13 +484,13 @@ class GraphicEditor(QWidget):
         name = {
             ('contour', 'Data'): '_tabContourData', ('contour', 'Levels'): '_tabLevels',
             ('vectors', 'Data'): '_tabVectorsData', ('vectors', 'Glyphs'): '_tabGlyphs',
-            ('vectors', 'Sampling'): '_tabSampling', ('vectors', 'Colour'): '_tabVectorsColour',
+            ('vectors', 'Sampling'): '_tabSampling', ('vectors', 'Color'): '_tabVectorsColour',
             ('pathlines', 'Seeds'): '_tabSeeds', ('pathlines', 'Integration'): '_tabIntegration',
-            ('pathlines', 'Style'): '_tabStyle', ('pathlines', 'Colour'): '_tabPathlinesColour',
+            ('pathlines', 'Style'): '_tabStyle', ('pathlines', 'Color'): '_tabPathlinesColour',
             ('pathlines', 'Pulse'): '_tabPulse',
             ('mesh', 'Display'): '_tabMeshDisplay', ('mesh', 'Quality'): '_tabQuality',
             ('custom', 'Definition'): '_tabDefinition',
-        }.get((kind, tab)) or {'Colour': '_tabColour', 'Display': '_tabDisplay',
+        }.get((kind, tab)) or {'Color': '_tabColour', 'Display': '_tabDisplay',
                                'Filters': '_tabFilters'}.get(tab, '_tabEmpty')
         return getattr(self, name)
 
@@ -600,8 +600,11 @@ class GraphicEditor(QWidget):
             explicit = QCheckBox(self.tr('Type the level values'), self)
             explicit.setObjectName('results.graphicEditor.explicitLevels')
             explicit.setChecked(bool(stored))
-            values = QLineEdit(stored or '0.2 0.4 0.6 0.8 1.0 1.2', self)
+            values = QLineEdit(stored or self._startLevels(), self)
             values.setObjectName('results.graphicEditor.levelValues')
+            if not stored:
+                self._levelsFollowField(values)
+            opened = (explicit.isChecked(), values.text())
             f.row('Explicit levels', explicit)
             f.row('Values', values, when=explicit.isChecked)
             item = self._item
@@ -609,6 +612,9 @@ class GraphicEditor(QWidget):
             def check(problems):
                 problems.extend(self._problemText(
                     _gv.explicitLevelsProblems(explicit.isChecked(), values.text())))
+                if explicit.isChecked():
+                    self._refuseOrTell(problems, _gv.levelsOutside(values.text(), self._levelBounds()),
+                                       (explicit.isChecked(), values.text()) != opened)
 
             def write():
                 item.properties['contour.levels'] = \
@@ -616,6 +622,36 @@ class GraphicEditor(QWidget):
             self._checks.append(check)
             self._apply.append(write)
             self._contourLineRows(f, item, fp)
+
+    def _refuseOrTell(self, problems, text, edited) -> None:
+        """A setting that leaves nothing to see: refused while it is being made, only told for a stored one."""
+        if text and edited:
+            problems.append(text)
+        elif text:
+            from su2flow_ui.view.results.graphics import results_notice
+            results_notice.tell(f'{self._graphic.name}: {text}')
+
+    def _levelBounds(self):
+        from su2flow_ui.view.results.graphics import field_in_editor
+        dialog = self._panels.get('colour')
+        return field_in_editor.shownBounds(self._graphic if dialog is None else field_in_editor.shown(dialog))
+
+    def _startLevels(self) -> str:
+        return _gv.levelsInside(self._levelBounds())
+
+    def _levelsFollowField(self, values) -> None:
+        """Levels nobody typed cover the field that is picked now."""
+        data = self._ui('graphic')
+        if data is None:
+            return
+        offered = [values.text()]
+
+        def follow(*_):
+            if values.text().replace(',', ' ').split() == offered[0].split():
+                offered[0] = self._startLevels()
+                values.setText(offered[0])
+        data.field.currentIndexChanged.connect(follow)
+        data.fieldComponent.currentIndexChanged.connect(follow)
 
     def _contourLineRows(self, f: EditorForm, item, fp) -> None:
         """Levels "Line width" / "Line colour" (mockup ``lw`` / ``lc``): the
@@ -659,7 +695,7 @@ class GraphicEditor(QWidget):
         # groups are the editor's section headings (click to collapse), so the
         # search box and "Show advanced" keep working on every row.
         f.section('Map and range', when=when())
-        custom = QCheckBox(self.tr('Two colours of my own'), self)
+        custom = QCheckBox(self.tr('Two colors of my own'), self)
         custom.setObjectName('results.graphicEditor.customScheme')
         custom.setChecked(cu.useCustomColorScheme.isChecked())
 
@@ -706,6 +742,8 @@ class GraphicEditor(QWidget):
                 rng.setCurrentIndex(rng.findData('custom'))
         for edit in (cu.customRangeMin, cu.customRangeMax):
             edit.textEdited.connect(typedMinMax)
+        from su2flow_ui.view.results.graphics import field_in_editor
+        field_in_editor.follow(self, rng)
         f.row('Range', rng, when=when())
         f.row('Min · max', [cu.customRangeMin, cu.customRangeMax], when=when())
         f.row('Now', [cu.rangeMin, cu.rangeMax, _text(cu.computeRange, 'Compute')], when=when())
@@ -720,7 +758,7 @@ class GraphicEditor(QWidget):
         banded.setToolTip(self.tr('Discrete bands, not a smooth ramp'))
         f.row('Banded', banded, when=when())
 
-        f.section('Out-of-range colours', when=when())
+        f.section('Out-of-range colors', when=when())
         f.row('Below range', [_text(c._useRangeColors, 'Own colour'), c._belowColor], when=when())
         f.row('Above range', [_text(c._useAboveRangeColor, 'Own colour'), c._aboveColor],
               when=when())
@@ -753,7 +791,7 @@ class GraphicEditor(QWidget):
         """Legend "Show" (renderOptions ``colormap.show``): the graphic's
         scalar bar, switched by display_control.applyLegendVisibility."""
         graphic = self._graphic
-        show = QCheckBox(self.tr('Show the colour legend'), self)
+        show = QCheckBox(self.tr('Show the color legend'), self)
         show.setObjectName('results.graphicEditor.legendShow')
         show.setChecked(P.getBool(graphic.renderOptions, 'colormap.show', True))
         f.row('Show', show, when=when)
@@ -793,7 +831,7 @@ class GraphicEditor(QWidget):
                      'solid' if item.solidColor else 'field', self)
         f.row('Colour mode', mode)
         solid = self._itemColourButton()
-        f.row('Solid colour', [solid, solid.hexField()], when=lambda: mode.currentData() == 'solid')
+        f.row('Solid color', [solid, solid.hexField()], when=lambda: mode.currentData() == 'solid')
         current = _dte.currentMode(item) or ('Surface with Edges' if item.edges and item.faces else
                                              'Wireframe' if item.edges else 'Surface')
         display = combo('displayMode', [(t, t) for t in ('Surface', 'Wireframe',
@@ -830,7 +868,7 @@ class GraphicEditor(QWidget):
                 lambda v: data._vectorNumMax.value() != v and data._vectorNumMax.setValue(v))
         if fp is not None and self._processorRowApplies():   # G-06: no array -> no dead box
             fp._processorColor.show()
-            f.row('MPI ranks', _text(fp._processorColor, 'Colour by MPI rank'))
+            f.row('MPI ranks', _text(fp._processorColor, 'Color by MPI rank'))
 
         f.section('Viewports')
         key = str(item.scaffoldUuid)
@@ -942,9 +980,15 @@ class GraphicEditor(QWidget):
         f.row('Distribution', fp._hist, when=threshOn.isChecked)
         self._threshOn = threshOn
 
+        def threshold():
+            return threshOn.isChecked(), fp._threshField.text().strip(), fp._threshMin.value(), fp._threshMax.value()
+        opened = threshold()
+
         def threshCheck(problems):
             problems.extend(self._problemText(
                 _gv.thresholdProblems(threshOn.isChecked(), fp._threshField.text())))
+            if threshOn.isChecked():
+                self._refuseOrTell(problems, fp.thresholdProblem(), threshold() != opened)
         self._checks.append(threshCheck)
         self._pre.append(lambda: threshOn.isChecked() or fp._threshField.setText(''))
 
@@ -1062,7 +1106,7 @@ class GraphicEditor(QWidget):
         if vp is None:
             self._note(f, self.tr('Select a surface the graphic is drawn on.'))
             return
-        f.section('Colour by')
+        f.section('Color by')
         options = [('', 'The vector field (magnitude)'), ('fixed', 'Fixed (one colour)')]
         from su2flow_ui.view.results.graphics import vector_colour    # R5-GFX-05: only arrays drawn
         options += vector_colour.carried(self._scalarFieldOptions(data),
@@ -1073,10 +1117,10 @@ class GraphicEditor(QWidget):
         colourBy = combo('vectorColourBy', options, current, self)
         colourBy.currentIndexChanged.connect(
             lambda *_: vp._colorField.setText(colourBy.currentData() or ''))
-        f.row('Colour by', colourBy)
+        f.row('Color by', colourBy)
         isFixed = lambda: colourBy.currentData() == 'fixed'      # noqa: E731
         fixedColour = self._itemColourButton()
-        f.row('Colour', [fixedColour, fixedColour.hexField()], when=isFixed)
+        f.row('Color', [fixedColour, fixedColour.hexField()], when=isFixed)
         clamp = QCheckBox(self.tr('Clamp to a min · max'), self)
         clamp.setObjectName('results.graphicEditor.clamp')
         clamp.setChecked(vp._clampMax.value() > 0)
@@ -1137,8 +1181,8 @@ class GraphicEditor(QWidget):
         self._seedHandleRow(f, pp, seed)
 
         def labelPoint():
-            f.setLabel(pp._p1, {'point': 'Point', 'circle': 'Centre', 'planeGrid': 'Centre',
-                                'sphereCloud': 'Centre'}.get(seed(), 'Point 1'))
+            f.setLabel(pp._p1, {'point': 'Point', 'circle': 'Center', 'planeGrid': 'Center',
+                                'sphereCloud': 'Center'}.get(seed(), 'Point 1'))
             f.setLabel(pp._radius, 'Half size' if seed() == 'planeGrid' else 'Radius')
             if self._creating and surfaces is not None:
                 f.setLabel(surfaces, 'Release from' if seed() == 'scaffold' else 'On surfaces')
@@ -1289,11 +1333,11 @@ class GraphicEditor(QWidget):
 
     def _tabPathlinesColour(self, f: EditorForm):
         pp, gu = self._panels.get('pathlines'), self._ui('graphic')
-        f.section('Colour by')
+        f.section('Color by')
         if pp is not None:
             relabel(pp._colorMode, {'field': 'Field', 'tof': 'Time of flight',
                                     'seedId': 'Seed ID'})
-            f.row('Colour by', pp._colorMode)
+            f.row('Color by', pp._colorMode)
         isField = (lambda: pp._colorMode.currentData() == 'field') if pp is not None else None
         if gu is not None:
             f.row('Field', [gu.field, gu.fieldComponent], when=isField)
@@ -1414,7 +1458,7 @@ class GraphicEditor(QWidget):
             current = next((k for k, v in MESH_COLOURS.items() if v == name), 'theme')
             colour = combo('meshColour', (('theme', 'Theme'), ('black', 'Black'),
                                           ('white', 'White')), current, self)
-            f.row('Colour', colour)
+            f.row('Color', colour)
             self._tabDisplay(f)
             buttons = getattr(self, '_colourButtons', [])
             colour.currentIndexChanged.connect(
@@ -1761,8 +1805,8 @@ class GraphicEditor(QWidget):
             data = panels.get('graphic')
             if data is not None and not await self._stageDialog(data, data._updateGuarded):
                 if getattr(data, 'buildCancelled', False):
-                    self._message.setText(self.tr('Cancelled. Nothing was created.') if self._creating
-                                          else self.tr('Cancelled. The graphic was not changed.'))
+                    self._message.setText(self.tr('Canceled. Nothing was created.') if self._creating
+                                          else self.tr('Canceled. The graphic was not changed.'))
                     return False
                 return self._dialogRefused(data)   # G-11: say why the save stopped
             # W4-GFX-D6: GraphicDialog resets fieldDisplayName when the field
@@ -2130,7 +2174,7 @@ def _scalarColourRows(self, f) -> None:
     if c is None or x is None or gate is None:
         return
     cu = c._ui
-    f.section('Colour map', when=gate)
+    f.section('Color map', when=gate)
     _text(c._logScale, 'Logarithmic'); f.row('Log scale', getattr(c, '_logRow', c._logScale), when=gate)  # noqa: E702
     f.row('Reverse', x.reverse, when=gate)
     f.row('Control points', x.usePoints, when=gate)

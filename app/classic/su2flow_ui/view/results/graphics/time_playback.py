@@ -283,7 +283,7 @@ def fillMenu(menu, view, tr) -> None:
     add('results.timeCamera', tr('Camera path…'), tools._cameraButton.click,
         tr('Fly the camera through saved views'))
     menu.addSeparator()
-    sub = menu.addMenu(tr('Colour range while playing'))
+    sub = menu.addMenu(tr('Color range while playing'))
     sub.setObjectName('results.timeRangeMenu')
     from PySide6.QtGui import QActionGroup
     group = QActionGroup(sub)

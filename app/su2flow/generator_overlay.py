@@ -37,6 +37,7 @@ UNITS={
     'THERMAL_CONDUCTIVITY_CONSTANT':unit('thermal_conductivity','W/(m*K)','lbf/(s*R)'),     # CEulerSolver.cpp 1060-1061, 1396
     'SPECIFIC_HEAT_CP':unit('specific_heat','J/(kg*K)','lbf*ft/(slug*R)'),                  # CHeatSolver.cpp 106-112
     'HEAT_SOURCE_VAL':unit('volumetric_heat_source','W/m^3','lbf/(s*ft^2)'),                 # CIncEulerSolver.cpp 1899
+    'REF_AREA':unit('area','m^2','in^2, or in for 2D'),     # CConfig.cpp 5369-5371
     'CRITICAL_PRESSURE':unit('pressure','Pa','psf'),
     'CRITICAL_TEMPERATURE':unit('temperature','K','R'),
     'INLET_MATCHING_TOLERANCE':FEET,                # CSolver.cpp 4104

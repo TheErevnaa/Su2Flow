@@ -5,6 +5,8 @@ from su2flow_ui.view.setup.models.energy_dialog_ui import Ui_EnergyDialog
 from su2flow_ui.view.widgets.fit_height import fitHeight
 from .boundary_names import shown
 from .operating import FLOW,energy
+from .silent_heat import texts
+from .zone_status import by_zone
 
 KEY='INC_ENERGY_EQUATION'
 
@@ -24,6 +26,8 @@ def status():
     doc=document()
     if doc is None:
         return '—'
+    if doc.session.case.zone_scopes():
+        return by_zone(doc.session.case,lambda scope:zone_state(doc.session.case,scope))
     _,solver,enabled,reason,raw=snapshot(doc)
     if solver=='INC_EULER' and raw:
         return 'Review energy setting'
@@ -34,6 +38,13 @@ def status():
     if enabled is None:
         return 'Solver settings'
     return ('Include' if enabled else 'Off')+(' (automatic)' if reason else '')
+
+
+def zone_state(case,scope):
+    enabled,_=energy(case,scope)
+    if case.get('SOLVER',scope).value=='ELASTICITY':
+        return 'Off'
+    return 'Include' if enabled or case.get('SOLVER',scope).value=='HEAT_EQUATION' else 'Off' if enabled is not None else 'Not set'
 
 
 def way(solver):
@@ -61,7 +72,12 @@ class EnergyDialog(QDialog):
         self.setMinimumWidth(300)
         ui.verticalLayout_2.insertWidget(1,self.note)
         ui.verticalLayout_2.insertWidget(2,self.go)
-        ui.verticalLayout_2.insertStretch(3,1)       # the free height goes below the text
+        self.silent=QLabel(self)
+        self.silent.setObjectName('su2_energy_silent')
+        self.silent.setWordWrap(True)
+        self.silent.hide()
+        ui.verticalLayout_2.insertWidget(3,self.silent)
+        ui.verticalLayout_2.insertStretch(4,1)       # the free height goes below the text
         fitHeight(self)
         doc=document()
         try:
@@ -87,6 +103,17 @@ class EnergyDialog(QDialog):
             (ui.include if enabled else ui.notInclude).setChecked(True)
         ui.groupBox.setEnabled(not reason)
         ui.groupBox.setToolTip('INC_ENERGY_EQUATION'+(' · '+reason if reason else ''))
+        ui.include.toggled.connect(self.tell_silent)
+        self.tell_silent()
+
+    def tell_silent(self,*_):
+        """Name the boundaries whose temperature or heat does nothing with the present choice."""
+        case=document().session.case
+        fixed=self.original[3]
+        said=[] if case.zone_scopes() else texts(case,on=self.original[2] if fixed else self._ui.include.isChecked())
+        self.silent.setText('\n'.join(text for _,text in said))
+        self.silent.setVisible(bool(said))
+        fitHeight(self)
 
     def follow(self,target):
         from .desktop_general import follow

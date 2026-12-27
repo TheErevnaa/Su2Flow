@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """A FoamMesh file (.foammesh) dropped on the window, and the Mesh menu's import summary.
 
-File > Load Mesh > FoamMesh and a dropped file run the same import, su2flow/desktop_handoff.py.
+File > Load mesh > FoamMesh and a dropped file run the same import, su2flow/desktop_handoff.py.
 """
 from pathlib import Path
 
@@ -9,7 +9,7 @@ SUFFIXES = ('.foammesh', '.foamesh')
 
 
 def importAllowed(window) -> bool:
-    """False while a solver runs (File > Load Mesh is disabled then) or the mesh is being edited."""
+    """False while a solver runs (File > Load mesh is disabled then) or the mesh is being edited."""
     menu = getattr(window._ui, 'menuLoadMesh', None)
     return (menu is None or menu.isEnabled()) and not getattr(window, 'su2_transform_busy', False)
 
@@ -69,7 +69,7 @@ def _withFoamMeshActions(old):
         from PySide6.QtGui import QAction
         out = old(self, *args, **kwargs)
         ui = self._ui
-        action = QAction(self.tr('FoamMesh Import Summary...'), self)
+        action = QAction(self.tr('FoamMesh import summary…'), self)
         action.setObjectName('actionFoamMeshSummary')
         action.triggered.connect(lambda _checked=False: self.showFoamMeshSummary())
         ui.menuMesh.insertAction(ui.actionMeshScale, action)

@@ -32,6 +32,13 @@ from su2flow_ui.view.theming import status_colors
 
 ID_ROLE = Qt.ItemDataRole.UserRole
 
+#: The words the window shows for the category codes of the library files.
+CATEGORY_NAMES = {
+    'fluid/pure': 'Pure fluid', 'fluid/pseudo-pure': 'Pseudo-pure fluid', 'fluid/mixture': 'Mixture or blend',
+    'fluid/incompressible': 'Incompressible fluid', 'fluid/solution': 'Solution (brine, glycol)',
+    'fluid/humid-air': 'Humid air', 'fluid/generic': 'Generic handbook fluid', 'solid': 'Solid',
+    'solid/layer': 'Building layer or assembly', 'species/gas': 'Gas species'}
+
 
 def _errorStyle(label: QLabel):
     label.setStyleSheet(f'color: {status_colors.danger()};')
@@ -85,7 +92,7 @@ class SaveToLibraryDialog(QDialog):
         self._idEdit.setToolTip(self.tr('File name of the entry in your library (letters, digits, _ . + -).'))
         self._noteEdit = QPlainTextEdit(spec.note or '')
         self._noteEdit.setObjectName('libraryNoteEdit')
-        self._noteEdit.setPlaceholderText(self.tr('Where the values come from, what they are valid for ...'))
+        self._noteEdit.setPlaceholderText(self.tr('Where the values come from, what they are valid for …'))
         self._noteEdit.setMaximumHeight(90)
         self._overwrite = QCheckBox(self.tr('Replace the existing entry with this id'))
         self._overwrite.setObjectName('libraryOverwrite')
@@ -198,11 +205,12 @@ class UserLibraryDialog(QDialog):
     def __init__(self, parent=None, catalog=None):
         super().__init__(parent)
         self.setObjectName('userLibraryDialog')
-        self.setWindowTitle(self.tr('My Material Library'))
+        self.setWindowTitle(self.tr('My Library'))
         self.resize(820, 520)
         self._catalog = catalog or default_catalog()
         self._lib = self._catalog.user_library()
         self._entry = None
+        self._loading = False       # True while the list is rebuilt: no question about edits then
 
         layout = QVBoxLayout(self)
         root = self._lib.root
@@ -226,9 +234,9 @@ class UserLibraryDialog(QDialog):
         self._keepButton = material_keep.add(self, keepRow)
         ll.addLayout(keepRow)
         listButtons = QHBoxLayout()
-        self._importButton = QPushButton(self.tr('Import...'))
+        self._importButton = QPushButton(self.tr('Import…'))
         self._importButton.setObjectName('userLibraryImport')
-        self._exportButton = QPushButton(self.tr('Export...'))
+        self._exportButton = QPushButton(self.tr('Export…'))
         self._exportButton.setObjectName('userLibraryExport')
         self._duplicateButton = QPushButton(self.tr('Duplicate'))
         self._duplicateButton.setObjectName('userLibraryDuplicate')
@@ -250,7 +258,8 @@ class UserLibraryDialog(QDialog):
         self._nameEdit.setObjectName('userLibraryName')
         self._categoryCombo = QComboBox()
         self._categoryCombo.setObjectName('userLibraryCategory')
-        self._categoryCombo.addItems(list(USER_CATEGORIES))
+        for code in USER_CATEGORIES:
+            self._categoryCombo.addItem(CATEGORY_NAMES.get(code, code), code)
         self._aliasesEdit = QPlainTextEdit()
         self._aliasesEdit.setMaximumHeight(60)
         self._aliasesEdit.setObjectName('userLibraryAliases')
@@ -304,6 +313,12 @@ class UserLibraryDialog(QDialog):
         self._deleteButton.clicked.connect(lambda: self.deleteSelected())
         self._exportButton.clicked.connect(lambda: self.exportSelected())
         self._importButton.clicked.connect(lambda: self.importFile())
+        # Enter in a box saves the changes; no button is pressed by it
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
+            button.setDefault(False)
+        for box in (self._nameEdit, self._formulaEdit, self._casEdit):
+            box.returnPressed.connect(self.saveMetadata)
 
         self.reload()
 
@@ -343,6 +358,14 @@ class UserLibraryDialog(QDialog):
     def reload(self, select: str | None = None):
         from su2flow import material_keep
         select = select or self.currentId()
+        self._loading = True
+        try:
+            self._fill(select)
+        finally:
+            self._loading = False
+
+    def _fill(self, select):
+        from su2flow import material_keep
         self._catalog.refresh()
         self._tree.clear()
         groups: dict[str, list] = {}
@@ -368,7 +391,45 @@ class UserLibraryDialog(QDialog):
         elif self._catalog.skipped:
             self._setError('\n'.join(self._catalog.skipped))
 
-    def _selectionChanged(self, current, _previous):
+    def _unsaved(self) -> bool:
+        return self._entry is not None and self._fields() != self._shown
+
+    def _askUnsaved(self) -> str:
+        """'save', 'discard' or 'cancel'."""
+        answer = QMessageBox.question(
+            self, self.tr('Unsaved changes'), self.tr('Save the changes to "{0}"?').format(self._entry.name),
+            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save)
+        return {QMessageBox.StandardButton.Save: 'save',
+                QMessageBox.StandardButton.Discard: 'discard'}.get(answer, 'cancel')
+
+    def _settle(self) -> bool:
+        """Deal with typed changes before they would be lost. False: stay where they are."""
+        if not self._unsaved():
+            return True
+        answer = self._askUnsaved()
+        if answer == 'save':
+            return self.saveMetadata()
+        if answer == 'discard':
+            self._showEntry(self._entry)
+            return True
+        return False
+
+    def reject(self):
+        if self._settle():
+            super().reject()
+
+    def _selectionChanged(self, current, previous):
+        if not self._loading and self._unsaved():
+            wanted = current.data(0, ID_ROLE) if current is not None else None
+            here = self._entry.id
+            if wanted != here:
+                self._tree.blockSignals(True)
+                self.select(here)
+                self._tree.blockSignals(False)
+                if self._settle() and wanted:
+                    self.select(wanted)
+                return
         entry_id = current.data(0, ID_ROLE) if current is not None else None
         entry = None
         if entry_id:
@@ -395,7 +456,7 @@ class UserLibraryDialog(QDialog):
             return
         self._idLabel.setText(entry.id)
         self._nameEdit.setText(entry.name)
-        idx = self._categoryCombo.findText(entry.category)
+        idx = self._categoryCombo.findData(entry.category)
         self._categoryCombo.setCurrentIndex(max(idx, 0))
         self._aliasesEdit.setPlainText('\n'.join(entry.aliases))
         self._formulaEdit.setText(entry.formula or '')
@@ -447,7 +508,7 @@ class UserLibraryDialog(QDialog):
     def _fields(self) -> dict:
         """The boxes as ``materials.user_library.update`` takes them."""
         return {'name': self._nameEdit.text().strip(), 'note': self._noteEdit.toPlainText().strip(),
-                'category': self._categoryCombo.currentText(),
+                'category': self._categoryCombo.currentData() or '',
                 'aliases': [a.strip() for a in self._aliasesEdit.toPlainText().splitlines() if a.strip()],
                 'formula': self._formulaEdit.text().strip(), 'cas': self._casEdit.text().strip()}
 
@@ -470,7 +531,7 @@ class UserLibraryDialog(QDialog):
             if other:
                 self._file = now
                 self._setError(self.tr('Not saved. Another window changed: {0}. Save again to replace it.').format(
-                    '; '.join(f'{k} = {", ".join(now[k]) if k == "aliases" else now[k] or "(empty)"}' for k in other)))
+                    '; '.join(f'{k} = {", ".join(now[k]) if k == "aliases" else CATEGORY_NAMES.get(now[k], now[k]) if k == "category" else now[k] or "(empty)"}' for k in other)))
                 return False
             saved = session().call('materials.user_library.update', {'entry_id': entry.id, 'settings': settings})
         except CommandError as ex:
@@ -481,7 +542,7 @@ class UserLibraryDialog(QDialog):
 
     def duplicateSelected(self, new_id: str | None = None) -> str | None:
         entry_id = self.currentId()
-        if not entry_id:
+        if not entry_id or not self._settle():
             return None
         try:
             new = session().call('materials.user_library.duplicate', {'entry_id': entry_id, 'new_id': new_id})['id']
@@ -508,7 +569,7 @@ class UserLibraryDialog(QDialog):
 
     def exportSelected(self, dest_dir: str | Path | None = None) -> list[Path]:
         entry_id = self.currentId()
-        if not entry_id:
+        if not entry_id or not self._settle():
             return []
         if dest_dir is None:
             dest_dir = QFileDialog.getExistingDirectory(self, self.tr('Export to folder'))
@@ -525,6 +586,8 @@ class UserLibraryDialog(QDialog):
 
     def importFile(self, json_path: str | Path | None = None, new_id: str | None = None,
                    overwrite: bool = False) -> str | None:
+        if not self._settle():
+            return None
         if json_path is None:
             json_path, _ = QFileDialog.getOpenFileName(self, self.tr('Import material'), '',
                                                        self.tr('Material entry (*.json)'))

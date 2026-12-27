@@ -121,7 +121,7 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
         self._logScale.setObjectName('logScale')
         self._logScale.setChecked(P.getBool(props, 'colormap.log'))
         form.addRow(self._logScale)
-        self._banded = QCheckBox(self.tr('Banded colours'))
+        self._banded = QCheckBox(self.tr('Banded colors'))
         self._banded.setObjectName('banded')
         self._banded.setChecked(P.getBool(props, 'colormap.banded'))
         form.addRow(self._banded)
@@ -182,17 +182,17 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
         self._belowColor.setObjectName('belowColor')
         self._aboveColor = QLineEdit(P.getStr(props, 'colormap.aboveColor', '#00000000'))
         self._aboveColor.setObjectName('aboveColor')
-        form.addRow(self.tr('Below-range colour'), self._belowColor)
-        form.addRow(self.tr('Above-range colour'), self._aboveColor)
+        form.addRow(self.tr('Below-range color'), self._belowColor)
+        form.addRow(self.tr('Above-range color'), self._aboveColor)
         # W2-E A-14: below- and above-range colors are separate options
-        self._useRangeColors = QCheckBox(self.tr('Use below-range colour'))
+        self._useRangeColors = QCheckBox(self.tr('Use below-range color'))
         self._useRangeColors.setObjectName('useRangeColors')
         self._useRangeColors.setChecked(P.getBool(props, 'colormap.useBelow'))
-        self._useAboveRangeColor = QCheckBox(self.tr('Use above-range colour'))
+        self._useAboveRangeColor = QCheckBox(self.tr('Use above-range color'))
         self._useAboveRangeColor.setObjectName('useAboveRangeColor')
         self._useAboveRangeColor.setChecked(P.getBool(props, 'colormap.useAbove'))
         form.addRow(self._useRangeColors, self._useAboveRangeColor)
-        self._importPreset = QPushButton(self.tr('Import ParaView preset (.json)...'))
+        self._importPreset = QPushButton(self.tr('Import ParaView preset (.json)…'))
         self._importPreset.setObjectName('importPreset')
         form.addRow(self._importPreset)
         self.layout().insertWidget(self.layout().count() - 1, box)
@@ -250,7 +250,7 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
             return
         self.writeToGraphic()
         progressDialog = self._progress = ProgressDialog(self, self.tr('Graphics Parameters'), openDelay=500)
-        progressDialog.setLabelText(self.tr('Applying Graphics parameters...'))
+        progressDialog.setLabelText(self.tr('Applying Graphics parameters…'))
         progressDialog.open()
         return await _okApply(self, progressDialog)   # S6A S6-3: results.graphic_edit.apply (below)
 
@@ -324,9 +324,11 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
         return True
 
     def _computeRange(self):
-        rMin, rMax = self._graphic.getValueRange(self._ui.useNodeValues.isChecked(),
+        from su2flow_ui.view.results.graphics.field_in_editor import shown
+        graphic = shown(self)       # the field picked in the editor, not only the stored one
+        rMin, rMax = graphic.getValueRange(self._ui.useNodeValues.isChecked(),
                                                  self._ui.relevantScaffoldsOnly.isChecked())
-        shownMin, shownMax = legend_units.shownRange(self._graphic, rMin, rMax)   # GH U-2
+        shownMin, shownMax = legend_units.shownRange(graphic, rMin, rMax)   # GH U-2
         RM.showNow(self._ui.rangeMin, self._ui.rangeMax, (shownMin, shownMax))
         from su2flow_ui.view.results.graphics import colormap_truth
         colormap_truth.showData(self)      # empty when no field is loaded
@@ -342,7 +344,7 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
     def _importParaviewPreset(self):
         import json
         fileName, _ = QFileDialog.getOpenFileName(
-            self, self.tr('Import Colour Map'), '', 'ParaView colour map (*.json)')
+            self, self.tr('Import Color Map'), '', 'ParaView color map (*.json)')
         if not fileName:
             return
         try:
@@ -351,7 +353,7 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
             preset = data[0] if isinstance(data, list) else data
             rgbPoints = preset['RGBPoints']
         except Exception as exc:
-            QMessageBox.warning(self, self.tr('Import Colour Map'),
+            QMessageBox.warning(self, self.tr('Import Color Map'),
                                 self.tr('Could not read preset: {}').format(exc))
             return
         # W2-E A-14: staged; applied to the graphic only on OK
@@ -385,12 +387,12 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
     def _customMinColorClicked(self):
         from su2flow_ui.view.widgets import colour_field
         colour_field.openPalette(self._ui.customMinColor, self._customMinColor,
-                                 self._customMinColorSelected, title=self.tr('Colour'))
+                                 self._customMinColorSelected, title=self.tr('Color'))
 
     def _customMaxColorClicked(self):
         from su2flow_ui.view.widgets import colour_field
         colour_field.openPalette(self._ui.customMaxColor, self._customMaxColor,
-                                 self._customMaxColorSelected, title=self.tr('Colour'))
+                                 self._customMaxColorSelected, title=self.tr('Color'))
 
     def _customMinColorSelected(self, color: QColor):
         sheet = self._getCustomColorButtonStyleSheet(color)
@@ -482,7 +484,7 @@ class ColormapDialog(ResizableDialog, DialogManagerMixin):
             logging.getLogger(__name__).exception('colormap apply failed')
             await AsyncMessageBox().critical(
                 self, self.tr('Graphics Parameters'),
-                self.tr('Applying the colour map failed: {}').format(ex))
+                self.tr('Applying the color map failed: {}').format(ex))
         finally:
             if self._progress is not None:
                 self._progress.close()

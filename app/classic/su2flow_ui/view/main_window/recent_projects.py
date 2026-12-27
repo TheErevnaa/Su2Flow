@@ -68,7 +68,7 @@ def installRecentMenu(fileMenu: QMenu, beforeAction: Optional[QAction],
                       openProject: Callable[[Path], None]) -> QMenu:
     """Add "Open Recent" to ``fileMenu`` before ``beforeAction`` (or at the
     end) and keep it current. Returns the submenu."""
-    menu = QMenu(_tr('Open &Recent'), fileMenu)
+    menu = QMenu(_tr('Open &recent'), fileMenu)
     menu.setObjectName(MENU_OBJECT_NAME)
     if beforeAction is not None:
         fileMenu.insertMenu(beforeAction, menu)

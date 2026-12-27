@@ -71,7 +71,7 @@ def words(text, markers):
 
     def word(match):
         found = match[0]
-        if text[:match.start()].rstrip().endswith('='):
+        if text[:match.start()].rstrip().endswith(('=', 'history field')):    # a line of a file, or a history name
             return found
         if found.startswith(('MARKER_', 'DV_MARKER', 'GEO_MARKER')):
             return markers(found)

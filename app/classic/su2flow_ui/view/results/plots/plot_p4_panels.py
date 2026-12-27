@@ -183,9 +183,9 @@ def install(editor):
     appForm.insertRow(0, tr('Chart'), p4['chart'])
     p4['polr0'] = QLineEdit('auto')
     p4['polr0'].setObjectName('results.plots.polar.r0')
-    p4['polr0'].setToolTip(tr('The value at the centre of the polar plot (radial origin): '
+    p4['polr0'].setToolTip(tr('The value at the center of the polar plot (radial origin): '
                               'a number, or auto'))
-    appForm.insertRow(1, tr('Radius at the centre'), p4['polr0'])
+    appForm.insertRow(1, tr('Radius at the center'), p4['polr0'])
     p4['polzero'] = _combo('results.plots.polar.zero', chart_options.POLAR_ZERO, tr)
     appForm.insertRow(2, tr('0° points'), p4['polzero'])
     p4['polcw'] = QCheckBox(tr('Clockwise'))
@@ -397,7 +397,8 @@ class FrameModel(QAbstractTableModel):
         self._frame = frame
         self._x = frame.index.to_numpy()
         self._values = frame.to_numpy()
-        self._headers = [_head(str(frame.index.name or 'x'))] + [_head(str(c)) for c in frame.columns]
+        shown = frame.attrs.get('shownUnits') or {}
+        self._headers = [_head(str(frame.index.name or 'x'))] + [_head(str(c), shown.get(str(c))) for c in frame.columns]
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self._x)
@@ -441,10 +442,11 @@ def _short(value) -> str:
     return f'{v:.6g}'
 
 
-def _head(column: str) -> str:
-    """The column name with the unit of the SU2 field it holds, when the run proves one."""
+def _head(column: str, unit: str | None = None) -> str:
+    """The column name with its unit: the given one, else the unit of the SU2 field it holds when the run
+    proves one."""
     from su2flow.plot_units import axis_unit
-    unit = axis_unit([column])
+    unit = unit or axis_unit([column])
     return column if not unit or '[' in column else f'{column} [{unit}]'
 
 

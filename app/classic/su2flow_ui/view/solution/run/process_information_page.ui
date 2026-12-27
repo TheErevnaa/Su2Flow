@@ -364,7 +364,7 @@ QGroupBox::indicator:checked {image: url(:icons/chevron-down.svg);}</string>
                             <string>heading</string>
                            </property>
                            <property name="text">
-                            <string>Name(count)</string>
+                            <string>Name (count)</string>
                            </property>
                           </widget>
                          </item>

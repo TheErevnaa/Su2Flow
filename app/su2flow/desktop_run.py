@@ -407,6 +407,11 @@ class Job:
                 ('RESTART_SOL','YES'),('SOLUTION_FILENAME','su2_previous'),
                 ('READ_BINARY_RESTART','YES' if self.last.suffix=='.dat' else 'NO'))])
             restart=('su2_previous'+self.last.suffix,self.last)
+        if resume:
+            from .setup_check import restart_cycle
+            text=restart_cycle(case,restarted=True)
+            if text:
+                w.appendConsole(text+'\n')
         if files is None:
             if document and params.get('mode','check')!='check':
                 from .setup_check import window_rows
@@ -569,7 +574,7 @@ class Job:
             if self.cancel:
                 self.phase='Cancelled'
                 self._before_launch()
-                self.log('Launch cancelled before solver start.')
+                self.log('Launch canceled before solver start.')
                 return
             try:
                 process=self.process=await asyncio.to_thread(launch,self.folder,True)
@@ -577,7 +582,7 @@ class Job:
                 if self.cancel:
                     self.phase='Cancelled'
                     self._before_launch()
-                    self.log(f'Launch cancelled before solver start. Launcher error · {error}')
+                    self.log(f'Launch canceled before solver start. Launcher error · {error}')
                     return
                 self._before_launch(error)
                 raise
@@ -981,7 +986,7 @@ class Job:
         if await self._show(kind,values,options,source,False,folder.name) is not None:
             name=run_volumes.label(self.choice[1].files if source else path)
             self.log(f'Showing {name} from {folder.name}. The run was stopped, so it may not be converged. '
-                     'Continue From Latest Time does not use it.')
+                     'Continue does not use it.')
 
     def _of(self,folder,report,files):
         """(kind, arguments, options) for the loader, from the files that a run has saved."""
@@ -1316,6 +1321,8 @@ def install(cls):
             checkpoint,problem=transient_restart.checkpoint_hint(job.series_last)
             document=getattr(job.window,'su2_document',None)
             transient=bool(document and document.session.case.get('TIME_DOMAIN').value)
+            # A steady run has iterations and no time.
+            self._ui.continueFromLatest.setText('Continue From Latest Time' if transient else 'Continue From Last Result')
             if job.last and not transient:
                 problem=''
             if transient and job.series_last and 'motion_series' in job.series_last[1]:

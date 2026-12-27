@@ -89,7 +89,8 @@ def of(session):
     line = [TEXT[kinds[0]]]
     names = _objectives(objectives if 'shape' in kinds else _written(case, 'OBJECTIVE_FUNCTION'))
     if names:
-        line.append(', '.join(names))
+        from .target_names import target
+        line.append(', '.join(map(target,names)))
     if 'shape' in kinds:
         count = sum(1 for value in variables for part in value.split(';') if plain(part))
         line.append(f'{count} design variable' + ('' if count == 1 else 's'))

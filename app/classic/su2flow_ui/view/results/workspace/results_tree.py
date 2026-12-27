@@ -730,7 +730,7 @@ class ResultsTree(QTreeWidget):
         eye.setEnabled(hasEye)
         eye.triggered.connect(lambda _c=False: model.setVisible(ref, not shown))
         if self._canRename(ref):      # FA-A49-1: only where the page's _renameRef renames
-            rename = menu.addAction(self.tr('Rename...'))
+            rename = menu.addAction(self.tr('Rename…'))
             rename.setEnabled(self._connected(self.renameRequested))
             rename.triggered.connect(lambda _c=False: self.renameRequested.emit(ref))
         dup = menu.addAction(self.tr('Duplicate'))

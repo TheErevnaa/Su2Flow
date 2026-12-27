@@ -902,7 +902,7 @@ async def _definitionApplyOrCreate(self) -> bool:
             await graphic.updatePolyMesh()
         return ok
     except graphic_build.GraphicBuildCancelled:
-        editor._message.setText(editor.tr('Cancelled. Nothing was created.'))
+        editor._message.setText(editor.tr('Canceled. Nothing was created.'))
         return False
     finally:
         if not ok:

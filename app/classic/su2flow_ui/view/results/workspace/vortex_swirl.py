@@ -149,9 +149,9 @@ def _wrapDefinition(gc):
         field = getattr(own, 'text', '') or getattr(self._graphic, 'fieldDisplayName', '')
         colour = combo('vortexColourBy', colourChoices(chosen, field), chosen, self._editor)
         colour.setToolTip(self._editor.tr(
-            'Colour the vortex surfaces by helicity (velocity · vorticity), or by its normalised form '
+            'Color the vortex surfaces by helicity (velocity · vorticity), or by its normalized form '
             '(+1 / -1: the core turns with / against the flow).'))
-        f.row('Colour by', colour)
+        f.row('Color by', colour)
         self.widgets['colourBy'] = colour
         from .graphic_editor import _keep
         options = self._graphic.renderOptions

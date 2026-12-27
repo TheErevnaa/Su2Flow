@@ -18,14 +18,14 @@ BOUNDARY=re.compile(rb'(?im)^[ \t]*(?:NZONE|IZONE)[ \t]*=')
 def layout(case):
     scopes=case.zone_scopes()
     if len(scopes)<2:
-        raise ValueError('Open a master configuration with at least two linked zones.')
+        raise ValueError('Open a case settings file with at least two linked zones.')
     pairs=[]
     for scope in scopes:
         if case.zone_missing(scope):
             raise ValueError(f'Missing configuration for {case.zone_filename(scope)}.')
         if case.get('MESH_FORMAT',scope).value!='SU2' or 'MESH_FILENAME' not in case.keys(scope):
             raise ValueError(f'{case.zone_filename(scope)} has no mesh file of its own. '
-                             'Choose one for it, or use Load Mesh → SU2 mesh (*.su2) for a shared mesh.')
+                             'Choose one for it, or use Load mesh → SU2 mesh (*.su2) for a shared mesh.')
         filename=portable(mesh_file_name(case.get('MESH_FILENAME',scope).value,'SU2'))
         pairs.append((case.zone_filename(scope),filename))
     if len({p.casefold() for _,p in pairs})!=len(pairs):

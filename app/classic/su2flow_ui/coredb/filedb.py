@@ -531,6 +531,8 @@ class FileDB:
         tempPath = filePath.with_name(filePath.name + self.TMP_SUFFIX)
         bakPath = filePath.with_name(filePath.name + self.BAK_SUFFIX)
 
+        if (problem := saveTargetError(filePath)) is not None:      # nothing is written, not even a .tmp
+            raise ProjectSaveError(problem)
         try:
             with open(tempPath, 'wb') as f:
                 f.write(job.image)
@@ -686,9 +688,7 @@ class FileDB:
             # file stays available as configuration.h5.bak.
             cls._rotateBackup(mainPath, bakPath)
         elif mainPath.exists():
-            corruptPath = mainPath.with_name(mainPath.name + cls.CORRUPT_SUFFIX)
-            replace_with_retry(mainPath, corruptPath)
-            logger.warning(f"Damaged {mainPath} kept as {corruptPath.name}")
+            cls._setAside(mainPath)
 
         stagePath = mainPath.with_name(mainPath.name + '.restore' + cls.TMP_SUFFIX)
         shutil.copy2(candidatePath, stagePath)
@@ -700,6 +700,49 @@ class FileDB:
             Path(candidatePath).unlink(missing_ok=True)
 
         return mainPath
+
+    @classmethod
+    def _setAside(cls, mainPath) -> Path:
+        """Keep a damaged main file under a free name with .corrupt in it. An earlier one is never replaced."""
+        corruptPath = mainPath.with_name(mainPath.name + cls.CORRUPT_SUFFIX)
+        number = 2
+        while corruptPath.exists():
+            corruptPath = mainPath.with_name(f'{mainPath.name}{cls.CORRUPT_SUFFIX}{number}')
+            number += 1
+        replace_with_retry(mainPath, corruptPath)
+        logger.warning(f"Damaged {mainPath} kept as {corruptPath.name}")
+        return corruptPath
+
+    @classmethod
+    def restoreBackup(cls, projectPath) -> Path:
+        """Put configuration.h5.bak in the place of a configuration.h5 whose SU2 data is damaged although the
+        file can be read. The caller has checked the .bak. It stays, and the damaged file is kept as .corrupt.
+        Returns the path of the damaged file."""
+        mainPath = Path(projectPath) / cls.FILE_NAME
+        stagePath = mainPath.with_name(mainPath.name + '.restore' + cls.TMP_SUFFIX)
+        try:
+            shutil.copy2(mainPath.with_name(mainPath.name + cls.BAK_SUFFIX), stagePath)
+            fsync_file(stagePath)
+            kept = cls._setAside(mainPath)
+            try:
+                replace_with_retry(stagePath, mainPath)
+            except OSError:
+                replace_with_retry(kept, mainPath)      # as it was
+                raise
+        finally:
+            stagePath.unlink(missing_ok=True)
+        return kept
+
+    @classmethod
+    def isDamaged(cls, path) -> bool:
+        """True for a project file that is there and can be opened, but holds no readable project. False when
+        another program holds it or it may not be read."""
+        try:
+            with open(path, 'rb') as file:
+                file.read(1)
+        except OSError:
+            return False
+        return not cls.isReadable(path)
 
     @classmethod
     def recoverMainFile(cls, projectPath):
@@ -775,6 +818,25 @@ def _saveExecutor() -> ThreadPoolExecutor:
 class ProjectSaveError(OSError):
     """The new configuration could not be swapped in. The previous
     configuration.h5 is unchanged on disk."""
+
+
+def saveTargetError(filePath) -> str | None:
+    """Why *filePath* cannot take a save, with the way out, or None."""
+    filePath = Path(filePath)
+    folder = filePath.parent
+    try:
+        there = folder.is_dir()
+    except OSError:
+        there = False
+    if not there:
+        return (f'The project could not be saved: its folder is no longer there ({folder}). '
+                f'Use File > Save Project As to save the case in another folder.')
+    # On Windows a read-only file cannot be replaced. Elsewhere only the folder counts.
+    if os.name == 'nt' and filePath.is_file() and not os.access(filePath, os.W_OK):
+        return (f'The project could not be saved: {filePath.name} in {folder} is read-only. '
+                f'Take the Read-only mark off the file, or use File > Save Project As to save the case in '
+                f'another folder. The file is unchanged.')
+    return None
 
 
 class RecoveryCandidate:

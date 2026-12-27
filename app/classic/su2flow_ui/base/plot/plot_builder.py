@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 KIND_INFO = {   # mockup PT: icon, label, description
     'line': ('╱', 'Along a line',
-             'straight line P1 → P2 (Plot Over Line)'),
+             'Straight line from P1 to P2'),
     'curve': ('∿', 'Along a curve', 'polyline, spline or arc through points you give or pick'),
     'wall': ('◠', 'Around a wall',
              'along a marker cut by a plane: wetted length s, s/L or angle (curve length)'),

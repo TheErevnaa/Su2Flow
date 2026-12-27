@@ -244,8 +244,9 @@ def force(name, spec, listed, length):
 
 
 def length(case, scope):
+    """The reference length that the solver uses: it reads inches in US units and divides by 12 (CConfig.cpp 5368)."""
     try:
-        return float(case.get('REF_LENGTH', scope).value)
+        return float(case.get('REF_LENGTH', scope).value)/(12. if case.get('SYSTEM_MEASUREMENTS', scope).value == 'US' else 1.)
     except (TypeError, ValueError):
         return 1.
 
@@ -341,8 +342,8 @@ def read(rows, listed, size=1.):
             kind, (spec, used) = 'force_report', held
             make = lambda s, used=used: force(name, s, listed, size if used is None else used)  # noqa: E731
             if used is not None and not math.isclose(used, size, rel_tol=1e-12):
-                note = ('The reference length of the case changed. Open this moment and press OK, so that it uses the '
-                        'new one.')
+                note = ('This moment uses another reference length than the case. Open it and press OK, so that it uses the '
+                        'length of the case.')
         if spec is None:
             continue
         marks = spec.get('surface') or spec.get('boundaries') or (listed if kind == 'force_report' else [])
@@ -502,7 +503,7 @@ def checked(kind, spec, case, scope, known):
     if what == 'HeatFlow' and (why := heat_refusal(case, scope)):
         raise ValueError(why)
     if spec.get('surface') is None:
-        raise ValueError('Supply surface.')
+        raise ValueError('Supply surface, the boundaries of the report.')
     marks = _boundaries(spec['surface'], known, 'surface')
     out = dict(report_type=what, field=text.strip() if about.field else '', surface=marks,
                each_boundary=each and len(marks) > 1 and not about.second)

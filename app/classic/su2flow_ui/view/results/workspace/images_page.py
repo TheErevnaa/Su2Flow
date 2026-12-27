@@ -615,6 +615,14 @@ def fileNameFor(item: ImageItem, s: ExportSettings, index: int, timeText: str = 
     # one time: the standard pattern needs none; a typed pattern stays
     single = timeCount == 1 or (timeCount == 0 and not timeText)
     pattern = '{name}_{field}' if single and patternStem(s.pattern) == DEFAULT_PATTERN else s.pattern
+    # a field picture is named after its field: the field once, after the zone when there is one
+    parts = str(getattr(item, 'id', '')).split(':')
+    if parts[0] == 'su2' and len(parts) > 3:
+        stem = parts[2]
+    elif parts[0] == 'su2':
+        stem = fieldName
+    if stem.casefold() == fieldName.casefold() and '{field}' in pattern:
+        pattern = re.sub(r'\{name\}[_\- ]?|[_\- ]?\{name\}', '', pattern, count=1)
 
     def expand(pattern) -> str:
         text = (patternStem(pattern).replace('{name}', stem).replace('{field}', fieldName)
@@ -1410,14 +1418,15 @@ class PreviewPanel(QWidget):
         fileText = getattr(self, '_fileText', '')
         if item is not None and hasattr(self, '_settings'):
             fileText = fileNameFor(item, settings, self._index,     # FA-RR2-10: the shown item's name
-                                   timeCount=getattr(self, 'timeCount', None))
+                                   getattr(self, 'nameTime', '') if item.kind in (KIND_GFX, KIND_SCENE) else '',
+                                   getattr(self, 'timeCount', None))
         text = f'{name} → {fileText}' if item else ''
         self.fileLabel.setText(re.sub(r'([_.\-/])', '\\1\u200b', text))     # a long name may break after these signs
         self.fileLabel.setToolTip(text)
         self.noteLabel.setText('The model fills the picture. A saved scene is written as it was saved.'
                                if settings.fits() and settings.crop == 'none'
                                else 'No crop: the whole view is written.' if settings.crop == 'none'
-                               else 'Dashed box: the part that is written. Grey: trimmed.')
+                               else 'Dashed box: the part that is written. Gray: trimmed.')
         self._note = self.noteLabel.text()
         self._refreshNote()
         self.exportOneButton.setEnabled(item is not None)
@@ -1676,7 +1685,7 @@ class ExportForm(QWidget):
         e.setPlaceholderText(placeholder)
         e.textEdited.connect(lambda t: self._set(key, t))
         e.editingFinished.connect(lambda: self._textFinished(key))
-        b = QPushButton('Browse...')
+        b = QPushButton('Browse…')
         b.setObjectName(f'results.images.{key}.browse')
         b.clicked.connect(lambda _c=False: self.browseRequested.emit())
 
@@ -1730,7 +1739,7 @@ class ExportForm(QWidget):
         S('File')
         self._seg('File type', 'ftype', [('raster', 'Raster (pixels)'), ('vector', 'Vector')])
         self._combo('Format', 'fmt', FORMATS['raster'])
-        self._seg('Colouring', 'colour', [('colour', 'Colour'), ('gray', 'Grayscale'), ('mono', 'Monochrome')])
+        self._seg('Colouring', 'colour', [('colour', 'Color'), ('gray', 'Grayscale'), ('mono', 'Monochrome')])
         self._seg('Orientation', 'orient', [('landscape', 'Landscape'), ('portrait', 'Portrait')],
                   cond=lambda s: s.fmt in PAGE_FORMATS and s.crop == 'aspect')
         self._slider('JPEG quality', 'jq', 50, 100, cond=lambda s: s.fmt == 'jpg')
@@ -1780,8 +1789,8 @@ class ExportForm(QWidget):
                       cond=lambda s: s.crop == 'custom', key='regionbuttons')
         S('Background')
         self._seg('Background', 'bg', [('screen', 'As on screen'), ('white', 'White'),
-                                       ('transparent', 'Transparent'), ('colour', 'Colour')])
-        self._color('Colour', 'bgc', cond=lambda s: s.bg == 'colour')
+                                       ('transparent', 'Transparent'), ('colour', 'Color')])
+        self._color('Color', 'bgc', cond=lambda s: s.bg == 'colour')
         self._check('White paper', 'paper', 'Dark text, lines and edges on a light background')
         self._check('Remove white', 'rmw', 'Make white and near-white pixels transparent after rendering')
         self._slider('Tolerance', 'rmtol', 0, 60, cond=lambda s: s.rmw)
@@ -2634,6 +2643,14 @@ class ImagesPage(QWidget):
         except Exception:      # noqa: BLE001 - no provider or no case
             return None
 
+    def _nameTime(self) -> str:
+        """The time that the name of the next exported picture will carry; '' when it cannot be told."""
+        try:
+            times = self._timeList() or [self._provider.currentTime()]
+            return '' if times[0] is None else writtenTime(float(times[0]))
+        except Exception:      # noqa: BLE001 - no provider, no case or a time that is not a number
+            return ''
+
     def _canStepTimes(self) -> bool:
         """The provider can put another written time on the canvas (SCN-02)."""
         p = self._provider
@@ -2660,7 +2677,9 @@ class ImagesPage(QWidget):
             f' = {c["files"]} file{"" if c["files"] == 1 else "s"}{" + .zip" if s.zip else ""}')
         first = listing[0] if listing else None
         self.preview.timeCount = self._timeCount()
-        fileText = fileNameFor(first, s, 0, timeCount=self.preview.timeCount) if first else ''
+        self.preview.nameTime = self._nameTime()
+        fileText = fileNameFor(first, s, 0, self.preview.nameTime if first.kind in (KIND_GFX, KIND_SCENE) else '',
+                               self.preview.timeCount) if first else ''
         self.preview.setItems(listing, c['n'])
         self.preview.setState(s, view, fileText)
 
@@ -2741,7 +2760,10 @@ class ImagesPage(QWidget):
 
 
         def runOne(index, item, src, stamp, prepare=True):
-            timeText = '' if stamp is None else writtenTime(stamp)
+            if stamp is None and item.kind in (KIND_GFX, KIND_SCENE) and (self._timeCount() or 0) > 1:
+                timeText = self._nameTime()     # "current time": the file still says which one it is
+            else:
+                timeText = '' if stamp is None else writtenTime(stamp)
             name = fileNameFor(item, s, index, timeText, self._timeCount())
             path = resolveCollision(folder / name, s.exists, self.askOverwrite, taken)
             taken.append(str(path))

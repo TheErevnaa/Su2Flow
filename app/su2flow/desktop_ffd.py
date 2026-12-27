@@ -11,8 +11,9 @@ class ComponentError(ValueError):
 
 
 class BoxFields(QWidget):
-    def __init__(self,old,numeric,system,spatial=False,unit='m',boundaries=(),points=None):
-        """``spatial``: the mesh is 3D, so a new box starts as 3D. ``points(name)`` gives the points of a boundary."""
+    def __init__(self,old,numeric,system,spatial=False,unit='m',boundaries=(),points=None,preferred=()):
+        """``spatial``: the mesh is 3D, so a new box starts as 3D. ``points(name)`` gives the points of a boundary.
+        ``preferred``: design and wall boundaries, the best first. The first one in the mesh is chosen at the start."""
         super().__init__()
         self.points_of=points
         self.numeric=numeric
@@ -67,6 +68,8 @@ class BoxFields(QWidget):
             self.boundary=QComboBox()
             self.boundary.setObjectName('ffd.boundary')
             self.boundary.addItems(boundaries)
+            self.boundary.setCurrentIndex(next((boundaries.index(n) for n in preferred if n in boundaries),-1))
+            self.boundary.setPlaceholderText('Choose a boundary')
             self.margin=QLineEdit('0')
             self.margin.setObjectName('ffd.margin')
             self.margin.setAccessibleName(f'Margin ({unit})')
@@ -77,6 +80,8 @@ class BoxFields(QWidget):
                 layout.addWidget(QLabel(label,wordWrap=True),row,0)
                 layout.addWidget(widget,row,1,1,3)
             layout.addWidget(self.fill_button,15,1,1,3)
+            self.boundary.currentIndexChanged.connect(self.suggest_margin)
+            self.suggest_margin()
         for box in self.points+self.degrees:
             box.textChanged.connect(self.hint)
         # Keep all fields visible if an imported planar record carries Z or K.
@@ -85,8 +90,24 @@ class BoxFields(QWidget):
         self.dimension.currentIndexChanged.connect(self.refresh)
         self.refresh()
 
+    def suggest_margin(self,*_):
+        """A small distance for the chosen boundary, 5 % of its length, unless a margin was typed."""
+        if self.margin.isModified() or self.boundary.currentIndex()<0:
+            return
+        try:
+            points=self.points_of(self.boundary.currentText())
+            size=max(max(p[d] for p in points)-min(p[d] for p in points) for d in range(3))
+        except ValueError:
+            return
+        if size>0:
+            self.margin.setText(f'{0.05*size:.2g}')
+
     def fill_around(self):
         from .ffd_preview import around
+        if not self.boundary.currentText():
+            self.note.setText('Choose a boundary.')
+            self.note.show()
+            return
         if not self.numeric(self.margin.text()):
             self.note.setText('Enter one finite number for the margin.')
             self.note.show()
@@ -135,10 +156,10 @@ class BoxFields(QWidget):
         for box in self.degrees:
             if box in unused:
                 degree.append(0)
-            elif re.fullmatch('[0-9]+',box.text().strip()):
+            elif re.fullmatch('0*[1-9][0-9]*',box.text().strip()):
                 degree.append(int(box.text()))
             else:
-                raise ComponentError(box,box.accessibleName()+' needs a nonnegative integer.')
+                raise ComponentError(box,box.accessibleName()+' needs a whole number of 1 or more.')
         return dict(coords=coords,degree=degree)
 
     def hint(self):

@@ -404,7 +404,7 @@ class QuantitiesPage(QWidget):
         row.addWidget(self._include)
         row.addStretch(1)
         lay.addLayout(row)
-        self._exportNote = QLabel()     # what the last export or copy did, beside its buttons
+        self._exportNote = PathLabel()     # what the last export or copy did; a long path wraps
         self._exportNote.setObjectName('results.quantities.export.message')
         self._exportNote.setWordWrap(True)
         self._exportNote.hide()

@@ -728,7 +728,7 @@ class VisualReportView(RenderingView):
         menu.setProperty('su2OfView', True)         # Fit acts on the part of a split view under the pointer
         if self._graphic is None:
             menu.addAction(self.tr('Fit'), self._view.fitCamera)
-            menu.addAction(self.tr('Screenshot...'), self._takeScreenshot)
+            menu.addAction(self.tr('Screenshot…'), self._takeScreenshot)
             from su2flow_ui.view.results.graphics import viewport_interaction as _vpa; _vpa.extendSceneMenu(self, menu)  # P4 vpa
             menu.aboutToHide.connect(menu.deleteLater)
             menu.popup(globalPos)
@@ -737,8 +737,8 @@ class VisualReportView(RenderingView):
         time_playback.fillMenu(menu.addMenu(self.tr('Time / Animation')), self, self.tr)
         menu.addSeparator()
         from su2flow_ui.view.results.workspace.graphic_custom import gateDataEntry
-        gateDataEntry(menu.addAction(self.tr('Zone Surfaces...'), self._openZonesPanel), 'custom:zone')  # OLD-P3-D5
-        menu.addAction(self.tr('Oil-flow lines on a wall...'), self._openOilFlowDialog)
+        gateDataEntry(menu.addAction(self.tr('Zone Surfaces…'), self._openZonesPanel), 'custom:zone')  # OLD-P3-D5
+        menu.addAction(self.tr('Oil-flow lines on a wall…'), self._openOilFlowDialog)
         menu.addSeparator()
         vortexMenu = menu.addMenu(self.tr('Vortex Cores'))
         vortexMenu.addAction(self.tr('Q-criterion Iso-surface'), self._createQIso)
@@ -757,8 +757,8 @@ class VisualReportView(RenderingView):
             bool(self._view.renderer().GetActiveCamera().GetParallelProjection()))
         parallel.toggled.connect(self._setParallel)
         viewsMenu.addSeparator()
-        viewsMenu.addAction(self.tr('Save View...'), self._saveNamedView)
-        viewsMenu.addAction(self.tr('Restore View...'), self._restoreNamedView)
+        viewsMenu.addAction(self.tr('Save View…'), self._saveNamedView)
+        viewsMenu.addAction(self.tr('Restore View…'), self._restoreNamedView)
         bgMenu = menu.addMenu(self.tr('Background'))
         for label, preset in ((self.tr('Default'), 'default'),
                               (self.tr('White paper'), 'white-paper')):
@@ -779,21 +779,21 @@ class VisualReportView(RenderingView):
         paraview.setCheckable(True)
         paraview.setChecked(currentMousePreset == interactor_styles.PARAVIEW)
         paraview.triggered.connect(lambda: self._setMouseMapping(interactor_styles.PARAVIEW))
-        menu.addAction(self.tr('Annotations...'), self._openAnnotationsDialog)
-        menu.addAction(self.tr('Lights...'), self._openLightsDialog)
-        menu.addAction(self.tr('Volume Rendering...'), self._openVolumeDialog)  # P4 GFX-25
-        menu.addAction(self.tr('Import ParaView Colour Map (.json)...'), self._importColormap)
-        logAction = menu.addAction(self.tr('Log-scale Colour Map'))
+        menu.addAction(self.tr('Annotations…'), self._openAnnotationsDialog)
+        menu.addAction(self.tr('Lights…'), self._openLightsDialog)
+        menu.addAction(self.tr('Volume Rendering…'), self._openVolumeDialog)  # P4 GFX-25
+        menu.addAction(self.tr('Import ParaView Color Map (.json)…'), self._importColormap)
+        logAction = menu.addAction(self.tr('Log-scale Color Map'))
         logAction.setCheckable(True)
         logAction.setChecked(_p.getBool(self._graphic.renderOptions, 'colormap.log'))
         logAction.toggled.connect(self._toggleLogColormap)
-        menu.addAction(self.tr('Mirror / Periodic Repeats...'), self._openRepeatsDialog)
-        menu.addAction(self.tr('Viewports...'), self._openViewportsDialog)
+        menu.addAction(self.tr('Mirror / Periodic Repeats…'), self._openRepeatsDialog)
+        menu.addAction(self.tr('Viewports…'), self._openViewportsDialog)
         menu.addAction(self.tr('Publication Preset'), self._applyPublicationPreset)
         menu.addAction(self.tr('Generate Mesh-Quality Fields'), self._generateMeshQualityFields)
         from su2flow_ui.view.results.graphics import viewport_interaction as _vpa; _vpa.extendSceneMenu(self, menu)  # P4 vpa
         menu.addSeparator()
-        menu.addAction(self.tr('Screenshot...'), self._takeScreenshot)
+        menu.addAction(self.tr('Screenshot…'), self._takeScreenshot)
         menu.aboutToHide.connect(menu.deleteLater)
         menu.popup(globalPos)      # exec() would hold workspace.tool.open until a person closes the menu
 
@@ -963,7 +963,7 @@ class VisualReportView(RenderingView):
         # ResultsService.fields_written run inside results.graphic_edit.quality_fields_write;
         # a failure reaches the box below as the service's own exception
         progressDialog = ProgressDialog(self, self.tr('Mesh Quality'), openDelay=500)
-        progressDialog.setLabelText(self.tr('Calculating mesh quality...'))
+        progressDialog.setLabelText(self.tr('Calculating mesh quality…'))
         progressDialog.open()
         try:
             # W1-B: new fields in an existing time -> TIMES invalidation of it (inside the
@@ -1120,6 +1120,11 @@ class VisualReportView(RenderingView):
         _gfx.save(self._graphic)
         self._updateLookupTable()
         self._view.refresh()
+        from su2flow_ui.base.render.colormap_options import effectiveRange
+        drawn = effectiveRange(self._graphic) if on else None
+        if drawn is not None and drawn[0] <= 0:
+            from su2flow_ui.view.results.graphics import results_notice
+            results_notice.tell(self.tr('Log scale needs a range above 0. The legend stays linear.'))
 
     def _openLightsDialog(self):
         """Lights dialog (P4 GFX-17/18 scene lights); defined here, not rebound at the module tail."""
@@ -1148,7 +1153,7 @@ class VisualReportView(RenderingView):
         import json
         from PySide6.QtWidgets import QFileDialog, QMessageBox
         fileName, _ = QFileDialog.getOpenFileName(
-            self, self.tr('Import Colour Map'), '', 'ParaView colour map (*.json)')
+            self, self.tr('Import Color Map'), '', 'ParaView color map (*.json)')
         if not fileName:
             return
         try:
@@ -1157,7 +1162,7 @@ class VisualReportView(RenderingView):
             rgbPoints, presetName = _gfxRules.read_colormap_preset(fileName)
             preset = {'Name': presetName}
         except Exception as exc:
-            QMessageBox.warning(self, self.tr('Import Colour Map'),
+            QMessageBox.warning(self, self.tr('Import Color Map'),
                                 self.tr('Could not read preset: {}').format(exc))
             return
         self._graphic.renderOptions['colormap.imported'] = json.dumps(rgbPoints)
@@ -1339,7 +1344,7 @@ class VisualReportView(RenderingView):
     @qasync.asyncSlot()
     async def _showVectors(self):
         progressDialog = ProgressDialog(self, self.tr('Vectors'), openDelay=500)
-        progressDialog.setLabelText(self.tr('Setting up Vectors...'))
+        progressDialog.setLabelText(self.tr('Setting up Vectors…'))
         progressDialog.open()
 
         for control in self._selectedControls:
@@ -1360,7 +1365,7 @@ class VisualReportView(RenderingView):
     @qasync.asyncSlot()
     async def _showStreams(self):
         progressDialog = ProgressDialog(self, self.tr('Streamlines'), openDelay=500)
-        progressDialog.setLabelText(self.tr('Setting up Streamlines...'))
+        progressDialog.setLabelText(self.tr('Setting up Streamlines…'))
         progressDialog.open()
 
         for control in self._selectedControls:
@@ -1585,7 +1590,7 @@ class VisualReportView(RenderingView):
 
     def _setUpContextMenu(self, menu: QMenu):
         self._opacityDialog = OpacityDialog(self)
-        self._colorDialog = PaletteChooser(self, title=self.tr('Colour'))
+        self._colorDialog = PaletteChooser(self, title=self.tr('Color'))
         self._displayItemDialog = DisplayItemDialog(self)
 
         self._showAction: QAction = menu.addAction(self.tr('Show'), self._showActors)
@@ -1593,9 +1598,9 @@ class VisualReportView(RenderingView):
 
         self._opacityAction: QAction = menu.addAction(self.tr('Opacity'), self._openOpacityDialog)
 
-        self._colorAction: QAction = menu.addAction(self.tr('Colour'), self._openColorDialog)
+        self._colorAction: QAction = menu.addAction(self.tr('Color'), self._openColorDialog)
 
-        self._colorModeMenu: QMenu = menu.addMenu(self.tr('Colour Mode'))
+        self._colorModeMenu: QMenu = menu.addMenu(self.tr('Color Mode'))
 
         self._solidColorAction: QAction = self._colorModeMenu.addAction(self.tr('Solid'), self._solidColorMode)
         self._solidColorAction.setCheckable(True)
@@ -1636,17 +1641,17 @@ class VisualReportView(RenderingView):
 
         # Results overhaul (R2-T14 / R3-T4): Fluent-style option panels
         self._pathlinesPanelAction: QAction = menu.addAction(
-            self.tr('Streamline options...'), self._openPathlinesPanel)
+            self.tr('Streamline options…'), self._openPathlinesPanel)
         self._vectorsPanelAction: QAction = menu.addAction(
-            self.tr('Vector options...'), self._openVectorsPanel)
+            self.tr('Vector options…'), self._openVectorsPanel)
         self._filtersPanelAction: QAction = menu.addAction(
-            self.tr('Filters && Contours...'), self._openFiltersPanel)
+            self.tr('Filters && Contours…'), self._openFiltersPanel)
         self._exportPathlinesAction: QAction = menu.addAction(
-            self.tr('Export Streamlines...'), self._exportPathlines)
+            self.tr('Export Streamlines…'), self._exportPathlines)
 
         menu.addSeparator()
 
-        self._moreAction: QAction = menu.addAction(self.tr('More...'), self._openDisplayItemDialog)
+        self._moreAction: QAction = menu.addAction(self.tr('More…'), self._openDisplayItemDialog)
 
     def _openOpacityDialog(self):
         if all([control.opacity == self._selectedControls[0].opacity for control in self._selectedControls]):
@@ -3088,6 +3093,8 @@ def _tellEmptyPlaneCuts(self) -> None:
     graphic = getattr(self, '_graphic', None)
     if graphic is None:
         return
+    from su2flow_ui.view.results.graphics import finite_notice
+    finite_notice.tell(self)
     try:
         from su2flow_ui.base.scaffold import plane_cut
         from su2flow_ui.services.results.results_service import ResultsService

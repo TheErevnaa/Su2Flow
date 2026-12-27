@@ -13,6 +13,7 @@ from typing import Iterable, List, Optional, Tuple
 
 FAILED = 'failed'
 STANDARD_GRAVITY = 9.81
+STANDARD_GRAVITY_US = 32.17405     # ft/s²
 
 KIND_POINT = 'point'
 KIND_AXIS = 'axis'
@@ -165,10 +166,11 @@ def fmt(value: float) -> str:
     return format(float(value), '.12g')
 
 
-def gravityOffer(current=None) -> Optional[dict]:
+def gravityOffer(current=None, us=False) -> Optional[dict]:
     """``{vector: [3 texts], text}``: gravity opposite to the file's up axis, or None without one.
 
-    The magnitude of ``current`` (three texts) is kept; zero or unreadable takes standard gravity."""
+    The magnitude of ``current`` (three texts) is kept; zero or unreadable takes standard gravity,
+    in ft/s² when the case is in US units (``us``), because the solver does not convert the body force."""
     frame = _setup().get('frame')
     item = CarriedItem.fromSetup('frame', frame) if isinstance(frame, dict) else None
     up = item.vector('up') if item is not None and not item.failed else None
@@ -179,5 +181,6 @@ def gravityOffer(current=None) -> Optional[dict]:
         size = math.sqrt(sum(float(c) ** 2 for c in current)) if current else 0.0
     except (TypeError, ValueError):
         size = 0.0
-    vector = [f'{(-c / length * (size or STANDARD_GRAVITY)) or 0.0:.10g}' for c in up]
-    return {'vector': vector, 'text': f'From the FoamMesh file: gravity opposite to the up axis, ({" ".join(vector)}) m/s².'}
+    standard = STANDARD_GRAVITY_US if us else STANDARD_GRAVITY
+    vector = [f'{(-c / length * (size or standard)) or 0.0:.10g}' for c in up]
+    return {'vector': vector, 'text': f'From the FoamMesh file: gravity opposite to the up axis, ({" ".join(vector)}) {"ft" if us else "m"}/s².'}

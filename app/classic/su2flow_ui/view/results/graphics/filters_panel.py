@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                QMessageBox, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
+from su2flow_ui.view.results.graphics import threshold_field
+from su2flow_ui.view.results.graphics.threshold_field import ThresholdField
 from su2flow_ui.view.widgets.quiet_events import becomePart
 from su2flow_ui.base.graphic import props_xml as P
 from su2flow_ui.view.results.workspace.input_feedback import ExactSpinBox
@@ -229,7 +231,8 @@ class FiltersPanel(QDialog):
         # ---- Threshold / iso-volume ---------------------------------------
         threshBox = QGroupBox(self.tr('Threshold / Iso-volume'))
         form = QFormLayout(threshBox)
-        self._threshField = QLineEdit(P.getStr(props, 'thresh.field', ''))
+        self._threshField = ThresholdField(getattr(displayItem, 'dataSet', None))
+        self._threshField.setText(P.getStr(props, 'thresh.field', ''))
         self._threshField.setObjectName('threshField')
         self._threshField.setPlaceholderText(self.tr('field name (empty = off)'))
         form.addRow(self.tr('Field'), self._threshField)
@@ -244,6 +247,9 @@ class FiltersPanel(QDialog):
         self._threshRange = _pair(self._threshMin, self.tr('Max'), self._threshMax, 'threshRange')
         form.addRow(self.tr('Min'), self._threshRange)
         self._hist = MiniHistogram()
+        if fieldLookup is None:             # the graphic editor: the panel reads the field itself
+            fieldLookup, stored = self._fieldValues, self._threshField.text()
+            fieldArray = fieldLookup(stored) if stored else None
         self._hist.setValues(fieldArray)
         form.addRow(self.tr('Distribution'), self._hist)
         self._wireHistogramRefresh(fieldLookup)
@@ -270,7 +276,7 @@ class FiltersPanel(QDialog):
         self._warpField.setText(P.getStr(props, 'warp.field', ''))
         self._warpField.setObjectName('warpField')
         self._warpField.setToolTip(self.tr(
-            'The list holds the fields of this surface that fit the mode. By vector and empty: the colour-map field if it is a vector, '
+            'The list holds the fields of this surface that fit the mode. By vector and empty: the color-map field if it is a vector, '
             'otherwise Displacement, otherwise another vector such as Velocity.'))
         self._warpMode.currentIndexChanged.connect(self._warpHint)
         self._warpHint()
@@ -332,20 +338,20 @@ class FiltersPanel(QDialog):
         edgeRow = QHBoxLayout()
         edgeRow.addWidget(self._edgeColor)
         edgeRow.addWidget(self._edgeColorHex, 1)
-        meshForm.addRow(self.tr('Mesh edge colour'), edgeRow)
+        meshForm.addRow(self.tr('Mesh edge color'), edgeRow)
         self._meshForm = meshForm
         lightTab.addWidget(styleBox)
         lightTab.addWidget(meshBox)
 
         # ---- Performance / colouring: closed Advanced section --------------
-        perfBox = QGroupBox(self.tr('Performance and colouring'))
+        perfBox = QGroupBox(self.tr('Performance and coloring'))
         perfBox.setObjectName('filtersPerformanceGroup')
         pform = QFormLayout(perfBox)
         self._lodDisabled = QCheckBox(self.tr('Disable interaction LOD'))
         self._lodDisabled.setObjectName('lodDisabled')
         self._lodDisabled.setChecked(P.getBool(props, 'lod.disabled'))
         pform.addRow(self._lodDisabled)
-        self._processorColor = QCheckBox(self.tr('Colour by MPI rank'), perfBox)
+        self._processorColor = QCheckBox(self.tr('Color by MPI rank'), perfBox)
         self._processorColor.setObjectName('processorColor')
         self._processorColor.setChecked(P.getBool(props, 'color.processor'))
         from su2flow_ui.view.results.graphics.display_control import hasProcessorArray
@@ -382,7 +388,7 @@ class FiltersPanel(QDialog):
         self._warpField.setMode(self._warpMode.currentData())
         self._warpField.setPlaceholderText(
             self.tr('empty = Displacement, if present') if self._warpMode.currentData() == 'vector'
-            else self.tr('empty = colour-map field'))
+            else self.tr('empty = color-map field'))
 
     def _wireDisclosure(self):
         for signal in (self._clipShape.currentIndexChanged, self._clipCap.toggled,
@@ -494,6 +500,13 @@ class FiltersPanel(QDialog):
         if fieldLookup is not None:
             self._threshField.editingFinished.connect(self._refreshHistogram)
 
+    def _fieldValues(self, name):
+        return threshold_field.values(getattr(self._item, 'dataSet', None), name) if name else None
+
+    def thresholdProblem(self) -> str:
+        return threshold_field.problem(getattr(self._item, 'dataSet', None), self._threshField.text().strip(),
+                                       self._threshMin.value(), self._threshMax.value())
+
     def _refreshHistogram(self):
         name = self._threshField.text().strip()
         if self._fieldLookup is None or name == self._histField:
@@ -565,7 +578,7 @@ class FiltersPanel(QDialog):
         styleForm.addRow(self.tr('Specular'), _pair(self._specular, self.tr('power'), self._specularPower,
                                                     'specularPair'))
         self._specularColor = colour('specularColor', R.SPECULAR_COLOR)
-        styleForm.addRow(self.tr('Specular colour'), self._specularColor)
+        styleForm.addRow(self.tr('Specular color'), self._specularColor)
         self._pointSize = dspin('pointSize', 1.0, 50.0, R.POINT_SIZE, decimals=1)
         self._meshForm.addRow(self.tr('Point size'), self._pointSize)
 
@@ -578,7 +591,7 @@ class FiltersPanel(QDialog):
         self._featureAngle = dspin('featureAngle', 0.0, 180.0, R.FE_ANGLE, decimals=1)
         form.addRow(with_unit(self.tr('Feature angle'), 'deg'), self._featureAngle)
         self._featureColor = colour('featureColor', R.FE_COLOR)
-        form.addRow(self.tr('Feature edge colour'), self._featureColor)
+        form.addRow(self.tr('Feature edge color'), self._featureColor)
         self._featureWidth = dspin('featureWidth', 0.5, 10.0, R.FE_WIDTH, decimals=1)
         form.addRow(self.tr('Line width'), self._featureWidth)
         layout.addWidget(box)
@@ -591,7 +604,7 @@ class FiltersPanel(QDialog):
                                                (self.tr('Mean'), 'mean'),
                                                (self.tr('Maximum'), 'maximum'),
                                                (self.tr('Minimum'), 'minimum')), R.CURVATURE)
-        form.addRow(self.tr('Colour by curvature'), self._curvature)
+        form.addRow(self.tr('Color by curvature'), self._curvature)
         self._normalGlyphs = check('normalGlyphs', self.tr('Show surface normals'), R.NORMALS_ON)
         form.addRow(self._normalGlyphs)
         self._normalScale = dspin('normalScale', 0.001, 1.0, R.NORMALS_SCALE, decimals=3,
@@ -621,15 +634,15 @@ class FiltersPanel(QDialog):
         self._licStepRow = _pair(self._licSteps, self.tr('Step size'), self._licStepSize, 'licStepRow')
         form.addRow(self.tr('Steps'), self._licStepRow)
         self._licContrast = choice('licContrast', ((self.tr('Off'), 'off'), (self.tr('LIC'), 'lic'),
-                                                   (self.tr('Colour'), 'color'),
-                                                   (self.tr('LIC and colour'), 'both')),
+                                                   (self.tr('Color'), 'color'),
+                                                   (self.tr('LIC and color'), 'both')),
                                    R.LIC_CONTRAST)
         form.addRow(self.tr('Enhance contrast'), self._licContrast)
         self._licEnhanced = check('licEnhanced', self.tr('Enhanced LIC (two passes)'),
                                   R.LIC_ENHANCED, True)
         form.addRow(self._licEnhanced)
         self._licIntensity = dspin('licIntensity', 0.0, 1.0, R.LIC_INTENSITY, step=0.05)
-        self._licIntensity.setToolTip(self.tr('0 shows only the colours of the field, 1 only the streaks.'))
+        self._licIntensity.setToolTip(self.tr('0 shows only the colors of the field, 1 only the streaks.'))
         form.addRow(self.tr('Strength of the streaks'), self._licIntensity)
         layout.addWidget(box)
 

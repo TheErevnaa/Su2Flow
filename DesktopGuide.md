@@ -14,7 +14,7 @@ Follow `INSTALL.md`. Then start the program with `SU2Flow.cmd` on Windows or `sh
 
 ### Tell SU2Flow where SU2 is
 
-Open **Settings → Solver Environment**. Enter the **WSL distribution** (Windows) and the **SU2 program folder**, choose **Check SU2** to test them, then **Save**. Every run uses the saved values.
+Open **Settings → Solver environment**. Enter the **WSL distribution** (Windows) and the **SU2 program folder**, choose **Check SU2** to test them, then **Save**. Every run uses the saved values.
 
 An empty box uses the environment variable, then the default. You can set these variables before you start the program.
 
@@ -32,29 +32,29 @@ This is the SU2 tutorial *Inviscid Bump in a Channel*. It is small and needs one
 
 **Get the files.** Choose **Help → Tutorials** to open the SU2 tutorial pages. From the folder `compressible_flow/Inviscid_Bump` of the SU2 tutorials you need two files: `inv_channel.cfg` and `mesh_channel_256x128.su2`. Put both into one folder of your own. SU2Flow does not change them.
 
-1. Start SU2Flow. It opens with an empty case. Choose **File → New Project…**, give a name and a folder.
+1. Start SU2Flow. It opens with an empty case. Choose **File → New project…**, give a name and a folder.
 2. Choose **File → Import case settings file (.cfg)…** and select `inv_channel.cfg`. The pages now show the settings of the tutorial. SU2Flow also loads the mesh that the file names, when the mesh is beside it.
-3. If the 3D view does not show the channel, choose **File → Load Mesh → SU2 mesh (\*.su2)…** and select `mesh_channel_256x128.su2`.
+3. If the 3D view does not show the channel, choose **File → Load mesh → SU2 mesh (\*.su2)…** and select `mesh_channel_256x128.su2`.
 4. Open **Run Conditions**. Under **Time Control** set the number of iterations (`ITER`) to `300` and press Enter. Choose **Apply** at the bottom of the page. The file asks for 999999, which means: run until the residual is small enough. 300 steps are enough for a first look.
 5. Open **Run**. Choose **Validate** under **Configuration tools** to check the case.
 6. Choose **Generate & Run**. SU2Flow saves the project first. The console and the residual chart show the progress. When the run ends, a message over the view says how it ended. Choose **Show Results**.
 7. The result loads by itself, with a first contour. For a run of an older session, choose **File → Load latest run result**.
-8. Choose **View → Point field → Pressure**. The colours show the pressure in the channel. **Clear field** in the same menu takes them away.
+8. Choose **View → Point field → Pressure**. The colors show the pressure in the channel. **Clear field** in the same menu takes them away.
 9. Choose **File → Save**.
 
 If something stops you:
 
 | Message or sign | What to do |
 |---|---|
-| SU2 is not found | Correct the boxes in **Settings → Solver Environment**, use **Check SU2** and **Save**. If a box is empty, check the variables above |
+| SU2 is not found | Correct the boxes in **Settings → Solver environment**, use **Check SU2** and **Save**. If a box is empty, check the variables above |
 | A missing case input is named | Choose **Browse…** beside the file under **Input Files** on the Run page. For an optimization use **Optimization → Run Optimization** |
 | Pressure is not in the list | The restart was loaded and not the volume file. A notification gives the reason. See **Result after a run** in section 3 |
 | The run asks for one rank | Your SU2 build has no MPI. Set one process under **Parallel → Environment** |
 
 ### A case of your own
 
-1. Choose **File → New Project…** and a folder.
-2. Choose **File → Load Mesh** and load a mesh.
+1. Choose **File → New project…** and a folder.
+2. Choose **File → Load mesh** and load a mesh.
 3. Set the solver under **General**, the models under **Models** and the material under **Materials**.
 4. Give each boundary a condition under **Boundary Conditions**.
 5. Set the iterations under **Run Conditions**.
@@ -63,7 +63,7 @@ If something stops you:
 
 ## 2. The window
 
-- **Outline**, on the left: the pages in the groups Setup, Solution and Results. Type in **Filter outline...** to find a page. Some pages are grey until a mesh is loaded.
+- **Outline**, on the left: the pages in the groups Setup, Solution and Results. Type in **Filter outline…** to find a page. Some pages are grey until a mesh is loaded.
 - **Settings sheet**: the page that you chose.
 - **3D view**: the mesh or the result.
 - **Output**: console, residuals, monitors and charts.
@@ -90,12 +90,12 @@ You can change the arrangement in the View menu. See section 3. In a small windo
 
 | Entry | Use |
 |---|---|
-| **New Project…**, **Open Project…**, **Open Recent** | Start or open a project. A project is a folder that ends in `.su2flow` |
+| **New project…**, **Open project…**, **Open recent** | Start or open a project. A project is a folder that ends in `.su2flow` |
 | **Save** | Save the project |
-| **Copy Project With Results...** | Copy the whole project to a new folder |
-| **Save Setup As New Project...** | Save the settings, the mesh, surface outputs, macros and picture settings as a new project, and continue there. A case input folder in the project is copied too. Runs and results stay in the old project |
-| **Load Mesh** | See the next table |
-| **Close Project** | Close the project |
+| **Copy project with results…** | Copy the whole project to a new folder |
+| **Save setup as new project…** | Save the settings, the mesh, surface outputs, macros and picture settings as a new project, and continue there. A case input folder in the project is copied too. Runs and results stay in the old project |
+| **Load mesh** | See the next table |
+| **Close project** | Close the project |
 | **Load point solution** | Load one result file |
 | **Load time series…** | Load several times of a run |
 | **Load latest run result** | Load the newest run of this project, of any kind |
@@ -104,7 +104,7 @@ You can change the arrangement in the View menu. See section 3. In a small windo
 | **Export case settings file (.cfg)…** | Write the .cfg file. A file of the whole case also writes its zone files |
 | **Exit** | Close the program |
 
-| **Load Mesh** entry | Use |
+| **Load mesh** entry | Use |
 |---|---|
 | **SU2 mesh (\*.su2)…** | A text mesh for SU2. A file with comments or blank lines inside its points, elements or boundaries is refused, because SU2 reads them as data |
 | **Convert CGNS mesh (.su2)…** | Makes an .su2 mesh from a CGNS file and loads it |
@@ -138,7 +138,7 @@ A FoamMesh file holds one Gmsh zone with linear elements. It cannot hold conjuga
 | Entry | Use |
 |---|---|
 | **Info.** | Counts, size and boundaries |
-| **FoamMesh Import Summary...** | What the import brought |
+| **FoamMesh import summary…** | What the import brought |
 | **Scale**, **Translate**, **Rotate** | Change the coordinates. A list then shows the settings that depend on the position. Tick the ones to update |
 | **Undo mesh transform** | Take back the last change |
 | **Export mesh…** | Write a new .su2 file |
@@ -149,12 +149,12 @@ The file that you imported is not changed.
 
 | Entry | Use |
 |---|---|
-| **Check Mesh** | Quality and geometry checks. See section 4 |
-| **Clean Intermediate Results** | Delete output between the first and the last step of finished runs |
-| **Clean Post-Processing Data** | Delete surface files, history files and reports of finished runs |
-| **Open Case Folder** | Open the project folder |
-| **Validate Case Before Run** | One list of errors and notes. Double-click an entry, or choose **Go to Page**, to open its page. A case that SU2 would refuse does not start |
-| **Preview Generated Files...** | Show the configuration that a run would use |
+| **Check mesh** | Quality and geometry checks. See section 4 |
+| **Clean intermediate results** | Delete output between the first and the last step of finished runs |
+| **Clean post-processing data** | Delete surface files, history files and reports of finished runs |
+| **Open case folder** | Open the project folder |
+| **Validate case before run** | One list of errors and notes. Double-click an entry, or choose **Go to Page**, to open its page. A case that SU2 would refuse does not start |
+| **Preview generated files…** | Show the configuration that a run would use |
 | **Solver package…** | Review the inputs of a check or a direct run, start it, or write its files for a run elsewhere |
 | **FoamMesh boundary settings…** | Conditions of an imported FoamMesh mesh |
 | **Undo**, **Redo** | Take back or repeat the last applied setting (Ctrl+Z, Ctrl+Y). The entry names the setting. Gray when there is nothing to do |
@@ -177,12 +177,12 @@ The two clean entries show the number and the size of the files and ask first. D
 | **Relative velocity from grid velocity** | Adds the velocity minus the grid velocity as a field |
 | **Co-rotating view** | Shows a turning mesh at rest |
 | **Show resource usage** | Processor and memory load in the title bar |
-| **Customise layout…** | Change the window arrangement |
+| **Customize layout…** | Change the window arrangement |
 | **Focus mode** (F11) | Show only the model |
 
 Views are named by the side that you look from, for example **Front, from +Z**. In a flat case the views that would show nothing are gray. **Fit to the body**, also on a right-click of **Fit**, shows the walls of a case with a large far field. Entries that need a mesh, a result or a graphic are gray until it is there, and their tip says what is missing.
 
-The layouts **Classic**, **Setup**, **Run**, **Results** and **Focus** have the keys Alt+1 to Alt+5, in this order. **Collapse or expand the outline** is Ctrl+B. **Minimised to a tab** (Ctrl+\\) puts the settings sheet away. **Minimised to a chip** (Ctrl+\`) puts the output area away.
+The layouts **Classic**, **Setup**, **Run**, **Results** and **Focus** have the keys Alt+1 to Alt+5, in this order. **Collapse or expand the outline** is Ctrl+B. **Minimized to a tab** (Ctrl+\\) puts the settings sheet away. **Minimized to a chip** (Ctrl+\`) puts the output area away.
 
 **Fluctuating pressure level.** The field appears in the field lists when three things are true: the run is time dependent, **TIME_AVERAGE** is in the volume output, and the pressure is in Pa. The level is 10 log10 of the mean square pressure fluctuation divided by the square of **Reference pressure (Pa)**. The value at the start is 0.00002 Pa. It is a local value and includes the pressure of vortices. It is not far-field sound. SU2 8.6.0 cannot calculate far-field sound.
 
@@ -197,10 +197,10 @@ The layouts **Classic**, **Setup**, **Run**, **Results** and **Focus** have the 
 | Entry | Use |
 |---|---|
 | **Theme** | Follow the system, light or dark |
-| **3D view quality...** | Smoothing and transparency of the 3D view, and the graphics processor SU2Flow uses. On Windows, OK saves the processor in the Windows graphics settings. It applies the next time SU2Flow starts. **System default** puts back what was there before |
-| **Local API...** | Let a program that this build trusts use the window. See section 9 |
-| **Solver Environment** | Where SU2 is: **WSL distribution**, **SU2 program folder**, **Check SU2**, **Save** |
-| **Start program interface (API)…** | Open the API of the open project for a trusted program. See section 9 |
+| **3D view quality…** | Smoothing and transparency of the 3D view, and the graphics processor SU2Flow uses. On Windows, OK saves the processor in the Windows graphics settings. It applies the next time SU2Flow starts. **System default** puts back what was there before |
+| **Local API, on at every start…** | Let a program that this build trusts use the window. The choice is kept. See section 9 |
+| **Solver environment…** | Where SU2 is: **WSL distribution**, **SU2 program folder**, **Check SU2**, **Save** |
+| **Start program API for this session…** | Open the API of the open project for a trusted program, until you stop it. See section 9 |
 
 ### Help
 
@@ -208,14 +208,14 @@ The layouts **Classic**, **Setup**, **Run**, **Results** and **Focus** have the 
 
 ## 4. Mesh check
 
-Choose **Case Tools → Check Mesh**.
+Choose **Case Tools → Check mesh**.
 
 1. Set **Internal face angle threshold** and **Skewness threshold**.
-2. Choose **Run SU2 mesh checks**.
+2. Choose **Run mesh checks**.
 3. Read the table. It also covers cell and boundary orientation, periodic pairs, zone interfaces, actuator disks and folded cells.
 4. Tick **Highlight flagged cells and offer surface export** to see the cells on the model.
 
-**Export table (CSV)...** saves the table. **Record SU2 quality on next run…** asks SU2 to write its own quality values in the next run. They belong to points and differ from the cell values of this table.
+**Export table (CSV)…** saves the table. **Record quality on next run…** asks SU2 to write its own quality values in the next run. They belong to points and differ from the cell values of this table.
 
 SU2 can turn reversed cells itself when `REORIENT_ELEMENTS` is on. The check shows how many it would turn. It does not change the mesh.
 
@@ -278,7 +278,7 @@ There is one card for each configuration, because SU2 has one material per confi
 
 Grey entries do not fit the present case, for example a solid in a fluid zone. SU2Flow gives the reason for each property.
 
-**More imports** holds the single imports, **Fit measured data** and **Save to My library…**. **Manage My library...** opens your own materials. You can import, export, duplicate and delete them.
+**More imports** holds the single imports, **Fit measured data** and **Save to My Library…**. **Manage My Library...** opens your own materials. You can import, export, duplicate and delete them.
 
 SU2 takes constants or polynomials, not tables of temperature and pressure. SU2Flow fits the data and shows the error. It refuses temperatures outside the stored range and an error above your limit. **My Library** does not take cases in US units.
 
@@ -482,7 +482,7 @@ To see pressure and Mach number later, keep a volume file such as `PARAVIEW` in 
 |---|---|
 | **Generate & Run** | Write the configuration, check it and start SU2 |
 | **Run Solver Only** | Run a saved .cfg file as it is. The project does not change |
-| **Continue From Latest Time** | Go on from the last restart |
+| **Continue From Last Result** (**Continue From Latest Time** in a time-dependent case) | Go on from the last restart |
 | **Stop now** | End the run. A steady run first ends its iteration and writes its restart file. Save the project with **File → Save** |
 | **Generate**, **Show**, **Validate** | Under **Configuration tools**: write, show or check the configuration |
 
@@ -511,7 +511,7 @@ The result of a new run loads by itself. Otherwise load a result first. Loading 
 - **New** adds a surface, graphic, report or plot. **Capture** makes an image, a recording or an animation. **Save** keeps a scene.
 - The options bar over the view has the common settings of the graphic. **All...** opens every setting. **Copy settings to...** gives them to another graphic of the same kind.
 - The time bar chooses the time and plays the result. **Follow latest** shows new times while SU2 runs. Plots and reports use the same time.
-- Tools at the view: **Select**, **Probe**, **Charts**, **View**, **Clip plane** and **Display**. **View** has the axis directions, **Isometric**, **Fit**, **Fit to the body**, the background and the colour map. A click on a section plane only selects it. **Move this plane** opens Section.
+- Tools at the view: **Select**, **Probe**, **Charts**, **View**, **Clip plane** and **Display**. **View** has the axis directions, **Isometric**, **Fit**, **Fit to the body**, the background and the color map. A click on a section plane only selects it. **Move this plane** opens Section.
 - **Add note** (type, then click) and **Add dimension line** put text and lengths in the view.
 - The **Look** panel sets opacity, one color and the hidden sides. It acts on the picture at once. The drawing modes of the 3D view (**Points**, **Surface**, **Surface With Edges**, **Wireframe**) also act on the graphics.
 
@@ -548,7 +548,7 @@ Choose **New** and a kind:
 
 | Kind | Shows |
 |---|---|
-| **Contour** | A field as colours on surfaces |
+| **Contour** | A field as colors on surfaces |
 | **Vectors** | Arrows of a vector field. Leave **Scale factor** empty for an automatic size. A number is the length of the arrow, in the length unit of the mesh, for a vector of 1 |
 | **Contour on mid-plane**, **Vectors on mid-plane** | The same on a plane through the middle. |
 | **Streamlines** | Lines that follow the flow |
@@ -563,7 +563,7 @@ Each graphic has tabs:
 
 - **Data**: field, component, surfaces and time.
 - **Levels**, **Glyphs**, **Sampling**, **Seeds**, **Integration** or **Style**: the settings of that kind.
-- **Colour**: colour map, range, logarithmic scale and legend.
+- **Color**: color map, range, logarithmic scale and legend.
 - **Display**: opacity, edges, light and viewports.
 - **Filters**: clip, threshold, warp and contour lines.
 
@@ -675,11 +675,11 @@ The outline has the heading **Optimization** between Solution and Results. When 
 
 ## 9. Scripts and the document API
 
-Choose **Settings → Start program interface (API)…**. The window shows an address on this computer and a token.
+Choose **Settings → Start program API for this session…**. The window shows an address on this computer and a token.
 
 The API is locked. Only a program that this build trusts can use it. The trusted public keys are part of the build, and no setting adds one. This build trusts no program yet, so it refuses every command. A trusted program can do what you can do in the window. It can start and stop runs, open other projects and delete run output.
 
-**Settings → Local API…** is a second server with the same commands and the same lock. It is off by default.
+**Settings → Local API, on at every start…** is a second server with the same commands and the same lock. It is off by default.
 
 How a program gets in:
 

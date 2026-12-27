@@ -114,6 +114,11 @@ class Import:
 
 @qasync.asyncSlot()
 async def browse(w,path=''):
+    if CoreDB().hasMesh():          # before any file or question: a CGNS file cannot replace a mesh
+        if QMessageBox.question(w,'Convert CGNS geometry','A CGNS file needs a new project, one without a mesh. '
+                                'Start a new project now?')==QMessageBox.Yes:
+            w._newProject()
+        return
     if not path:
         path,_=QFileDialog.getOpenFileName(w,'Convert CGNS mesh to a solver mesh (.su2)','','CGNS (*.cgns)')
     if not path:

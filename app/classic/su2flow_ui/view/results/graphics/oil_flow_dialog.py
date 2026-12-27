@@ -92,7 +92,7 @@ class OilFlowDialog(QDialog):
         _gfx.save(self._graphic)
 
         progressDialog = ProgressDialog(self, self.tr('Oil-flow'), openDelay=500)
-        progressDialog.setLabelText(self.tr('Tracing skin friction lines...'))
+        progressDialog.setLabelText(self.tr('Tracing skin friction lines…'))
         progressDialog.open()
         try:
             polyData = await buildOilFlow(self._graphic, self._patch.currentData(),

@@ -128,7 +128,11 @@ class ListEditor(QWidget):
             names = self.session.case.get('USER_SCALAR_NAMES', self.scope).value or ()
             name = names[index] if index < len(names) else 'Scalar'
             return f'{index+1} · {name}'
-        return f"{index+1} · {values[0] or 'New'}"
+        shown = values[0]
+        if self.session.case.table.get(self.key).codec in ('enum_list', 'aligned_list'):
+            from .plain_names import of          # the closed box names an option as its list does
+            shown = of(self.key).get(shown, shown)
+        return f"{index+1} · {shown or 'New'}"
 
     def update_output_warning(self):
         if self.key in ('HISTORY_OUTPUT','SCREEN_OUTPUT'):
@@ -223,7 +227,7 @@ class ListEditor(QWidget):
                 if self.key in OUTPUT_KEYS:
                     self.output_menu(field)
                 elif self.key in MONITORED:
-                    self.name_menu(field,monitored(self.session.case,self.scope),'Choose monitored fields')
+                    self.name_menu(field,monitored(self.session.case,self.scope,self.key),'Choose monitored fields')
                 elif label in MARKER_BOXES:
                     names=mesh_markers(self.session,self.scope if j==0 else 'master')
                     self.name_menu(field,dict.fromkeys(names,''),'Choose a boundary of the mesh')
@@ -249,9 +253,6 @@ class ListEditor(QWidget):
 
     def add_names(self,names):
         """A new entry for each further name chosen in the list window."""
-        width=len(columns(self.session,self.key,self.scope,len(self.rows),()))
-        if width!=1:
-            return
         here=self.index
         self.rows+=[(name,) for name in names if (name,) not in self.rows]
         self.reset(here)
@@ -262,16 +263,21 @@ class ListEditor(QWidget):
         self.labels=self.grid.captions
 
     def output_menu(self,field):
-        from .output_choices import suggestions
+        from .output_choices import named,suggestions
         label=self.key.split('_')[0].lower()
-        self.name_menu(field,suggestions(self.session.case,self.scope,self.key),
+        offered=suggestions(self.session.case,self.scope,self.key)
+        if self.key!='VOLUME_OUTPUT':
+            offered=named(self.session.case,self.scope,offered)
+        self.name_menu(field,offered,
                        f'Suggest a {label} output field or group')
 
     def name_menu(self,field,choices,title):
         """An arrow in the box that opens the list window with the names of this case. Typing stays possible."""
         from .name_picker import offer
         self.known[field]=choices
-        offer(field,choices,title,more=self.add_names)
+        # Several names can only become several entries where an entry is one box.
+        single=len(columns(self.session,self.key,self.scope,len(self.rows),()))==1
+        offer(field,choices,title,more=self.add_names if single else None)
 
     def caption(self, label):
         return label.removesuffix(' source') if self.key == 'USER_SOURCE_NAMES' else label

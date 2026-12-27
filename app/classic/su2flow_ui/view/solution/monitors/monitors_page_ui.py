@@ -17,7 +17,7 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QPalette, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel,
     QListWidget, QListWidgetItem, QPushButton, QSizePolicy,
-    QSpacerItem, QToolButton, QVBoxLayout, QWidget)
+    QSpacerItem, QVBoxLayout, QWidget)
 
 class Ui_MonitorsPage(object):
     def setupUi(self, MonitorsPage):
@@ -53,7 +53,7 @@ class Ui_MonitorsPage(object):
 
         self.horizontalLayout_4.addItem(self.horizontalSpacer)
 
-        self.add = QToolButton(self.widget)
+        self.add = QPushButton(self.widget)
         self.add.setObjectName(u"add")
         sizePolicy = QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         sizePolicy.setHorizontalStretch(75)
@@ -62,7 +62,6 @@ class Ui_MonitorsPage(object):
         self.add.setSizePolicy(sizePolicy)
         self.add.setMinimumSize(QSize(75, 24))
         self.add.setMaximumSize(QSize(75, 24))
-        self.add.setPopupMode(QToolButton.InstantPopup)
 
         self.horizontalLayout_4.addWidget(self.add)
 

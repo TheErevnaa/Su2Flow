@@ -227,11 +227,11 @@ class WindowCommandHost:
                 return restore
 
             async def select():
-                elsewhere = await asyncio.to_thread(recovery.openElsewhere, projectPath)
+                refused = await asyncio.to_thread(recovery.openRefusal, projectPath)
                 if not await mw.offerRestore(w, projectPath, ask=answer, askUnsaved=unsaved):
-                    reason['text'] = 'open_elsewhere' if elsewhere else reason['text'] or 'restore_declined'
-                    if elsewhere:
-                        self.takesError('Project Open Error', recovery.openElsewhereText(projectPath))
+                    reason['text'] = refused[0] if refused else reason['text'] or 'restore_declined'
+                    if refused:
+                        self.takesError('Project Open Error', refused[1])
                     return False
                 mw.app.pending_project_path = projectPath
                 mw.app.pending_new_project = False
@@ -414,7 +414,7 @@ class WindowCommandHost:
         themeManager.setTheme(Theme(theme))
         menu = getattr(w, '_themeMenu', None)
         if menu is not None:     # the menu's radio follows, as a click on it would
-            labels = {'system': w.tr('Follow System'), 'light': w.tr('Light'), 'dark': w.tr('Dark')}
+            labels = {'system': w.tr('Follow system'), 'light': w.tr('Light'), 'dark': w.tr('Dark')}
             for action in menu.actions():
                 if action.text() == labels[theme]:
                     action.setChecked(True)

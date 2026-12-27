@@ -35,6 +35,7 @@ class CollapsibleGroup(QWidget):
         self._toggle.setObjectName(f'{object_name}_toggle')
         self._toggle.setText(title)
         self._toggle.setCheckable(True)
+        self._toggle.setProperty('foldHeading', True)    # the theme: open headings look like closed ones
         self._toggle.setProperty('focusRing', True)      # reached with Tab: the same frame as the boxes
         self._toggle.setChecked(False)
         self._toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)

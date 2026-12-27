@@ -77,10 +77,10 @@ def regroup(dialog) -> QTabWidget | None:
         (tr('Range'), (
             (tr('Scale range'), (x.rescaleVisible, x.lockRange, x.centre,
                                  x.histogram)),
-            (tr('Out-of-range colours'), (d._belowColor, d._aboveColor,
+            (tr('Out-of-range colors'), (d._belowColor, d._aboveColor,
                                           d._useAboveRangeColor)),
         )),
-        (tr('Colour map'), (
+        (tr('Color map'), (
             (tr('Map'), (d._quickPreset, x.reverse, d._logScale, d._banded, x.opacity,
                          x.nanPair)),
             (tr('Control points'), (x.usePoints, x.points, x.pointButtons,

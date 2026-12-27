@@ -288,7 +288,7 @@ def restoreCamera(camera, data) -> None:
     from su2flow_ui.base.render.scene import SceneManager
     stand = SimpleNamespace(GetActiveCamera=lambda: camera, ResetCameraClippingRange=lambda: None,
                             GetRenderWindow=lambda: None)
-    SceneManager.restoreCamera(SimpleNamespace(_renderer=stand, renderer=lambda: stand), data)
+    SceneManager.restoreCamera(SimpleNamespace(_renderer=stand, renderer=lambda: stand, _aspect=lambda: 0.0), data)
 
 
 _FILTERS = ('clip.shape', 'thresh.field', 'warp.mode', 'contour.mode')

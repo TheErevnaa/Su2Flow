@@ -595,6 +595,11 @@ def _turbulent_ratio(get,kind,values):
     return 'The viscosity ratio is 0. The solver divides by it.' if len(values)==2 and values[1]==0 else ''
 
 
+def _turbulent_intensity(get,kind,values):
+    return (f'Turbulence intensity {values[0]:g} is above 1. It is a share: 0.05 stands for 5 %.',0) \
+        if len(values)==2 and values[0]>1 else ''
+
+
 def _turbulent_count(get,kind,values):
     need={'SST':2,'SA':1}.get(get('KIND_TURB_MODEL'))
     return f"{len(values)} values. {get('KIND_TURB_MODEL')} needs {need}." if need and len(values)!=need else ''
@@ -841,6 +846,10 @@ RELATIONS=(
              _records('MARKER_INLET_TURBULENT',lambda get:get('SOLVER') in ('RANS','INC_RANS') and get('KIND_TURB_MODEL')=='SST'
                       and not get.yes('SPECIFIED_INLET_PROFILE'),_turbulent_ratio),
              'viscosity ratio not 0',single=True,condition='SST without an inlet profile file'),
+    Relation('MARKER_INLET_TURBULENT','CConfig.cpp 1552',
+             _records('MARKER_INLET_TURBULENT',lambda get:get('SOLVER') in ('RANS','INC_RANS') and get('KIND_TURB_MODEL')=='SST'
+                      and not get.yes('SPECIFIED_INLET_PROFILE'),_turbulent_intensity),
+             'intensity ≤ 1',ADVISED,True,condition='SST without an inlet profile file'),
     Relation('MARKER_INLET_TURBULENT','CConfig.cpp 5980-5989',
              _records('MARKER_INLET_TURBULENT',_is('KIND_TURB_MODEL','SST','SA'),_turbulent_count),
              'two values for SST, one for SA',condition='SST or SA'),

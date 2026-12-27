@@ -29,7 +29,7 @@ def add_button(group, form, scope, key):
     models = [m for m in transfer.available(group.document.session, scope) if m in FIRST.get(key, ())]
     if not models or not entries():
         return None
-    button = QPushButton('Import from My library…')
+    button = QPushButton('Import from My Library…')
     button.setObjectName('su2_import_user_'+key)
     button.clicked.connect(lambda: open_import(group, scope, models[0]))
     form.addRow(button)
@@ -49,7 +49,7 @@ def open_import(group, scope, model=None):
 
 class UserImport(_Transfer):
     def __init__(self, parent, document, scope, model=None):
-        super().__init__(parent, document, scope, 'My library', ['Setting', 'Value', 'Unit'])
+        super().__init__(parent, document, scope, 'My Library', ['Setting', 'Value', 'Unit'])
         self.ready = False
         self.saved = {r['model']: r for r in transfer.saved(self.session.case, scope)[0]}
         names = transfer.available(self.session, scope)

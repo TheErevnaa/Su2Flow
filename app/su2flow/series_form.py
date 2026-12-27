@@ -5,13 +5,13 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout
 
 from . import design_series, target_names
 from .boundary_names import shown
-from .design_variables import rename, schema
+from .design_variables import rename, schema, unchanged_value, value_label
 from .setting_combo import SearchCombo
 
 
 class SeriesDialog(QDialog):
     def __init__(self, records):
-        from .desktop_design import MarkerInputs
+        from .desktop_design import MarkerInputs, side_choices
         super().__init__(records)
         self.host = records
         self.scope = records.scope.currentData()
@@ -27,12 +27,17 @@ class SeriesDialog(QDialog):
         scroll.setWidget(body)
         layout.addWidget(scroll, 1)
         self.side = QComboBox()
-        self.side.addItems(['optimizer', 'solver', 'both'])
-        self.form.addRow('Used by', self.side)
+        for words, side in side_choices('DesignVariable') + [('Both', 'both')]:
+            self.side.addItem(words, side)
+        self.side.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.side.setMinimumContentsLength(10)
+        self.form.addRow('Used for', self.side)
         self.kind = SearchCombo()
         self.kind.setMinimumContentsLength(8)
         self.form.addRow('Kind', self.kind)
-        self.markers = MarkerInputs([], records.session.case.table.get('DV_MARKER'))
+        from .page_hints import mesh_markers
+        self.markers = MarkerInputs([], records.session.case.table.get('DV_MARKER'),
+                                    mesh_markers(records.session, 'master'))
         self.form.addRow('Boundaries', self.markers)
         self.first_row = self.form.rowCount()
         self.boxes, self.rows = {}, []
@@ -48,15 +53,25 @@ class SeriesDialog(QDialog):
         buttons.accepted.connect(self.commit)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
-        self.side.currentTextChanged.connect(self.kinds)
+        self.side.currentIndexChanged.connect(self.kinds)
+        self.markers.rowsChanged.connect(self.watch_markers)
+        self.watch_markers()
         self.kind.editTextChanged.connect(self.parameters)
         for box in (self.scale, self.value):
             box.textChanged.connect(self.read)
         self.kinds()
         self.kind.setEditText('HICKS_HENNE')
 
+    def watch_markers(self):
+        for box in self.markers.rows:
+            if not box.property('counted'):
+                box.setProperty('counted', True)
+                box.textChanged.connect(self.read)
+        if hasattr(self, 'kind'):
+            self.read()
+
     def kinds(self, *_):
-        side = self.side.currentText()
+        side = self.side.currentData()
         previous = self.kind.currentText()
         names = design_series.kinds(side)
         self.kind.blockSignals(True)
@@ -83,7 +98,10 @@ class SeriesDialog(QDialog):
             self.form.removeRow(box)
         self.boxes, self.rows = {}, []
         name = self.kind.currentText().strip()
-        side = self.side.currentText()
+        side = self.side.currentData()
+        self.form.labelForField(self.value).setText(value_label(name))
+        written = self.host.session.case.get('DV_VALUE', self.scope).value
+        self.value.setPlaceholderText(f'{unchanged_value(name):g}' if written else '')
         if name not in design_series.kinds(side):
             self.read()
             return
@@ -137,9 +155,12 @@ class SeriesDialog(QDialog):
         return result
 
     def plan(self):
-        side = self.side.currentText()
+        side = self.side.currentData()
+        markers = self.markers.values()
+        if side != 'solver' and not markers:
+            raise ValueError('Enter a boundary under Boundaries.')
         return self.host.session.design_series(
-            side, self.kind.currentText().strip(), self.values(), self.markers.values(),
+            side, self.kind.currentText().strip(), self.values(), markers,
             self.scale.text().strip() if side != 'solver' else 1.0,
             self.value.text().strip() if side != 'optimizer' else None, self.scope)
 

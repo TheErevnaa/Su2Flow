@@ -94,7 +94,7 @@ class ChartPropertiesPanel(QScrollArea):
         self.colour = ColourField('#1f77b4', name='chartSeriesColour')
         self.colour.colourChanged.connect(
             lambda colour: self._setSeries(color=colour.name()))
-        form.addRow(self.tr('Colour'), self.colour)
+        form.addRow(self.tr('Color'), self.colour)
         self.width = QSpinBox()
         self.width.setObjectName('chartSeriesWidth')
         self.width.setRange(1, 12)

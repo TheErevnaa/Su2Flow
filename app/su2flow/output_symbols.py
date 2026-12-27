@@ -31,7 +31,8 @@ def contexts(case,scope,dimension=None):
                 names.add('VELOCITY_Z')
         scalar=value('KIND_SCALAR_MODEL')
         initial=value('SPECIES_INIT') if scalar=='SPECIES_TRANSPORT' else None
-        result.append(dict(scope=target,solver=solver,primitives=sorted(names),
+        name=('' if not case.zone_scopes() else 'Whole case' if target=='master' else case.zone_filename(target))
+        result.append(dict(scope=target,name=name,solver=solver,primitives=sorted(names),
                            math_problem=value('MATH_PROBLEM'),
                            dimension=dimension,adjoint=value('MATH_PROBLEM')!='DIRECT',
                            turbulence=value('KIND_TURB_MODEL'),radiation=value('RADIATION_MODEL'),
@@ -148,6 +149,12 @@ def _history(prefix,op,profile,refs,custom):
     return notes
 
 
+def _where(profile):
+    """' in zone / SOLVER', with the zone as the zone list names it. Nothing for a case with one zone."""
+    name=profile.get('name',profile['scope'])
+    return f" in {name} / {profile['solver']}" if name else ''
+
+
 def objective_notes(case,scope):
     """CUSTOM_OBJFUNC reads history fields too. COutput.cpp stops on a name it does not have."""
     refs=symbols(str(case.get('CUSTOM_OBJFUNC',scope).value or '0').strip(" '\""),{})
@@ -156,7 +163,7 @@ def objective_notes(case,scope):
     notes=[]
     for profile in contexts(case,scope):
         try:
-            notes+=_history(f"The objective formula in {profile['scope']} / {profile['solver']}",'',profile,refs,custom)
+            notes+=_history('The objective formula'+_where(profile),'',profile,refs,custom)
         except ValueError as exc:
             notes.append(str(exc))
     return notes
@@ -185,7 +192,7 @@ def check(rows,profiles):
             warnings.append(f'{name} uses a probe through a macro. The value can lag by one inner iteration.')
         for profile in profiles:
             solver=profile['solver']
-            prefix=f"Output {i} ({name}) in {profile['scope']} / {solver}"
+            prefix=f"Output {i} ({name})"+_where(profile)
             if profile['adjoint']:
                 warnings.append(f'{prefix} needs separate primal and adjoint history checks.')
                 phases=_PHASES.get(solver)

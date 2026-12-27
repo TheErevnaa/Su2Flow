@@ -256,7 +256,7 @@ class ViewportTools(QObject):
                 target = background
             elif key.startswith('colormap.'):
                 if colormap is None:
-                    colormap = QMenu(self.tr('Colour map'), menu)
+                    colormap = QMenu(self.tr('Color map'), menu)
                     menu.addMenu(colormap)
                     colormap.setObjectName('shell.view.colormap')
                 target = colormap
@@ -266,7 +266,7 @@ class ViewportTools(QObject):
             a.setObjectName(f'shell.view.{key}')
             a.triggered.connect(lambda _c=False, s=slot, v=arg: self.viewSetting(s, v))
             self._viewSettingActions[key] = a
-        log = colormap.addAction(self.tr('Log-scale colour map'))
+        log = colormap.addAction(self.tr('Log-scale color map'))
         log.setObjectName('shell.view.colormap.log')
         log.setCheckable(True)
         log.toggled.connect(lambda on: self.viewSetting('_toggleLogColormap', bool(on)))
@@ -1247,6 +1247,8 @@ class ViewportCommandHost:
         if name not in views:
             raise NotFound(f'no view named {name!r}', name=name, views=sorted(views))
         canvas._sceneManager.restoreCamera(views[name])
+        from su2flow_ui.view.results.graphics.scene_tools import keepProjection
+        keepProjection(canvas._graphic, canvas._sceneManager)
         canvas._view.refresh()
         return self.camera()
 

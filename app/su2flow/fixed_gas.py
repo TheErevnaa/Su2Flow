@@ -1,6 +1,8 @@
 """STANDARD_AIR has its own gas values. Their boxes show what SU2 uses and cannot be changed."""
 from PySide6.QtWidgets import QFormLayout, QLabel, QLineEdit
 
+from su2flow_ui.view.theming import status_colors
+
 from .fluid_models import standard_air
 
 
@@ -17,6 +19,7 @@ def lock(body, case, scope):
         if held.is_set and held.value != fixed[key]:
             ignored.append(f'the {names[key]} {held.value:g}')
         box.setText(f'{fixed[key]:g}')
+        box.setStyleSheet(f'color: {status_colors.muted()};')    # grey, as every number the file does not give
         box.setEnabled(False)
     text = 'Fixed for standard air. Choose ideal gas to change them.'
     if ignored:

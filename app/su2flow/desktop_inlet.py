@@ -19,7 +19,7 @@ class InletDialog(QDialog):
         layout=QVBoxLayout(self)
         layout.setContentsMargins(6,11,6,11)
         layout.addWidget(QLabel('Select values to override during a direct run. Unchecked values use the '
-                                'numeric inlet settings. Use x, y, z in metres and t in seconds.',wordWrap=True))
+                                'numeric inlet settings. Use x, y, z in meters and t in seconds.',wordWrap=True))
         data=self.session.inlet_formulas()
         self.scroll=scroll=QScrollArea()
         scroll.setWidgetResizable(True)

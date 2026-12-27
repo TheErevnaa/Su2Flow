@@ -144,7 +144,7 @@ def _html(doc, qdoc):
                 t = b.table
                 # One line between cells. The SU2 name of a setting is small beside its plain name.
                 small = [x == 'Option' for x in t.headers]
-                h.append('<table border="1" cellspacing="0" cellpadding="3" width="100%" '
+                h.append('<table border="1" cellspacing="0" cellpadding="3" width="99%" '
                          'style="border-collapse: collapse"><tr>'
                          + ''.join(f'<th align="left">{e(str(x))}</th>' for x in t.headers) + '</tr>')
                 for r in t.rows:

@@ -933,11 +933,13 @@ def oilflowTrace(view, params):
 # all-times colour range: one time's share
 # =========================================================================== #
 def _magnitudeRange(values: np.ndarray):
-    """``|v|`` with invalid values 0.0 (the calculator's rule, core_utils.util.magnitudeRange)."""
+    """``|v|`` over the points where it is finite (core_utils.util.magnitudeRange)."""
     values = values.reshape(len(values), -1).astype(np.float64, copy=False)
     with np.errstate(invalid='ignore', over='ignore'):
         magnitude = np.sqrt(np.einsum('ij,ij->i', values, values))
-    magnitude[~np.isfinite(magnitude)] = 0.0
+    magnitude = magnitude[np.isfinite(magnitude)]
+    if not magnitude.size:
+        return math.nan, math.nan
     return float(magnitude.min()), float(magnitude.max())
 
 
@@ -945,6 +947,7 @@ def graphicRange(mesh, field: str, vector: bool, component, points: bool):
     """The graphic's field range on one grid, as ``all_times_range.meshRange``
     computed it (core_utils.util getScalarRange / getVectorRange)."""
     from vtkmodules.util.numpy_support import vtk_to_numpy
+    from su2flow_ui.core_utils.util import finiteRange
     if mesh is None:
         return math.nan, math.nan
     data = mesh.GetPointData() if points else mesh.GetCellData()
@@ -956,11 +959,11 @@ def graphicRange(mesh, field: str, vector: bool, component, points: bool):
             if array.GetNumberOfTuples() == 0:
                 return math.nan, math.nan
             return _magnitudeRange(vtk_to_numpy(array))
-        return tuple(array.GetRange(int(component)))
+        return tuple(finiteRange(array, int(component)))
     array = data.GetScalars(field)
     if not array:
         return math.nan, math.nan
-    return tuple(array.GetRange())
+    return tuple(finiteRange(array))
 
 
 @volume_op('range.alltimes')

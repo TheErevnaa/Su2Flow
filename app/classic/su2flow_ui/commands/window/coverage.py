@@ -65,7 +65,7 @@ COVERS['window.theme.set'] = COVERS['window.theme.set'] + [
 # T6-B (2026-11-21): Settings > Local API... (S5-6, main_window.py tail) only opens the Local API dialog, whose
 # one control is the on/off switch the owner kept for people only (FF-0290, 2026-11-20): an API client must
 # not reach the switch that cuts off its own connection, so no operation opens it either.
-NOT_COVERED['s:su2flow_ui/view/main_window/main_window.py:<module>:action:Local API...'] = (
+NOT_COVERED['s:su2flow_ui/view/main_window/main_window.py:<module>:action:Local API, on at every start…'] = (
     'person only (FF-0290, owner 2026-11-20): opens the Local API dialog and holds no value; the dialog has one '
     'control, the person-only on/off switch, which no operation exposes')
 

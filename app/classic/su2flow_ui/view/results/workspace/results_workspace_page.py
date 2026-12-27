@@ -226,7 +226,7 @@ class _InfoPanel(QWidget):
         self._detail = QLabel('')
         self._detail.setWordWrap(True)
         self._detail.setTextFormat(Qt.TextFormat.RichText)
-        self._open = QPushButton(self.tr('Open...'))
+        self._open = QPushButton(self.tr('Open…'))
         self._open.setObjectName('infoPanelOpen')
         self._open.clicked.connect(self._emitOpen)
         self._open.hide()
@@ -268,7 +268,7 @@ class _InfoPanel(QWidget):
         self._detail.setText(
             '<br>'.join(f'<b>{label}:</b> {value}' for label, value in rows))
         if ref.category in self._LAUNCHABLE:
-            self._open.setText(self.tr('Open {0}...').format(ref.title))
+            self._open.setText(self.tr('Open {0}…').format(ref.title))
             self._open.show()
             self._hint.hide()
         else:
@@ -309,13 +309,13 @@ class GraphicsObjectPanel(QWidget):
         self._add = QPushButton(self.tr('Add To Active Window'))
         self._add.setObjectName('add')
         self._add.clicked.connect(lambda: self._emit(self.addRequested))
-        self._edit = QPushButton(self.tr('Edit Graphic...'))
+        self._edit = QPushButton(self.tr('Edit Graphic…'))
         self._edit.setObjectName('graphicEdit')
         self._edit.clicked.connect(lambda: self._emit(self.editRequested))
         self._delete = QPushButton(self.tr('Delete Graphic'))
         self._delete.setObjectName('graphicDelete')
         self._delete.clicked.connect(lambda: self._emit(self.deleteRequested))
-        self._settings = QPushButton(self.tr('Advanced Settings...'))
+        self._settings = QPushButton(self.tr('Advanced Settings…'))
         self._settings.setObjectName('settings')
         self._settings.clicked.connect(lambda: self._emit(self.settingsRequested))
         layout.addWidget(self._title)
@@ -347,7 +347,7 @@ class GraphicsObjectPanel(QWidget):
         for scheme in ColormapScheme:
             self._colormap.addItem(colormapName.get(scheme, scheme.name), scheme)
         self._colormap.currentIndexChanged.connect(self._onContourChanged)
-        contourForm.addRow(self.tr('Colour map'), self._colormap)
+        contourForm.addRow(self.tr('Color map'), self._colormap)
         self._legendTitle = QLineEdit()
         self._legendTitle.setObjectName('legendTitle')
         self._legendTitle.editingFinished.connect(self._onContourChanged)
@@ -430,7 +430,7 @@ class GraphicsObjectPanel(QWidget):
         self._vectorColorBy.setObjectName('vectorColorBy')
         self._vectorColorBy.setPlaceholderText(self.tr("empty = active field, fixed = solid"))
         self._vectorColorBy.editingFinished.connect(self._onVectorChanged)
-        vectorForm.addRow(self.tr('Colour by'), self._vectorColorBy)
+        vectorForm.addRow(self.tr('Color by'), self._vectorColorBy)
         self._vectorClampMin = ExactSpinBox()
         self._vectorClampMin.setObjectName('vectorClampMin')
         self._vectorClampMin.setRange(0.0, 1e12)
@@ -500,6 +500,8 @@ class GraphicsObjectPanel(QWidget):
         pathForm.addRow(self.tr('Arrow spacing'), self._pathArrowSpacing)
         self._direction = QComboBox()
         self._direction.setObjectName('direction')
+        self._direction.setProperty('keepChoice', True)    # the row goes under its label instead
+        self._direction.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self._direction.addItem(self.tr('Forward'), 'forward')
         self._direction.addItem(self.tr('Backward'), 'backward')
         self._direction.addItem(self.tr('Forward and backward'), 'both')
@@ -857,7 +859,7 @@ class SurfacePanel(QWidget):
         self._summary = QLabel('')
         self._summary.setWordWrap(True)
         self._summary.setTextFormat(Qt.TextFormat.RichText)
-        self._edit = QPushButton(self.tr('Edit Surface...'))
+        self._edit = QPushButton(self.tr('Edit Surface…'))
         self._edit.setObjectName('surfaceEdit')
         self._edit.clicked.connect(lambda: self._emit(self.editRequested))
         self._delete = QPushButton(self.tr('Delete Surface'))
@@ -1286,7 +1288,7 @@ class ResultsWorkspacePage(ContentPage):
         treeLayout.setSpacing(4)
         self._treeFilter = QLineEdit()
         self._treeFilter.setObjectName('treeFilter')
-        self._treeFilter.setPlaceholderText(self.tr('Filter objects...'))
+        self._treeFilter.setPlaceholderText(self.tr('Filter objects…'))
         treeLayout.addWidget(self._treeFilter)
         tree_filter.addLine(self, treeLayout)
         self._tree = ResultsTree()
@@ -1603,7 +1605,7 @@ class ResultsWorkspacePage(ContentPage):
         graphicsMenu = QMenu(self._newGraphicButton)
         for label, preset in (
                 (self.tr('Mesh Display'), 'mesh'),
-                (self.tr('Custom...'), 'custom')):
+                (self.tr('Custom…'), 'custom')):
             graphicsMenu.addAction(label, lambda checked=False, k=preset: self._queueNewGraphic(k)).setData(preset)
         from .graphic_custom import gateDataEntries; gateDataEntries(graphicsMenu)  # OLD-P3-D3 (FA-A47-2 gate)
         self._newGraphicButton.setMenu(graphicsMenu)
@@ -1626,7 +1628,7 @@ class ResultsWorkspacePage(ContentPage):
             if kind == 'functionObject':
                 continue
             reportMenu.addAction(
-                self.tr('New {0} Definition...').format(title),
+                self.tr('New {0} Definition…').format(title),
                 lambda checked=False, k=kind: self._newReportDefinition(k))
         self._reportButton.setMenu(reportMenu)
         row.addWidget(self._reportButton)
@@ -1646,7 +1648,7 @@ class ResultsWorkspacePage(ContentPage):
         plotMenu.addSeparator()
         for title, kind in _PLOT_TYPES:
             plotMenu.addAction(
-                self.tr('New {0} Definition...').format(title),
+                self.tr('New {0} Definition…').format(title),
                 lambda checked=False, k=kind: self._newPlotDefinition(k))
         self._plotButton.setMenu(plotMenu)
         row.addWidget(self._plotButton)
@@ -1930,7 +1932,7 @@ class ResultsWorkspacePage(ContentPage):
         # Report / Plot launchable actions (open the existing dialogs/widgets).
         self._tree.addObject(ResultsObjectRef(
             category=ResultsCategory.REPORTS,
-            title=self.tr('New Report...'),
+            title=self.tr('New Report…'),
             kind='newReport',
             uid=_stableUid('report-action', 'newReport'),
             checkable=False))
@@ -2471,9 +2473,9 @@ class ResultsWorkspacePage(ContentPage):
                            lambda: self._open(ref))
             menu.addAction(self.tr('Add To > Active Window'),
                            lambda: self._addToActiveWindow(ref))
-            menu.addAction(self.tr('Add To > Scene...'),
+            menu.addAction(self.tr('Add To > Scene…'),
                            lambda: self._addGraphicToScene(ref.owner_uid))
-            menu.addAction(self.tr('Edit graphic...'),
+            menu.addAction(self.tr('Edit graphic…'),
                            lambda: self._editGraphic(ref.owner_uid))
             # Duplicate is in the common block above;
             # one entry, not two
@@ -2521,7 +2523,7 @@ class ResultsWorkspacePage(ContentPage):
             menu.addAction(self.tr('Open'), lambda: self._open(ref))
             menu.addAction(self.tr('Show in Folder'),
                            lambda: self._showMediaInFolder(ref.payload))
-            menu.addAction(self.tr('Rename...'),
+            menu.addAction(self.tr('Rename…'),
                            lambda: self._renameMedia(ref.payload))
             menu.addSeparator()
             menu.addAction(self.tr('Delete'),
@@ -2533,18 +2535,18 @@ class ResultsWorkspacePage(ContentPage):
             return
         elif item is self._tree._categoryItems.get(ResultsCategory.SCENES):
             menu = QMenu(self)
-            menu.addAction(self.tr('Save Active Window as Scene...'),
+            menu.addAction(self.tr('Save Active Window as Scene…'),
                            self._saveActiveWindowAsScene)
             menu.exec(globalPos)
         elif item is self._tree._categoryItems.get(ResultsCategory.DISPLAY_STATES):
             menu = QMenu(self)
-            menu.addAction(self.tr('Save Current Display State...'),
+            menu.addAction(self.tr('Save Current Display State…'),
                            self._saveCurrentDisplayState)
             menu.exec(globalPos)
         elif item is self._tree._categoryItems.get(ResultsCategory.PLOTS):
             menu = QMenu(self)
             for title, kind in _PLOT_TYPES:
-                menu.addAction(self.tr('New {0} Plot Definition...').format(title),
+                menu.addAction(self.tr('New {0} Plot Definition…').format(title),
                                lambda _checked=False, k=kind: self._newPlotDefinition(k))
             menu.exec(globalPos)
         elif item is self._tree._categoryItems.get(ResultsCategory.REPORTS):
@@ -2552,7 +2554,7 @@ class ResultsWorkspacePage(ContentPage):
             for title, kind in _REPORT_TYPES:
                 if kind == 'functionObject':
                     continue
-                menu.addAction(self.tr('New {0} Report Definition...').format(title),
+                menu.addAction(self.tr('New {0} Report Definition…').format(title),
                                lambda _checked=False, k=kind: self._newReportDefinition(k))
             menu.exec(globalPos)
         else:
@@ -2561,7 +2563,7 @@ class ResultsWorkspacePage(ContentPage):
                         and groupItem is item):
                     from .quick_graphic import addPatchMenu   # GH R4A T8
                     menu = QMenu(self)
-                    menu.addAction(self.tr('New boundary surface...'),
+                    menu.addAction(self.tr('New boundary surface…'),
                                    lambda: self._addSurface('boundary'))
                     addPatchMenu(menu, self)
                     menu.exec(globalPos)
@@ -2574,7 +2576,7 @@ class ResultsWorkspacePage(ContentPage):
                         self._moreGraphicsMenu().exec(globalPos)
                     elif preset is not None:
                         menu = QMenu(self)
-                        menu.addAction(self.tr('New...'),
+                        menu.addAction(self.tr('New…'),
                                        lambda _checked=False, k=preset:
                                        self._queueNewGraphic(k))
                         menu.exec(globalPos)
@@ -3460,19 +3462,19 @@ class ResultsWorkspacePage(ContentPage):
                 menu.addAction(self.tr('Fit'), inner.fitCamera)
             if hasattr(view, '_saveNamedView'):
                 menu.addSeparator()
-                menu.addAction(self.tr('Save View...'), view._saveNamedView)
-                menu.addAction(self.tr('Restore View...'), view._restoreNamedView)
+                menu.addAction(self.tr('Save View…'), view._saveNamedView)
+                menu.addAction(self.tr('Restore View…'), view._restoreNamedView)
         elif kind == 'background' and hasattr(view, '_setBackground'):
             from su2flow_ui.view.results.graphics import scene_tools
             for label, preset in ((self.tr('Default'), 'default'),
                                   (self.tr('White paper'), 'white-paper')):
                 menu.addAction(label, lambda _c=False, pr=preset: scene_tools.setBackgroundStyle(view, pr))
         elif kind == 'colormap' and hasattr(view, '_importColormap'):
-            menu.addAction(self.tr('Import ParaView Colour Map (.json)...'), view._importColormap)
+            menu.addAction(self.tr('Import ParaView Color Map (.json)…'), view._importColormap)
             graphic = getattr(view, '_graphic', None)
             if graphic is not None and hasattr(view, '_toggleLogColormap'):
                 from su2flow_ui.base.graphic import props_xml
-                log = menu.addAction(self.tr('Log-scale Colour Map'))
+                log = menu.addAction(self.tr('Log-scale Color Map'))
                 log.setCheckable(True)
                 log.setChecked(props_xml.getBool(
                     getattr(graphic, 'renderOptions', {}) or {}, 'colormap.log'))
@@ -3506,10 +3508,10 @@ class ResultsWorkspacePage(ContentPage):
         menu = QMenu(self)
         if item is items.get(ResultsCategory.SURFACES):
             for label, kind in SCAFFOLD_MENU:
-                menu.addAction(self.tr('New {0}...').format(label),
+                menu.addAction(self.tr('New {0}…').format(label),
                                lambda _c=False, k=kind: self._addSurface(k))
         elif item is items.get(ResultsCategory.IMAGES):
-            menu.addAction(self.tr('Take Screenshot...'), self._takeScreenshot)
+            menu.addAction(self.tr('Take Screenshot…'), self._takeScreenshot)
             menu.addAction(_recordWord(self, self.tr('Start/Stop Recording')), self._toggleRecording)
         elif item is items.get(ResultsCategory.ANIMATIONS):
             for title, kind in _ANIMATION_TYPES:
@@ -3953,7 +3955,7 @@ def _p4SurfContextMenu(self, scaffold, ref=None):
     menu = QMenu(self)
     if ref is not None:
         self._commonActions(menu, ref); _dropCommonDuplicate(self, menu)   # FA-A49-5: Show / Hide like every item menu
-    menu.addAction(self.tr('Edit...'), lambda: self._editScaffold(scaffold)) \
+    menu.addAction(self.tr('Edit…'), lambda: self._editScaffold(scaffold)) \
         .setObjectName('results.surface.edit')
     menu.addAction(self.tr('Duplicate'), lambda: self._duplicateSurface(scaffold)) \
         .setObjectName('results.surface.duplicate')
@@ -4948,8 +4950,8 @@ def _openViewSettingToolCommand(self, kind):
                 self, 'viewport.camera.fit', {}, inner.fitCamera))
         if hasattr(view, '_saveNamedView'):
             menu.addSeparator()
-            menu.addAction(self.tr('Save View...'), view._saveNamedView)
-            menu.addAction(self.tr('Restore View...'), view._restoreNamedView)
+            menu.addAction(self.tr('Save View…'), view._saveNamedView)
+            menu.addAction(self.tr('Restore View…'), view._restoreNamedView)
     elif kind == 'background' and hasattr(view, '_setBackground'):
         from su2flow_ui.view.results.graphics import scene_tools
         for label, preset in ((self.tr('Default'), 'default'),
@@ -4958,11 +4960,11 @@ def _openViewSettingToolCommand(self, kind):
                 self, view, 'viewport.background.preset.set', {'preset': pr, 'clear_custom_colours': True},
                 lambda: scene_tools.setBackgroundStyle(view, pr)))
     elif kind == 'colormap' and hasattr(view, '_importColormap'):
-        menu.addAction(self.tr('Import ParaView Colour Map (.json)...'), view._importColormap)
+        menu.addAction(self.tr('Import ParaView Color Map (.json)…'), view._importColormap)
         graphic = getattr(view, '_graphic', None)
         if graphic is not None and hasattr(view, '_toggleLogColormap'):
             from su2flow_ui.base.graphic import props_xml
-            log = menu.addAction(self.tr('Log-scale Colour Map'))
+            log = menu.addAction(self.tr('Log-scale Color Map'))
             log.setCheckable(True)
             log.setChecked(props_xml.getBool(
                 getattr(graphic, 'renderOptions', {}) or {}, 'colormap.log'))
@@ -5231,8 +5233,8 @@ def _viewSettingEntries(page, view, kind) -> list:
                                                                     inner.fitCamera), None))
         if hasattr(view, '_saveNamedView'):
             out.append(None)
-            out.append(('save_view', page.tr('Save View...'), view._saveNamedView, None))
-            out.append(('restore_view', page.tr('Restore View...'), view._restoreNamedView, None))
+            out.append(('save_view', page.tr('Save View…'), view._saveNamedView, None))
+            out.append(('restore_view', page.tr('Restore View…'), view._restoreNamedView, None))
     elif kind == 'background' and hasattr(view, '_setBackground'):
         from su2flow_ui.view.results.graphics import scene_tools
         for label, preset in ((page.tr('Default'), 'default'), (page.tr('White paper'), 'white-paper')):
@@ -5240,12 +5242,12 @@ def _viewSettingEntries(page, view, kind) -> list:
                 page, view, 'viewport.background.preset.set', {'preset': pr, 'clear_custom_colours': True},
                 lambda: scene_tools.setBackgroundStyle(view, pr)), None))
     elif kind == 'colormap' and hasattr(view, '_importColormap'):
-        out.append(('import_colormap', page.tr('Import ParaView Colour Map (.json)...'), view._importColormap, None))
+        out.append(('import_colormap', page.tr('Import ParaView Color Map (.json)…'), view._importColormap, None))
         graphic = getattr(view, '_graphic', None)
         if graphic is not None and hasattr(view, '_toggleLogColormap'):
             from su2flow_ui.base.graphic import props_xml
             checked = props_xml.getBool(getattr(graphic, 'renderOptions', {}) or {}, 'colormap.log')
-            out.append(('log', page.tr('Log-scale Colour Map'), lambda on: _viaGraphicCanvas(
+            out.append(('log', page.tr('Log-scale Color Map'), lambda on: _viaGraphicCanvas(
                 page, view, 'viewport.colormap.log.set', {'on': bool(on)}, lambda: view._toggleLogColormap(on)),
                 bool(checked)))
     return out
@@ -6004,7 +6006,7 @@ def _onCategoryContextAll(self, item, globalPos):
     for (category, key), groupItem in self._tree._groupItems.items():
         if groupItem is item and category is ResultsCategory.SURFACES and key != 'boundary':
             menu = QMenu(self)
-            menu.addAction(self.tr('New...'), lambda: self._tree.clickAction(item))
+            menu.addAction(self.tr('New…'), lambda: self._tree.clickAction(item))
             state = self._tree.eyeState(item)
             if state is not None:
                 menu.addAction(self.tr('Hide all') if state == 'on' else self.tr('Show all'),

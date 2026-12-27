@@ -355,7 +355,7 @@ class Ui_ProcessInformationPage(object):
         self.label_47.setProperty(u"role", QCoreApplication.translate("ProcessInformationPage", u"heading", None))
         self.label_47.setText(QCoreApplication.translate("ProcessInformationPage", u"Default Value", None))
         self.label_48.setProperty(u"role", QCoreApplication.translate("ProcessInformationPage", u"heading", None))
-        self.label_48.setText(QCoreApplication.translate("ProcessInformationPage", u"Name(count)", None))
+        self.label_48.setText(QCoreApplication.translate("ProcessInformationPage", u"Name (count)", None))
         self.batchCases.setTitle(QCoreApplication.translate("ProcessInformationPage", u"Batch Cases", None))
         self.generateSamples.setText(QCoreApplication.translate("ProcessInformationPage", u"Generate", None))
         self.exportBatchCase.setText(QCoreApplication.translate("ProcessInformationPage", u"Export", None))

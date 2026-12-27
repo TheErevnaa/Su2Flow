@@ -25,12 +25,12 @@ CUSTOM_KIND_KEY = 'custom.kind'
 
 # The mockup's tab list per kind (``GT``).
 GRAPHIC_TABS: dict[str, tuple[str, ...]] = {
-    'contour': ('Data', 'Levels', 'Colour', 'Display', 'Filters'),
-    'vectors': ('Data', 'Glyphs', 'Sampling', 'Colour', 'Display', 'Filters'),
+    'contour': ('Data', 'Levels', 'Color', 'Display', 'Filters'),
+    'vectors': ('Data', 'Glyphs', 'Sampling', 'Color', 'Display', 'Filters'),
     # GW.6 results_ws/16 (2026-12-07): no Pulse tab; its rows sit on Style and Integration
-    'pathlines': ('Seeds', 'Integration', 'Style', 'Colour', 'Display', 'Filters'),
+    'pathlines': ('Seeds', 'Integration', 'Style', 'Color', 'Display', 'Filters'),
     'mesh': ('Display', 'Quality', 'Filters'),
-    'custom': ('Definition', 'Colour', 'Display', 'Filters'),
+    'custom': ('Definition', 'Color', 'Display', 'Filters'),
 }
 # The mockup's KIND / CK labels (selection bar).
 KIND_LABELS = {'contour': 'Contour', 'vectors': 'Vectors', 'pathlines': 'Streamlines',

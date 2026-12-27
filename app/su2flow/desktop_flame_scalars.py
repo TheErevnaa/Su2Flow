@@ -15,6 +15,7 @@ from .boundary_names import shown
 from .desktop_energy import document
 from . import flame_scalars as fs
 from .species import number
+from .zone_status import by_zone
 
 
 NAME, SOURCES, REMOVE = range(3)
@@ -241,11 +242,12 @@ def status():
     if not doc:
         return "—"
     case = doc.session.case
-    if case.zone_scopes():
-        return "Per zone"
-    if case.get("KIND_SCALAR_MODEL").value != "FLAMELET":
-        return "Off"
-    return f"Flamelet · {len(case.get(fs.NAMES).value or ())}"
+
+    def state(scope):
+        if case.get("KIND_SCALAR_MODEL", scope).value != "FLAMELET":
+            return "Off"
+        return f"Flamelet · {len(case.get(fs.NAMES, scope).value or ())}"
+    return by_zone(case, state) if case.zone_scopes() else state("master")
 
 
 def bind(page):

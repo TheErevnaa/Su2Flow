@@ -128,14 +128,15 @@ def review(case,errors,warnings):
 
 
 def review_lines(report):
+    from .target_names import target as named
     lines=['','Optimization targets']
     for row in report['objectives']:
         target=f" {row['op']} {row['bound']:.12g}" if row['op'] else ''
         marker=row['marker'] or 'unassigned'
-        lines.append(f"{row['action']} · {row['field']}{target} · boundary {marker} · coefficient {row['coefficient']:.12g}")
+        lines.append(f"{row['action']} · {named(row['field'])}{target} · boundary {marker} · coefficient {row['coefficient']:.12g}")
     for row in report['constraints']:
         test=f"{row['effective_op']} {row['bound']:.12g}" if row['effective_op'] else 'inactive'
-        lines.append(f"Constraint · {row['field']} {test} · multiplier {row['multiplier']:.12g}")
+        lines.append(f"Constraint · {named(row['field'])} {test} · multiplier {row['multiplier']:.12g}")
     for row in report.get('points',()):
         values=' · '.join(f'{key} {value:g}' if isinstance(value,float) else f"{key} {value or 'missing'}"
                           for key,value in row.items() if key!='point')

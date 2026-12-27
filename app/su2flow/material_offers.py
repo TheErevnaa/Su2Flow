@@ -185,6 +185,11 @@ def start(session, entry, scope='master', phase=None, pressure=None, composition
     state = state or 300.
     key = 'FREESTREAM_PRESSURE' if 'FREESTREAM_PRESSURE' in session.active[scope] else 'THERMODYNAMIC_PRESSURE'
     outside = case.get(key, scope).value
+    if (material_units.us(case, scope) and not case.is_set(key, scope)
+            and str(case.get('INIT_OPTION', scope).value) == 'REYNOLDS'):
+        # The pressure then follows from the Reynolds number, and 101325 stays unused. With TD_CONDITIONS the solver
+        # does take its default as 101325 psf (CConfig.cpp 1460), so there it is the pressure of the case.
+        outside = None
     outside = float(material_units.to_si(case, scope, 'FREESTREAM_PRESSURE', outside)) if outside else 101325.
     if not outside > 0:
         outside = 101325.
@@ -532,7 +537,7 @@ def preview(session, entry, scope='master', **given):
                 fit = dict(fit, curve={k: v['rows'] for k, v in fit['curve'].items()})
                 if model in solution.STATE:
                     fit = fluid_models.limit(case, scope, fit, solution.written(case, scope, model))
-                found = _plain(dict(fit, source='My library' if item.source == 'user' else 'List of common materials'))
+                found = _plain(dict(fit, source='My Library' if item.source == 'user' else 'List of common materials'))
             conflict = solution._conflicts(case, scope, model, s['pressure'] or 101325) if model in ('CONSTANT_DENSITY', 'BOUSSINESQ') else ''
             if conflict:
                 raise ValueError(conflict)

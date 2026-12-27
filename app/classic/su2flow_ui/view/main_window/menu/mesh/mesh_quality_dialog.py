@@ -116,7 +116,7 @@ class MeshQualityDialog(QDialog):
 
         self._run = QPushButton(self.tr('Run mesh checks'))
         self._run.setObjectName('shell.meshQuality.run')
-        self._export = QPushButton(self.tr('Export table (CSV)...'))
+        self._export = QPushButton(self.tr('Export table (CSV)…'))
         self._export.setObjectName('shell.meshQuality.export')
         self._close = QPushButton(self.tr('Close'))
         self._close.setObjectName('shell.meshQuality.close')
@@ -195,7 +195,7 @@ class MeshQualityDialog(QDialog):
             self._export.setEnabled(False)
             return
         parts = [counted(res.cells, 'cell'), counted(res.faces, 'face'),
-                 counted(res.points, 'point'), counted(res.patches, 'marker')]
+                 counted(res.points, 'point'), counted(res.patches, 'boundary')]
         self._summary.setText('  |  '.join(parts) + '  |  ' + res.summaryText())
         self._export.setEnabled(bool(res.rows))
 

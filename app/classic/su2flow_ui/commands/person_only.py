@@ -4,7 +4,7 @@
 The main window routes its own writes through operations (FF-0462, one code
 path), so these exist in the registry and the window calls them in-process.
 They store the window's own preferences (its rectangle, maximised state and
-Classic splitter sizes; where File > Load Mesh starts), which have no meaning
+Classic splitter sizes; where File > Load mesh starts), which have no meaning
 for an API client. As FF-0290 keeps the Local API
 switch and "Disconnect clients" for people only, they are not offered to API
 clients: the Local API leaves them out of the catalogue it serves and refuses
@@ -31,7 +31,7 @@ REASON = 'person_only'
 _LAYOUT = ('{op} is for people only: it stores the main window\'s own size, maximised state and Classic '
            'splitter sizes, which an API client does not have. Not offered through the API: resize or move '
            'the window itself; the window stores its layout when it closes')
-_MESH_DIR = ('{op} is for people only: it is where the window\'s File > Load Mesh file dialog starts, a '
+_MESH_DIR = ('{op} is for people only: it is where the window\'s File > Load mesh file dialog starts, a '
              'preference of the person at the window. Not offered through the API: an API client names the '
              'mesh path in mesh.import.run instead')
 

@@ -254,6 +254,73 @@ def _custom(case, scope, choices, types):
     return choices
 
 
+class Names(dict):
+    """The offered names. ``also`` are further names SU2 takes, ``lacking`` names that need something first.
+    ``single`` and ``heading`` are for the chooser window."""
+    also = frozenset()
+    lacking = {}
+    single = False
+    heading = ''
+
+
+# Offered fields that are no coefficient: SU2 makes no average, derivative or settling value of them.
+NO_COEFFICIENT = frozenset("""ITER INNER_ITER TIME_ITER OUTER_ITER CUR_TIME MAX_CFL AVG_CFL CFL_NUMBER LINSOL VMS LOAD_INCREMENT
+LOAD_RAMP SENSITIVITY""".split()) | frozenset(RESIDUAL_GROUPS)
+RESIDUAL_PREFIXES = ('RMS_', 'MAX_', 'BGS_', 'ADJOINT_DISP_')
+# The force fields that suggestions() leaves out.
+MORE_FORCES = ('REFERENCE_FORCE', 'FORCE_X', 'FORCE_Y', 'FORCE_Z', 'EFFICIENCY')
+
+
+def coefficients(names):
+    return [n for n in names if n not in NO_COEFFICIENT and not n.startswith(RESIDUAL_PREFIXES)]
+
+
+def named(case, scope, offered, groups=True):
+    """``offered`` with the other names SU2 8.6.0 writes for them (COutput.cpp 1960-2035). ``groups``: the box also
+    takes names of groups."""
+    from .monitor_options import timed
+    result = Names(offered)
+    kind = family(case, scope)
+    if not kind or not offered:
+        return result
+    forces, lacking = [], []
+    monitoring = case.get('MARKER_MONITORING', scope).value
+    if kind == 'heat':
+        lacking = [] if monitoring else ['TOTAL_HEATFLUX', 'AVG_TEMPERATURE']
+        what = 'heat values'
+    elif kind in ('compressible', 'incompressible', 'nemo', 'dg'):
+        what = 'force coefficients'
+        xyz = axes(case, scope)
+        forces = ['DRAG', 'LIFT', 'MOMENT_Z', *(('SIDEFORCE', 'MOMENT_X', 'MOMENT_Y') if len(xyz) == 3 else ()),
+                  *(f for f in MORE_FORCES if f != 'FORCE_Z' or len(xyz) == 3)]
+        if not monitoring:
+            forces, lacking = [], forces
+    residuals = [n for n in offered if n.startswith(RESIDUAL_PREFIXES) and n not in NO_COEFFICIENT]
+    numbers = [*coefficients(offered), *forces]
+    also = {*forces, *('REL_' + n for n in residuals), *('AVG_' + g for g in RESIDUAL_GROUPS)}
+    if groups:
+        also.update(RESIDUAL_GROUPS, HISTORY_GROUPS, ('REL_' + g for g in RESIDUAL_GROUPS))
+    in_time = timed(case, scope)
+    derivatives = case.get('DIRECT_DIFF', scope).value not in (None, '', 'NONE', 'NO_DERIVATIVE')
+
+    def forms(name):
+        yield name
+        yield 'CAUCHY_' + name
+        if in_time:
+            yield 'TAVG_' + name
+        if derivatives:
+            yield 'D_' + name
+            if in_time:
+                yield 'D_TAVG_' + name
+    also.update(form for name in numbers for form in forms(name))
+    if in_time and groups:
+        also.update('TAVG_' + g for g in HISTORY_GROUPS)
+    result.also = frozenset(also)
+    result.lacking = {form: f'{form} needs a boundary for {what}. Choose one under MARKER_MONITORING.'
+                      for name in lacking for form in forms(name)}
+    return result
+
+
 def chart_axis(case, scope, key, fields):
     """What the charts miss without the iteration. An empty list keeps the SU2 default, which has ITER."""
     names = {str(name).strip() for name in fields} - {''}
@@ -286,4 +353,4 @@ def overlaps(key, fields, available):
             selected.add(field)
     if not repeated:
         return []
-    return [f"{key} may repeat {repeated[0]}. Choose the group or individual fields once."]
+    return [f"{key} may repeat the history field {repeated[0]}. Choose the group or individual fields once."]

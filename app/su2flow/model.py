@@ -10,13 +10,14 @@ import re
 import json
 from core.su2model import Case, errors, package_files
 from core.su2model.document import CfgDocument
+from core.su2model import case as case_module
 from core.su2model.navigation import offered_values
-from core.su2model.objects import TYPE_MODULES
+from core.su2model.objects import TYPE_MODULES,object_type
 from core.su2model.objects.base import ObjectError
 from core.su2model.tokenizer import TokenizeError
 from . import input_folder, materials, value_ranges  # value_ranges also sets the 64-bit integer sizes of SU2 on Linux
 from .argument_types import check_steps
-from .design_variables import clearer
+from .design_variables import clearer,fill_peers
 from .field_values import displayed_scheme, field_value
 
 
@@ -62,7 +63,7 @@ def check_zone_name(case,filename):
     if filename.casefold() in {case.zone_filename(s).casefold() for s in case.zone_scopes()}:
         raise ValueError('Duplicate zone filename')
     if case.path and Path(case.path).name.casefold()==filename.casefold():
-        raise ValueError('A zone cannot use the master filename')
+        raise ValueError('A zone cannot use the name of the main case settings file')
 
 def zone_there(case,filename):
     """True when a file of this name lies beside the opened master."""
@@ -77,7 +78,35 @@ def link_zone(case,filename):
     case.set('CONFIG_LIST',(*(case.zone_filename(s) for s in case.zone_scopes()),filename))
     scope=case.zone_scopes()[-1]
     if case.zone_missing(scope):
-        raise ValueError(f'{filename} is beside the master but cannot be read. Choose another name.')
+        raise ValueError(f'{filename} is beside the main case settings file but cannot be read. Choose another name.')
+    check_encoding(case.to_bytes(scope),filename)
+
+def conditions_of(case):
+    """(scope, boundary) to the settings that give it a condition, for every boundary with more than one."""
+    found={}
+    for scope in case.scopes():
+        for issue in object_type('Boundary').validate(case,scope):
+            if issue.code=='marker_two_kinds':
+                name,keys=re.match(r"marker '(.*)' has \d+ kinds \((.*)\);",issue.message).groups()
+                found[scope,name]=set(keys.replace(' (from the master)','').split(', '))
+    return found
+
+
+def check_one_condition(before,after):
+    """An edit gives no boundary a second condition. The window holds each boundary to one. A case that was opened
+    with two keeps them until a person changes it."""
+    held=conditions_of(before)
+    for (scope,name),keys in conditions_of(after).items():
+        if not keys<=held.get((scope,name),set()):
+            raise ValueError(f'{name} would have two conditions, {" and ".join(sorted(keys))}. Give each boundary one '
+                             'condition: take it out of the other one first.')
+
+
+def takes_rows(key):
+    return (f'{key} takes rows, one for each boundary: send "rows" instead of "value". Each row is the boundary and '
+            'then its values, for example rows=[["wall", "300"]] for MARKER_ISOTHERMAL. fields.components lists the '
+            'columns.')
+
 
 def marked_files(case):
     """Scope and file name of every configuration that starts with a UTF-8 byte-order mark. SU2 stops on it."""
@@ -110,6 +139,15 @@ def restore(held):
         except OSError:
             lost.append(dest.name)
     return lost
+
+
+def give_params(case,kind,scope,fields,index):
+    """A file with DV_KIND and no DV_PARAM: the generator cannot change its variable until the list exists."""
+    if (kind!='DesignVariable' or index!=0 or not (fields or {}).get('params')
+            or case.get('DV_PARAM',scope).value or len(case.get('DV_KIND',scope).value or ())!=1):
+        return
+    if case.objects(kind,scope)[0].fields()['side']=='solver':
+        case.set('DV_PARAM',(tuple(fields['params']),),scope)
 
 
 def update_object(kind, obj, fields):
@@ -163,6 +201,7 @@ def apply_step(case,step):
         return
     fields=box_fields(case,kind,scope,{k:typed(v) for k,v in step['fields'].items()},action=='add')
     if action=='add':
+        fields=fill_peers(case,kind,scope,fields,None)
         case.add(kind,scope,**fields)
     elif action=='edit':
         # JSON round trips turn compound generator IDs into arrays. Compare
@@ -181,6 +220,42 @@ from . import design_plan,loaded_mesh,solid_materials,token_memory,transport,liq
 
 token_memory.install()
 loaded_mesh.install()
+
+
+def _one_zone_heading(render):
+    """A new case of one zone has ITER and TIME_DOMAIN. The generator files them under 'Multizone definition'."""
+    def text(values,table):
+        made=render(values,table)
+        if any(key in values for key in ('MULTIZONE','CONFIG_LIST','OUTER_ITER')):
+            return made
+        return made.replace('% ---- Multizone definition ----','% ---- Run length and time ----')
+    return text
+
+
+case_module.render_new_case=_one_zone_heading(case_module.render_new_case)
+
+UTF16='This file is UTF-16 text. Save it as UTF-8 and import it again.'
+#: lines of a configuration on which SU2 stops while it reads them
+STOPPING=('missing_equals','missing_key','multiple_keys')
+
+
+def check_encoding(data,name):
+    if data[:2] in (b'\xff\xfe',b'\xfe\xff') or b'\0' in data[:400]:
+        raise ValueError(f'{name}: {UTF16}')
+
+
+def _stopping(document):
+    """(block, first line, why) for each line without '=' and each second entry of a setting."""
+    number,seen=1,{}
+    for block in document._blocks:          # the document keeps the logical lines here
+        first,number=number,number+len(block.plines)
+        if block.kind=='invalid' and block.error.code in STOPPING:
+            yield block,first,'no "=" sign' if block.error.code=='missing_equals' else str(block.error).partition(' (')[0]
+        elif block.kind=='option':
+            if block.name in seen:
+                yield block,first,f'{block.name} is written again. The entry of line {seen[block.name]} is shown and kept'
+            else:
+                seen[block.name]=first
 # An opened file keeps the error of an empty value, and every edit works on a copy of the case.
 copyreg.pickle(TokenizeError,lambda error:(TokenizeError,(error.code,str(error))))
 
@@ -357,6 +432,7 @@ class Session:
                 except Exception as exc:
                     text=clearer(exc) if len(steps)==1 else f'Step {i} failed. {clearer(exc)}'
                     raise ValueError(text) from exc
+            check_one_condition(self.case,draft)
         self.edit('plan',change)
         return len(steps)
 
@@ -365,7 +441,7 @@ class Session:
             if type(limit) is not int or not 1 <= limit <= 1024:
                 raise ValueError('Set an integer history limit from 1 to 1024.')
             if limit < len(self.undo_stack) + len(self.redo_stack):
-                raise ValueError('Save the document before reducing the limit below retained history.')
+                raise ValueError('The history holds more changes than this limit. Choose a higher limit.')
             self.history_limit = limit
         return dict(limit=self.history_limit, undo=len(self.undo_stack), redo=len(self.redo_stack))
 
@@ -460,7 +536,13 @@ class Session:
             value=decoded.value
         elif key.upper()=='CUSTOM_OBJFUNC':
             repair_objective_comment(case,scope,value)
-        case.set(key,field_value(case,key,value),scope)
+        try:
+            case.set(key,field_value(case,key,value),scope)
+        except Exception as exc:
+            if (key.upper().startswith('MARKER_') and isinstance(value,(list,tuple))
+                    and ('expected MarkerRecord' in str(exc) or any(isinstance(v,(list,tuple)) for v in value))):
+                raise ValueError(takes_rows(key.upper())) from exc
+            raise
         # SU2 skips parentheses (CConfig::TokenizeString). A one-value list keeps the plain form of the file.
         after=case.get(key,scope).raw or ''
         if before and before.strip() and '(' not in before and after.startswith('(') and after.endswith(')'):
@@ -512,6 +594,8 @@ class Session:
                 check_methods(view,scope,(record.kind for record in records))
             from .species import check_edits as check_species
             check_species(case,fields)
+            if any(str(row['key']).upper().startswith('MARKER_') and not row.get('raw') for row in fields):
+                check_one_condition(self.case,case)
             if check:
                 check(case)
             elif any(row.get('key')=='CUSTOM_OUTPUTS' and 'rows' in row for row in fields):
@@ -526,6 +610,8 @@ class Session:
             from .species import check_edits
             self.write_field(case,key,value,scope,raw)
             check_edits(case,[dict(key=key,scope=scope,raw=raw)])
+            if key.upper().startswith('MARKER_') and not raw:      # text of the file stays free, the run check tells
+                check_one_condition(self.case,case)
         self.edit('set '+key,change)
         return self.field(key,scope)
 
@@ -541,6 +627,32 @@ class Session:
     def remove_unknown(self):
         found=self.unknown_keys()
         self.edit('remove unknown keys',lambda case:[case.unset(key,scope) for scope,key in found] and None)
+
+    def stopping_lines(self):
+        """(scope, line, text, why) of every line that stops SU2 while it reads the configuration."""
+        found=[]
+        for scope in self.case.scopes():
+            for block,line,why in _stopping(self.case.document(scope)):
+                found.append((scope,line,block.plines[0].content.strip()[:60],why))
+        return found
+
+    def comment_out_stopping(self):
+        """Turn those lines into comments. Nothing is deleted, and the first entry of a setting stays."""
+        def change(case):
+            for scope in case.scopes():
+                section=case._scope(scope)
+                document=section.document
+                bad={id(block) for block,_,_ in _stopping(document)}
+                if not bad:
+                    continue
+                text=''.join(''.join('% '+line.content.rstrip(' \t\\')+line.term for line in block.plines)
+                             if id(block) in bad else block.text() for block in document._blocks)
+                made=CfgDocument.from_bytes((BOM_UTF8 if document.has_bom else b'')+text.encode('utf-8','surrogateescape'),
+                                            scope=scope)
+                made.path=document.path
+                section.document=made
+                section.generated=False
+        self.edit('comment out lines the solver stops on',change)
 
     def remove_marks(self):
         def change(case):
@@ -591,6 +703,9 @@ class Session:
     def object_edit(self,kind,fields=None,index=None,scope='master',remove=False):
         def change(c):
             given=box_fields(c,kind,scope,fields,index is None and not remove)
+            if not remove:
+                give_params(c,kind,scope,given,index)
+                given=fill_peers(c,kind,scope,given,index)
             if index is None and not remove:
                 c.add(kind,scope,**given)
                 return
@@ -685,11 +800,18 @@ class Session:
                 raise OSError(f'{exc}\nThese files could not be put back: '+', '.join(lost)) from exc
             raise
         self.case=input_folder.carry(before,Case.read(result))
-        self.undo_stack.clear()
-        self.redo_stack.clear()
+        self.undo_stack=[self._moved(case,path) for case in self.undo_stack]
+        self.redo_stack=[self._moved(case,path) for case in self.redo_stack]
         self.changed('save')
         return str(result)
 
+
+    def _moved(self,case,path):
+        """A step of Undo or Redo after a save: it lives at the saved files and differs from them."""
+        moved=deepcopy(case,{id(case.table):case.table})
+        moved._written_to(package_files(moved,path))
+        moved._user_changed=True
+        return input_folder.carry(case,moved)
 
     def put(self,kind,fields,index=None,scope='master'):
         return self.object_edit(kind,fields,index,scope)
@@ -749,7 +871,13 @@ class Session:
     def open(self,path,confirm=False):
         if self.case.modified and confirm is not True:
             raise ValueError('Unsaved changes')
-        self.replace(Case.read(path))
+        with open(path,'rb') as stream:
+            check_encoding(stream.read(400),Path(path).name)
+        case=Case.read(path)
+        for scope in case.zone_scopes():
+            if not case.zone_missing(scope):
+                check_encoding(case.to_bytes(scope),case.zone_filename(scope))
+        self.replace(case)
         return str(path)
 
     def execute(self,op,**params):

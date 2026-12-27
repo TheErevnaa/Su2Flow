@@ -35,7 +35,7 @@ def _types(data):
             mime = parts[1]
             if not re.fullmatch(r'application/[a-zA-Z0-9.+_-]+',mime) or mime in (
                     'application/octet-stream','application/zip','application/json'):
-                raise ValueError('This extension already has a generic or unsupported type. Use File → Load Mesh.')
+                raise ValueError('This extension already has a generic or unsupported type. Use File → Load mesh.')
             found.setdefault(parts[2].lower(),mime)
     return found
 

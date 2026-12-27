@@ -428,7 +428,7 @@ def install(cls):
                     current(w)
             except ValueError as exc:
                 box=QMessageBox(QMessageBox.Warning,'Mesh',shown(exc),QMessageBox.Close,w)
-                save=(box.addButton('Save Setup As New Project...',QMessageBox.ActionRole)
+                save=(box.addButton('Save setup as new project…',QMessageBox.ActionRole)
                       if w.su2_solution or getattr(w,'su2_frames',None) else None)
                 box.exec()
                 if save and box.clickedButton() is save:

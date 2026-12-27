@@ -126,7 +126,7 @@ class Ui_NewProjectWidget(object):
         NewProjectWidget.setWindowTitle(QCoreApplication.translate("NewProjectWidget", u"Form", None))
         self.label.setText(QCoreApplication.translate("NewProjectWidget", u"Project Name", None))
         self.label_2.setText(QCoreApplication.translate("NewProjectWidget", u"Project Location", None))
-        self.select.setText(QCoreApplication.translate("NewProjectWidget", u"Browse...", None))
+        self.select.setText(QCoreApplication.translate("NewProjectWidget", u"Browse…", None))
         self.locationDescription.setText(QCoreApplication.translate("NewProjectWidget", u"Project will be created in &lt;Project Location&gt;", None))
         self.folderName.setText("")
         self.label_3.setText(QCoreApplication.translate("NewProjectWidget", u"Suffix", None))

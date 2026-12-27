@@ -758,7 +758,7 @@ class CellSelectionEditor(QWidget):
                 grid.addWidget(edit, r, col)
                 self._boxEdits[(corner, axis)] = edit
                 edit.textChanged.connect(self._scopeChanged)
-        boxNote = QLabel(self.tr('A cell is inside when its cell centre is inside the box '
+        boxNote = QLabel(self.tr('A cell is inside when its cell center is inside the box '
                                  '(the faces count as inside).'))
         boxNote.setWordWrap(True)
         self._style(boxNote, 'muted')

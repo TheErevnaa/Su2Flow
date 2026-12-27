@@ -28,7 +28,7 @@ class ZonesPanel(QDialog):
         self._scene = sceneManager
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(self.tr('Check zones to display as coloured shells:')))
+        layout.addWidget(QLabel(self.tr('Check zones to display as colored shells:')))
         self._list = QListWidget()
         self._list.setObjectName('list')
         layout.addWidget(self._list)

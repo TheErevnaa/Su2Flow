@@ -404,7 +404,7 @@ def install(se):
                       'spacing': _floatOr(self, 'step', 'Spacing', mode == 'spacing')}
         elif kind == 'implicit':
             shape = self.method()
-            params = {'shape': shape, 'centre': list(v('c', 'Centre')),
+            params = {'shape': shape, 'centre': list(v('c', 'Center')),
                       'axis': list(v('axis', 'Axis')),
                       'radius': _floatOr(self, 'r', 'Radius', shape == 'cylinder', 0.1),
                       'angle': _floatOr(self, 'ang', 'Half-angle', shape == 'cone', 30.0)}

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Case Tools > Preview Generated Files: the SU2 configuration files of the open project."""
 
+from pathlib import Path
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QPushButton, QSplitter, QTabWidget, QTextEdit,
@@ -40,7 +42,7 @@ class DictPreviewDialog(QDialog):
     def __init__(self, parent, session):
         super().__init__(parent)
         self.session = session
-        self.setWindowTitle('Preview Generated Files')
+        self.setWindowTitle('Preview generated files')
         self.resize(900, 600)
 
         layout = QVBoxLayout(self)
@@ -81,7 +83,8 @@ class DictPreviewDialog(QDialog):
         case = self.session.case
         for scope in case.scopes():
             name = (case.path or 'draft.cfg') if scope == 'master' else case.zone_filename(scope)
-            item = QTreeWidgetItem([str(name)])
+            item = QTreeWidgetItem([Path(name).name])
+            item.setToolTip(0, str(name))
             item.setData(0, Qt.ItemDataRole.UserRole, scope)
             self._tree.addTopLevelItem(item)
         self._tree.setCurrentItem(self._tree.topLevelItem(0))

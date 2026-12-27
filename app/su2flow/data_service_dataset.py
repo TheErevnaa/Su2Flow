@@ -182,12 +182,12 @@ def patch_fields(old, data, ids, moving, name):
     if moving:
         from vtkmodules.vtkCommonCore import vtkPoints
         if len(ids) != old.GetNumberOfPoints():
-            raise ValueError('Cannot map the moving patch ' + name)
+            raise ValueError('Cannot map the moving boundary ' + name)
         points = vtkPoints()
         points.SetData(numpy_to_vtk(coords, deep=True))
         out.SetPoints(points)
     elif not np.array_equal(vtk_to_numpy(old.GetPoints().GetData()), coords):
-        raise ValueError('Cannot align patch ' + name + ' with the original point IDs.')
+        raise ValueError('Cannot align boundary ' + name + ' with the original point IDs.')
     arrays = data.GetPointData()
     for i in range(arrays.GetNumberOfArrays()):
         array = arrays.GetArray(i)

@@ -22,16 +22,19 @@ from .plain_names import option, species
 from . import species as sp
 from . import table_enter
 from .quantity_choices import mark
+from .zone_status import by_zone
 
 
 def status():
     doc = document()
     if not doc:
         return "—"
-    if doc.session.case.zone_scopes():
-        return "Per zone"
-    model = doc.session.case.get(sp.MODEL).value
-    return {"NONE": "Off", sp.SPECIES: "Species Transport"}.get(model, str(model))
+    case = doc.session.case
+
+    def state(scope):
+        model = case.get(sp.MODEL, scope).value
+        return {"NONE": "Off", sp.SPECIES: "Species Transport"}.get(model, str(model))
+    return by_zone(case, state) if case.zone_scopes() else state("master")
 
 
 def fixed(label):
@@ -223,9 +226,11 @@ class SpeciesDialog(ResizableDialog):
             "STANDARD_AIR": "Compressible standard air",
             "IDEAL_GAS": "Compressible ideal gas",
             "CONSTANT_DENSITY": "Constant-density mixture",
+            "FLUID_MIXTURE": "Variable-density species mixture",
         }
         self._mixture.setText(mixture[case.get("FLUID_MODEL").value])
-        self.count.setValue(len(initial) or 1)
+        components = case.get("MOLECULAR_WEIGHT").value if case.get("FLUID_MODEL").value == "FLUID_MIXTURE" else ()
+        self.count.setValue(len(initial) or max(len(components or ()) - 1, 1))
         if initial:
             guard(
                 self.count, "Change existing species counts and related lists together under More settings."

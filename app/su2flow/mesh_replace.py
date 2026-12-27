@@ -56,7 +56,13 @@ def parse(data,name='The mesh file',notes=None):
         found=su2_reading.review(path,name=name)
         if notes is not None:
             notes.extend(found)
-        mesh,_,reports=fem_mesh.load(path)
+        try:
+            mesh,_,reports=fem_mesh.load(path)
+        except (ValueError,IndexError,KeyError) as exc:
+            text=su2_reading.broken(path,name)
+            if text:
+                raise ValueError(text) from exc
+            raise
     return mesh,reports
 
 

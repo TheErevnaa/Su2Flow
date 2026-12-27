@@ -279,7 +279,7 @@ class SectionPanel(QWidget):
             self._unitBox.addItem(unit, unit)
         self._unitBox.setToolTip(self.tr(
             'Length unit of the offset, step and origin fields (display only: planes are '
-            'saved in metres). A unit typed after a number, such as 12 mm, also works.'))
+            'saved in meters). A unit typed after a number, such as 12 mm, also works.'))
         self._unitBox.currentIndexChanged.connect(self._onUnitPicked)
         grid.addWidget(self._unitBox, 2, 1)
         lay.addLayout(grid)
@@ -351,7 +351,7 @@ class SectionPanel(QWidget):
         except Exception as exc:                                   # noqa: BLE001
             logger.debug('theme manager unavailable: %s', exc)
         row.addWidget(self._lock)
-        self._rescale = self._name(QCheckBox(self.tr('Rescale colours on release')), 'RescaleOnRelease')
+        self._rescale = self._name(QCheckBox(self.tr('Rescale colors on release')), 'RescaleOnRelease')
         self._rescale.setChecked(True)  # R6 SURF-04: on by default; a custom range is never touched
         self._rescale.toggled.connect(self.rescaleOnReleaseToggled.emit)
         row.addWidget(self._rescale, 1)

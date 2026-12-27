@@ -4,7 +4,7 @@
 from dataclasses import dataclass
 from enum import Enum, auto
 
-from PySide6.QtWidgets import QDialog, QListWidgetItem
+from PySide6.QtWidgets import QAbstractItemView, QDialog, QLabel, QListWidgetItem, QVBoxLayout
 from PySide6.QtCore import Qt
 
 from .multi_selector_dialog_ui import Ui_MultiSelectorDialog
@@ -24,19 +24,31 @@ from su2flow_ui.base.selector_item import SelectorItem  # noqa: F401  (moved Qt-
 
 
 class MultiSelectorDialog(QDialog):
-    def __init__(self, parent, title, items, selectedItems):
+    def __init__(self, parent, title, items, selectedItems, single=False, heading='Available'):
         """Constructs a new SelectorDialog
 
         Args:
             title: Window title of the dialog
             items: List of items
             selectedItems: List of ids of selected items
+            single: One item only; choosing another one replaces it
+            heading: Title over the list of items
         """
         super().__init__(parent)
         self._ui = Ui_MultiSelectorDialog()
         self._ui.setupUi(self)
 
         self.setWindowTitle(title)
+        self._single = single
+        if single:
+            self._ui.list.setSelectionMode(QAbstractItemView.SingleSelection)
+        self._ui.filter.setPlaceholderText('Filter')
+        self._ui.verticalLayout.insertWidget(0, QLabel(heading, self))
+        chosen = QVBoxLayout()
+        chosen.addWidget(QLabel('Chosen', self))
+        at = self._ui.horizontalLayout.indexOf(self._ui.selectedList)
+        chosen.addWidget(self._ui.selectedList)
+        self._ui.horizontalLayout.insertLayout(at, chosen)
         for data in items:
             item = QListWidgetItem(data.label)
             item.setData(ListDataRole.USER_DATA.value, data.data)
@@ -80,6 +92,9 @@ class MultiSelectorDialog(QDialog):
                            or item.data(ListDataRole.SELECTION_FLAG.value))
 
     def _addClicked(self):
+        if self._single and self._ui.list.selectedItems():
+            self._ui.selectedList.selectAll()
+            self._removeClicked()
         for item in self._ui.list.selectedItems():
             self._addSelectedItem(item)
 

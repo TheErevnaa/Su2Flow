@@ -15,6 +15,7 @@ from .desktop_model_checks import ModelChecks
 from .desktop_energy import document
 from .radiation import COEFFS,EMISSION,SOLVERS,audit,check_number,markers
 from .operating import energy
+from .zone_status import by_zone
 from .heat_source import KEYS
 
 
@@ -25,8 +26,11 @@ def bind(page):
         doc=document()
         if not doc:
             return '—'
-        model=doc.session.case.get('RADIATION_MODEL').value
-        return 'Off' if model=='NONE' else str(model)
+        case=doc.session.case
+        def state(scope):
+            model=case.get('RADIATION_MODEL',scope).value
+            return 'Off' if model=='NONE' else str(model)
+        return by_zone(case,state) if case.zone_scopes() else state('master')
     item._load=status
     item.load()
 

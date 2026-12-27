@@ -2,6 +2,7 @@
 from collections import defaultdict
 from math import atan2,degrees,hypot,isfinite
 import re
+from .boundary_names import label
 from .mesh_scale import INCHES,computed,us
 
 def frame_review(setup):
@@ -257,7 +258,10 @@ def transfer(document,case,zone=None):
     if len(parts)==1:
         part=parts[0]
         if part.get('origin') is not None:
-            add_vector('MOTION_ORIGIN',part['origin'])
+            origin=vector(part['origin'])
+            if us(case):    # SU2 reads this origin in feet and the mesh in inches (CConfig.cpp 5354-5368 does not list it)
+                origin=[v/INCHES for v in origin]
+            add_vector('MOTION_ORIGIN',list(origin))
         moving=walls(part.get('walls'))
         if moving and not review:
             notes.append('Proposed moving walls · '+', '.join(moving)+'. Choose moving walls to apply surface motion.')
@@ -312,6 +316,21 @@ def cleared_roles(previous,case,roles):
     return sorted((known & set(roles))-set(current))
 
 
+USES={'MARKER_MONITORING':'the forces','MARKER_PLOTTING':'the surface output'}
+
+
+def imported_uses(previous,values=None):
+    """{list setting: the walls that any import so far put there}."""
+    previous=previous or {}
+    found={}
+    for key in USES:
+        names=list(previous.get('uses',{}).get(key,()))
+        for raw in (previous.get('written',{}).get(key,''),(values or {}).get(key,'')):
+            names.extend(v.strip() for v in raw.strip(' ()').split(',') if v.strip())
+        found[key]=list(dict.fromkeys(names))
+    return found
+
+
 def revision_changes(previous,document,case):
     old={p['name'] for p in previous['manifest']['patches']}
     new={p['name'] for p in document['manifest']['patches']}
@@ -341,7 +360,8 @@ def edits(document,case,previous=None,zone=None):
             continue
         prior=previous.get('roles',{}).get(name)
         active=current.get(name,[])
-        keep=active[0] if active else prior
+        # A suggestion of the last import that the case never took is no choice of the user.
+        keep=active[0] if active else '' if suggested else prior
         if keep:
             roles[name]=keep if keep in WIDTHS else ''
             if suggested and suggested!=keep:
@@ -351,10 +371,21 @@ def edits(document,case,previous=None,zone=None):
         for name in review['removed']:
             notes.append(f'{name} is absent from this revision. Review old boundary assignments.')
         for key,names in review['removed_references'].items():
-            notes.append(f"Review {key} before running. Removed boundaries still referenced · {', '.join(names)}")
+            notes.append(f"{label(key)} still names {', '.join(names)}, which the new export does not have. Review it before running.")
+    before=imported_uses(previous)
     for key in list(values):
         if key in ('MESH_FILENAME','MESH_FORMAT'):
             continue
+        if key in USES and not case.is_set(key,'master'):
+            offered=[v.strip() for v in values[key].strip(' ()').split(',')]
+            removed=[name for name in offered if name in before[key]]
+            if removed:
+                notes.append(f"{', '.join(removed)} · left out of {USES[key]}, as you removed it after the last import.")
+                offered=[name for name in offered if name not in removed]
+                if not offered:
+                    del values[key]
+                    continue
+                values[key]=group(offered)
         if key in WIDTHS:
             proposed=[v.strip() for v in values[key].strip(' ()').split(',')]
             fresh=[name for name in proposed if not current.get(name) and roles[name]==key]

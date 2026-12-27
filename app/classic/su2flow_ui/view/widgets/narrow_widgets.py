@@ -53,7 +53,7 @@ def fitFormsAndCombos(root, minChars: int = 10) -> None:
         for current in layouts:
             if isinstance(current, QFormLayout):
                 current.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        if isinstance(w, QComboBox):
+        if isinstance(w, QComboBox) and not w.property('keepChoice'):   # its choice is never cut
             w.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             if not 0 < w.minimumContentsLength() <= minChars:
                 w.setMinimumContentsLength(minChars)

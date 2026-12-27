@@ -7,6 +7,8 @@ not say so. The discontinuous Galerkin (DG) solver has its own list and stops fo
 """
 from typing import NamedTuple
 
+from .plain_names import name as plain_name
+
 EULER,VISCOUS='EULER',('NAVIER_STOKES','RANS')
 COMPRESSIBLE=(EULER,*VISCOUS)
 INC_VISCOUS=('INC_NAVIER_STOKES','INC_RANS')
@@ -90,12 +92,20 @@ def names(value):
     return [n for n in found if n.upper()!='NONE']
 
 
+def solver_name(value):
+    """The solver as the page General names it."""
+    return plain_name('SOLVER',value)
+
+
 def _advice(key,solver):
     for name,solvers,text in ADVICE:
         if name==key and solver in solvers:
             return text
-    allowed=SUPPORT[key]
-    return 'It needs '+(allowed[0] if len(allowed)==1 else ', '.join(allowed[:-1])+' or '+allowed[-1])+'.'
+    allowed=[solver_name(s) for s in SUPPORT[key]]
+    if len(allowed)==1:
+        return f'It needs the solver {allowed[0]}.'
+    # Semicolons, as some solver names hold a comma.
+    return 'It needs one of these solvers: '+'; '.join(allowed[:-1])+'; or '+allowed[-1]+'.'
 
 
 def solid_heat(get):
@@ -111,23 +121,24 @@ def _solver_rule(get,key):
     if key not in SUPPORT or solver not in SOLVERS or solver in SUPPORT[key] or key in THERMAL and solid_heat(get):
         return None
     advice=_advice(key,solver)
+    solver_text=solver_name(solver)
     if key=='MARKER_NORMAL_DISPL':
         return Finding(key,'The solver never applies this displacement. '+advice,'107-160','CStructuralIntegration.cpp')
     if key=='MARKER_INLET' and solver in NEMO:
-        return Finding(key,f'The solver stops, because {solver} has no working inlet. '+advice,'BC_Inlet','CNEMOEulerSolver.cpp')
+        return Finding(key,f'The solver stops, because {solver_text} has no working inlet. '+advice,'BC_Inlet','CNEMOEulerSolver.cpp')
     if solver in DG:
         if key=='MARKER_SUPERSONIC_INLET':
-            return Finding(key,f'{solver} ignores the values entered here and applies the free stream. '+advice,
+            return Finding(key,f'{solver_text} ignores the values entered here and applies the free stream. '+advice,
                            '6310-6314','CFEM_DG_EulerSolver.cpp')
-        return Finding(key,f'The solver stops, because {solver} does not have this condition. '+advice,'6297-6347','CFEM_DG_EulerSolver.cpp')
+        return Finding(key,f'The solver stops, because {solver_text} does not have this condition. '+advice,'6297-6347','CFEM_DG_EulerSolver.cpp')
     if key=='MARKER_NEARFIELD':
-        return Finding(key,f'{solver} applies no condition here. The boundary only suits a surface inside the mesh. '+advice,
+        return Finding(key,f'{solver_text} applies no condition here. The boundary only suits a surface inside the mesh. '+advice,
                        *DISPATCH,'warning')
     if solver in SOLID:                 # the surface moves freely, which SU2 solves without a stop
-        return Finding(key,f'{solver} does not apply this condition, so the surface stays free. '+advice,'107-160',
+        return Finding(key,f'{solver_text} does not apply this condition, so the surface stays free. '+advice,'107-160',
                        'CStructuralIntegration.cpp','warning')
     source=DISPATCH
-    return Finding(key,f'{solver} does not apply this condition, so nothing acts on the surface. '+advice,*source)
+    return Finding(key,f'{solver_text} does not apply this condition, so nothing acts on the surface. '+advice,*source)
 
 
 def _turbulent(get):
@@ -299,4 +310,6 @@ def findings(case,scope,mode='direct',gradient=''):
             found.append(problem)
         if not problem or problem.offered:
             found.extend(_type_findings(case,scope,key,value.value))
+    from .silent_heat import texts
+    found.extend(Finding(key,text,'5495-5497','CConfig.cpp','warning',True) for key,text in texts(case,scope))
     return found

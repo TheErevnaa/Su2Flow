@@ -228,6 +228,8 @@ class CameraAnimator:
         camera.SetParallelProjection(1 if data.get('parallel') else 0)
         if 'parallelScale' in data:
             camera.SetParallelScale(float(data['parallelScale']))
+        if data.get('viewAngle'):
+            camera.SetViewAngle(float(data['viewAngle']))
 
     def buildInterpolator(self):
         from vtkmodules.vtkRenderingCore import vtkCamera, vtkCameraInterpolator

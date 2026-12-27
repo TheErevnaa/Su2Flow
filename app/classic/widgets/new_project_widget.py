@@ -29,7 +29,7 @@ class NewProjectWidget(QWidget):
         validator = QRegularExpressionValidator(QRegularExpression(r'[^\s\\/:*?"<>|][^\\/:*?"<>|]*'))
         self._ui.projectName.setValidator(validator)
         self._ui.projectName.inputRejected.connect(self._nameRejected)
-        self._ui.projectLocation.setToolTip(self.tr('Type or paste the folder, or use Browse...'))
+        self._ui.projectLocation.setToolTip(self.tr('Type or paste the folder, or use Browse…'))
 
         location = str(path.resolve() if path and path.exists() else Path.home())
         self._ui.projectLocation.setText(location)
@@ -110,7 +110,7 @@ class NewProjectWidget(QWidget):
         """Why no project can be made in the folder of the box, or nothing."""
         location = self._ui.projectLocation.text()
         if not location.strip():
-            return self.tr('Type the folder of the project, or use Browse...')
+            return self.tr('Type the folder of the project, or use Browse…')
         if not Path(location).is_absolute():
             return self.tr('Give the full path of the folder.')
         if not os.path.isdir(location):
@@ -134,7 +134,7 @@ def _gw6DescribeLocation(self, *_):
     folder = self._ui.folderName.text()
     self._ui.locationDescription.setText(
         self.tr('Project will be created in {0}').format((resolved + os.sep if resolved else '') + folder)
-        + ('\n' + self.tr('Use Browse... to choose another location.') if self.isEnabled() else ''))
+        + ('\n' + self.tr('Use Browse… to choose another location.') if self.isEnabled() else ''))
 
 
 def _gw6NewProjectInit(self, *args, **kwargs):

@@ -743,7 +743,7 @@ def stop(window):
             window.su2_api=None
             api.stop()
         window.su2_stop.setEnabled(False)
-        window.su2_start.setText('Start program interface (API)…')
+        window.su2_start.setText('Start program API for this session…')
 
 def start(window):
     if window.su2_api is None:
@@ -752,13 +752,13 @@ def start(window):
         hold(window).listen()       # Settings > Local API made it
     if not window.su2_stop.isEnabled():
         window.su2_stop.setEnabled(True)
-        window.su2_start.setText('Program interface details…')
+        window.su2_start.setText('Program API details…')
     return window.su2_api
 
 def details(window):
     api=start(window)
     box=QMessageBox(window)
-    box.setWindowTitle('Program interface (API)')
+    box.setWindowTitle('Program API for this session')
     known='' if api.trust is not None and api.trust.keys else 'This build trusts no program yet, so every command is refused. '
     box.setText('Only a program that this build trusts can use the API. It proves itself with a signed key. '+known+
                 'A trusted program can edit the document, control its viewport, start, continue, cancel or force-stop runs on this computer, delete the output files of finished runs in this project, and create, open, save or close projects in any folder you can use. Runs, deletions and project changes need confirm=true in the request. The program can send that itself, so this window does not ask you again. The token in the details only starts the key check. It opens no command.')
@@ -800,8 +800,8 @@ def install(cls):
         CDockManager.setFloatingContainersTitle('SU2Flow')
         window.su2_api=None
         menu=window._ui.menuSetting
-        window.su2_start=menu.addAction('Start program interface (API)…',lambda:details(window))
-        window.su2_stop=menu.addAction('Stop program interface (API)',lambda:stop(window))
+        window.su2_start=menu.addAction('Start program API for this session…',lambda:details(window))
+        window.su2_stop=menu.addAction('Stop program API for this session',lambda:stop(window))
         window.su2_stop.setEnabled(False)
         QApplication.instance().aboutToQuit.connect(lambda:stop(window))
     cls.__init__=setup

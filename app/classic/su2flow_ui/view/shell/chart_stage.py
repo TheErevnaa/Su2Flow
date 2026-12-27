@@ -134,6 +134,7 @@ class StagePlot(QWidget):
         item.showGrid(x=grid, y=grid)
         item.setLogMode(bool(self._look.get('logX')), self._logY)
         item.invertX(bool(self._look.get('reverseX')))
+        item.invertY(bool(self._look.get('reverseY')))     # as the exported picture
         styles = self._look.get('series') or {}
         marks = []
         for i, (name, x, y) in enumerate(self._drawn):

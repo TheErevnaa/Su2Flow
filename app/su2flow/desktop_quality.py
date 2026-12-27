@@ -249,7 +249,7 @@ def install():
         form.labelForField(dialog._skew).setText('Skewness threshold')
         dialog._nonOrth.setToolTip(ANGLE_NOTE)
         form.labelForField(dialog._nonOrth).setToolTip(ANGLE_NOTE)
-        dialog._skew.setToolTip('Face centre offset from the line joining cell centres, divided by centre spacing.')
+        dialog._skew.setToolTip('Face center offset from the line joining cell centers, divided by center spacing.')
         dialog._highlight.setText('Highlight flagged cells and offer surface export')
         dialog._run.setText('Run mesh checks')
         from PySide6.QtWidgets import QPushButton,QMessageBox
@@ -340,7 +340,7 @@ def install():
                     item=table.item(row,col)
                     if item is not None:
                         item.setToolTip(item.text())
-            dialog._summary.setText(dialog._summary.text()+f" · {len(d['flagged_cells'])} flagged cells · {report['flips']} reversed boundary faces · offline only")
+            dialog._summary.setText(dialog._summary.text()+f" · {len(d['flagged_cells'])} flagged cells · {report['flips']} reversed boundary faces")
             dialog.lastLog=dialog._summary.text()
             window.appendConsole(''+name+' · '+dialog.lastLog+'\n')
             cmp.publishResult(result)

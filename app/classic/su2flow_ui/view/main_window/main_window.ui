@@ -128,7 +128,7 @@
     </property>
     <widget class="QMenu" name="menuLoadMesh">
      <property name="title">
-      <string>&amp;Load Mesh</string>
+      <string>&amp;Load mesh</string>
      </property>
     </widget>
     <addaction name="actionSave"/>
@@ -195,7 +195,7 @@
   <widget class="QStatusBar" name="statusbar"/>
   <action name="actionCloseProject">
    <property name="text">
-    <string>&amp;Close Project</string>
+    <string>&amp;Close project</string>
    </property>
   </action>
   <action name="actionSave">
@@ -205,7 +205,7 @@
   </action>
   <action name="actionSaveAs">
    <property name="text">
-    <string>Save Setup &amp;As New Project...</string>
+    <string>Save setup &amp;as new project…</string>
    </property>
   </action>
   <action name="actionExit">
@@ -215,17 +215,17 @@
   </action>
   <action name="actionMeshScale">
    <property name="text">
-    <string>&amp;Scale</string>
+    <string>&amp;Scale…</string>
    </property>
   </action>
   <action name="actionMeshTranslate">
    <property name="text">
-    <string>&amp;Translate</string>
+    <string>&amp;Translate…</string>
    </property>
   </action>
   <action name="actionMeshRotate">
    <property name="text">
-    <string>&amp;Rotate</string>
+    <string>&amp;Rotate…</string>
    </property>
   </action>
   <action name="actionAbout">
@@ -235,12 +235,12 @@
   </action>
   <action name="actionParallelEnvironment">
    <property name="text">
-    <string>&amp;Environment</string>
+    <string>&amp;Environment…</string>
    </property>
   </action>
   <action name="actionSolverEnvironment">
    <property name="text">
-    <string>&amp;Solver Environment</string>
+    <string>&amp;Solver environment…</string>
    </property>
   </action>
   <action name="actionTerminal">
@@ -250,7 +250,7 @@
   </action>
   <action name="actionMeshInfo">
    <property name="text">
-    <string>&amp;Info...</string>
+    <string>&amp;Info…</string>
    </property>
    <property name="toolTip">
     <string>Mesh Info.</string>
@@ -263,32 +263,32 @@
   </action>
   <action name="actionCheckMesh">
    <property name="text">
-    <string>Check &amp;Mesh</string>
+    <string>Check &amp;mesh</string>
    </property>
   </action>
   <action name="actionCleanTimeDirs">
    <property name="text">
-    <string>Clean &amp;Intermediate Results</string>
+    <string>Clean &amp;intermediate results</string>
    </property>
   </action>
   <action name="actionCleanPostProcessing">
    <property name="text">
-    <string>Clean &amp;Post-Processing Data</string>
+    <string>Clean &amp;post-processing data</string>
    </property>
   </action>
   <action name="actionOpenCaseFolder">
    <property name="text">
-    <string>&amp;Open Case Folder</string>
+    <string>&amp;Open case folder</string>
    </property>
   </action>
   <action name="actionValidateCase">
    <property name="text">
-    <string>&amp;Validate Case Before Run</string>
+    <string>&amp;Validate case before run</string>
    </property>
   </action>
   <action name="actionDictPreview">
    <property name="text">
-    <string>Preview &amp;Generated Files...</string>
+    <string>Preview &amp;generated files…</string>
    </property>
   </action>
  </widget>

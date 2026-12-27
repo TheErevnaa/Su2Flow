@@ -108,7 +108,7 @@ def _section(module):
         base = unit(window) if window is not None else 'm'
         if base != 'm':
             self._su2_base = base
-            self._unitBox.setToolTip(self._unitBox.toolTip().replace('saved in metres', 'saved in '+WORDS[base][0]))
+            self._unitBox.setToolTip(self._unitBox.toolTip().replace('saved in meters', 'saved in '+WORDS[base][0]))
             self.setLengthUnit(_us_section[0] or base)
 
     @wraps(choose)

@@ -181,9 +181,9 @@ async def _computeThroughOperation(self):
         await AsyncMessageBox().information(self, self.tr('Input Error'), refusal)
         self._ui.compute.setEnabled(True)
         return
-    self._ui.resultValue.setText('Calculating...')
+    self._ui.resultValue.setText('Calculating…')
     progressDialog = ProgressDialog(self, self.tr('Volume Report'), openDelay=500)
-    progressDialog.setLabelText(self.tr('Generating Report...'))
+    progressDialog.setLabelText(self.tr('Generating Report…'))
     progressDialog.open()
     try:
         result = await computeThroughOperation('volume', self.reportDefinitionOptions())

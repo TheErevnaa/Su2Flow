@@ -605,7 +605,7 @@ class FftTab(QWidget):
         self._file = QLineEdit()
         self._file.setObjectName('file')
         self._file.setPlaceholderText(self.tr('History file'))
-        browse = QPushButton(self.tr('Browse...'))
+        browse = QPushButton(self.tr('Browse…'))
         browse.setObjectName('fftBrowse')
         browse.clicked.connect(self._browse)
         fileRow = QHBoxLayout()
@@ -1496,7 +1496,7 @@ class PlotEditor(PlotBuilderMixin, QWidget):
         actions = wrapRow(actionButtons)
         actions.setObjectName('results.plots.actions')
         layout.addWidget(actions)
-        self._status = QLabel('')
+        self._status = PathNote()     # a long path wraps and never widens the page
         self._status.setObjectName('results.plots.status')
         self._status.setWordWrap(True)
         layout.addWidget(self._status)
@@ -1828,7 +1828,7 @@ from PySide6.QtWidgets import QGridLayout, QSizePolicy  # noqa: E402
 from su2flow_ui.view.results.workspace.fit_helpers import fitResultsPage  # noqa: E402
 
 from su2flow_ui.view.widgets.narrow_widgets import (  # noqa: E402
-    WrapCheckBox, WrapRowLayout, fitFormsAndCombos, wrapLabel, wrapRow)
+    PathNote, WrapCheckBox, WrapRowLayout, fitFormsAndCombos, wrapLabel, wrapRow)
 
 
 def _curvePointsText(table) -> str:

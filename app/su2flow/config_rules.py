@@ -340,6 +340,25 @@ def _names(get,keys):
     return found
 
 
+def several_zones(case):
+    """MULTIZONE= YES, or MULTIPHYSICS, for which SU2 sets it itself (CConfig.cpp 3638-3639)."""
+    master=_Values(case,'master')
+    return master.yes('MULTIZONE') or master('SOLVER')=='MULTIPHYSICS'
+
+
+def _said(value):
+    """A value as a person writes it, not as the program holds it."""
+    if value is None:
+        return 'no value'
+    if isinstance(value,bool):
+        return 'YES' if value else 'NO'
+    if isinstance(value,int):
+        return f'{int(value)}'
+    if isinstance(value,float):
+        return f'{float(value):g}'
+    return str(value)
+
+
 def audit_zones(case,mode='direct'):
     """CConfig::SetMultizone and the driver's interface setup."""
     zones=case.zone_scopes()
@@ -347,7 +366,7 @@ def audit_zones(case,mode='direct'):
         return []
     errors=[]
     master=_Values(case,'master')
-    if not master.yes('MULTIZONE'):          # CDriver.cpp 571-575
+    if not several_zones(case):              # CDriver.cpp 571-575
         return []
     values={scope:_Values(case,scope) for scope in zones}
     first=values[zones[0]]                   # SU2 compares the zones with each other, not with the master.
@@ -356,13 +375,15 @@ def audit_zones(case,mode='direct'):
     def differs(key,lines):
         for scope,get in values.items():
             if get(key)!=first(key):
-                errors.append(f'{scope} / '+_line(key,f'Must be the same in every zone. {zones[0]} has {first(key)}.',lines))
+                errors.append(f'{scope} / '+_line(key,'Must be the same in every zone. '
+                              f'Zone 1 ({case.zone_filename(zones[0])}) has {_said(first(key))}.',lines))
     differs('TIME_DOMAIN','10711')
     if unsteady:                     # A steady case resets both (CConfig.cpp 4180-4183).
         differs('TIME_ITER','10714')
         differs('TIME_STEP','10720')
     differs('OUTER_ITER','10717')
-    differs('MULTIZONE','10727')
+    if master.yes('MULTIZONE'):      # without the line every zone takes it from the driver (CConfig.cpp 182)
+        differs('MULTIZONE','10727')
     for scope,get in values.items():
         if get.number('UNST_CFL_NUMBER'):
             errors.append(f'{scope} / '+_line('UNST_CFL_NUMBER','Must be 0 with several zones. Set TIME_STEP.','10723'))

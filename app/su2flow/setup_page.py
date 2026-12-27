@@ -82,10 +82,12 @@ def copy_output(panel,window,session,scope):
     if not names:
         raise ValueError('This configuration has no custom output to duplicate.')
     dialog=DuplicateDialog(panel,names)
-    if dialog.exec()!=QDialog.Accepted:
+    accepted=dialog.exec()==QDialog.Accepted
+    source,name=dialog.source.currentText(),dialog.name.text().strip() or None
+    dialog.deleteLater()
+    if not accepted:
         return
-    done=setup_ops.commands(window)['results.monitors.duplicate'](dialog.source.currentText(),
-                                                                 dialog.name.text().strip() or None,scope)
+    done=setup_ops.commands(window)['results.monitors.duplicate'](source,name,scope)
     finish(panel,done['source']+' copied to '+done['id']+'. '+' '.join(done['warnings']))
 
 
@@ -119,7 +121,9 @@ class ChartsDialog(QDialog):
 
 
 def charts(panel):
-    ChartsDialog(panel,panel.document.window).exec()
+    dialog=ChartsDialog(panel,panel.document.window)
+    dialog.exec()
+    dialog.deleteLater()
 
 
 def foammesh_values(window):

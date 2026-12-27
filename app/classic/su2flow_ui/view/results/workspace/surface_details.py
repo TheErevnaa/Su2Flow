@@ -97,7 +97,7 @@ def _derived(scaffold) -> list:
     elif op == 'implicit':
         cone = p('shape') == 'cone'
         rows += [(_tr('Shape'), _tr(_CHOICES.get(p('shape'), str(p('shape'))))),
-                 (_tr('Centre'), numbers(p('centre'))), (_tr('Axis'), numbers(p('axis'))),
+                 (_tr('Center'), numbers(p('centre'))), (_tr('Axis'), numbers(p('axis'))),
                  (_tr('Half-angle'), f'{number(p("angle"))}°') if cone else
                  (_tr('Radius'), f'{number(p("radius"))} m')]
     elif op == 'surfaceThreshold':
@@ -206,7 +206,7 @@ def install(page) -> None:
         plainBind(self, ref)
         names = constantOn(ref.payload)
         if names:
-            note = self.tr('One colour on {0}: this field has the same value all over that surface. Choose another '
+            note = self.tr('One color on {0}: this field has the same value all over that surface. Choose another '
                            'field to see a pattern.').format(', '.join(names))
             self._summary.setText(f'{self._summary.text()}<br>{note}')
 

@@ -1,10 +1,12 @@
 """Where a page shows a setting that is set on another page: its value and a link there."""
 from html import escape
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFormLayout, QGroupBox, QVBoxLayout
 
 from .native_pages import LINKS, PAGE_TITLES
 from .plain_names import NAMES
+from .value_names import unit_text
 
 
 def shown_value(session, key, scope):
@@ -22,6 +24,15 @@ def shown_value(session, key, scope):
             return repr(float(one)) if isinstance(one, float) else str(int(one))
         return str(words.get(one, one))
     return ', '.join(map(text, value)) if isinstance(value, (tuple, list)) else text(value)
+
+
+def with_unit(session, key, scope):
+    """The present value in words, with its unit in the unit system of the case."""
+    value, unit = shown_value(session, key, scope), session.schema.get(key).unit
+    if value == 'not set' or not isinstance(unit, dict):
+        return value
+    system = 'us' if session.case.get('SYSTEM_MEASUREMENTS', scope).value == 'US' else 'si'
+    return f'{value} {unit_text(unit[system])}' if unit.get(system) else value
 
 
 def rows(session, ident, scope):
@@ -42,6 +53,7 @@ def add(panel, body, scope):
     column = body.layout()
     widgets = [column.itemAt(i).widget() for i in range(column.count())]
     groups = {box.title(): box for box in widgets if isinstance(box, QGroupBox)}       # a title stands on a page once
+    linked = set()          # one link for all lines of a group that are set on the same page
     for title, home, key in rows(session, panel.ident, scope):
         if title not in groups:
             groups[title] = QGroupBox(title)
@@ -50,8 +62,11 @@ def add(panel, body, scope):
         label = session.nav.item(key).label or key
         line = LinkLine()
         line.setObjectName('su2_link_' + key)
-        line.setText(f'{escape(label)}: {escape(shown_value(session, key, scope))} · '
-                     f'<a href="#">Set under {escape(PAGE_TITLES[home])}</a>')
+        line.setText(f'{escape(label)}: {escape(with_unit(session, key, scope))}' + (
+            '' if (title, home) in linked else f' · <a href="#">Set under {escape(PAGE_TITLES[home])}</a>'))
+        if (title, home) in linked:
+            line.setFocusPolicy(Qt.FocusPolicy.NoFocus)      # no link in it, so no stop of the Tab key
+        linked.add((title, home))
         line.linkActivated.connect(lambda _, k=key, h=home: open_key(panel.page.window(), k, scope, menu_of(h)))
         rest = groups[title].layout()
         rest.addRow(line) if isinstance(rest, QFormLayout) else rest.addWidget(line)

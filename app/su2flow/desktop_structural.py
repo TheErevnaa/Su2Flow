@@ -9,6 +9,7 @@ from su2flow_ui.view.setup.models.structural_dialog import StructuralDialog
 from .boundary_names import shown
 from .desktop_energy import document
 from .plain_names import name
+from .zone_status import by_zone
 
 PLANE = "FORMULATION_ELASTICITY_2D"
 GEOMETRY, MODEL, COMPRESS = "GEOMETRIC_CONDITIONS", "MATERIAL_MODEL", "MATERIAL_COMPRESSIBILITY"
@@ -34,7 +35,7 @@ def status():
         return "—"
     case = doc.session.case
     if case.zone_scopes():
-        return "Per zone"
+        return by_zone(case, lambda scope: "Structural" if case.get("SOLVER", scope).value == "ELASTICITY" else "Off")
     solver = case.get("SOLVER").value
     if solver == "ELASTICITY":
         if dimension(doc) == 2:
@@ -99,10 +100,11 @@ class SolidDialog(StructuralDialog):
         self.form = QWidget(self.settings_group)
         layout = QFormLayout(self.form)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
         for key, label in (
-            (ALPHA, "Expansion (1/K)"),
-            (REFERENCE, "Reference (K)"),
-            (TEMPERATURE, "Uniform (K)"),
+            (ALPHA, "Thermal expansion coefficient (1/K)"),
+            (REFERENCE, "Stress-free temperature (K)"),
+            (TEMPERATURE, "Body temperature (K)"),
         ):
             value = self.initial[key]
             edit = QLineEdit("" if key == ALPHA and not value else str(value))
@@ -143,9 +145,7 @@ class SolidDialog(StructuralDialog):
         structural = solver == "ELASTICITY"
         self.settings_group.setVisible(structural)
         self.settings_group.setEnabled(structural)
-        small = self.deformation.currentData() == self.shape
-        self.form.setVisible(self.thermal and small and self.thermal_stress_cb.isChecked())
-        self.thermal_stress_cb.setEnabled(self.thermal and small)
+        self.form.setVisible(self.thermal and self.thermal_stress_cb.isChecked())
         self.ok_btn.setEnabled(bool(solver))
         notes = []
         if not solver:
@@ -204,9 +204,7 @@ class SolidDialog(StructuralDialog):
                 edits[PLANE] = plane
             changes = self._deformation_edits()
             edits.update(changes)
-            if changes:
-                pass                    # thermal stress is kept as the file has it
-            elif self.thermal and self.thermal_stress_cb.isChecked():
+            if self.thermal and self.thermal_stress_cb.isChecked():
                 for key, edit in self.inputs.items():
                     try:
                         text = edit.text().strip()

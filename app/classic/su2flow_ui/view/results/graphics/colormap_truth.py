@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 from su2flow_ui.base.render import colormap_options as O
 from su2flow_ui.view.results.graphics import colormap_range_modes as RM
 from su2flow_ui.view.results.graphics import legend_units
+from su2flow_ui.view.results.graphics.field_in_editor import shown
 
 
 def loadedValues(graphic) -> np.ndarray:
@@ -17,11 +18,12 @@ def loadedValues(graphic) -> np.ndarray:
 
 
 def showData(dialog) -> None:
-    values = loadedValues(dialog._graphic)
+    graphic = shown(dialog)
+    values = loadedValues(graphic)
     ui = dialog._ui
     if values.size:
         RM.showNow(ui.rangeMin, ui.rangeMax,
-                   legend_units.shownRange(dialog._graphic, float(values.min()), float(values.max())))
+                   legend_units.shownRange(graphic, float(values.min()), float(values.max())))
     elif getattr(dialog._graphic, 'displayItems', None):       # loaded streamlines keep their own range
         for edit in (ui.rangeMin, ui.rangeMax):
             edit.setProperty('number', None)
@@ -39,14 +41,14 @@ def lowEnd(dialog):
 
 
 def smallestAboveZero(dialog):
-    values = loadedValues(dialog._graphic)
+    graphic = shown(dialog)
+    values = loadedValues(graphic)
     if not values.size:
         return None
-    shown = np.asarray([legend_units.shownRange(dialog._graphic, float(v), float(v))[0]
-                        for v in (values.min(), values.max())])
-    if shown[0] > 0:
-        return float(shown[0])
-    factor = legend_units.graphicDisplay(dialog._graphic).factor
+    least = legend_units.shownRange(graphic, float(values.min()), float(values.min()))[0]
+    if least > 0:
+        return float(least)
+    factor = legend_units.graphicDisplay(graphic).factor
     positive = values[values * factor > 0] * factor
     return float(positive.min()) if positive.size else None
 

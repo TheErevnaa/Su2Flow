@@ -22,6 +22,7 @@ import pyqtgraph as pg
 from su2flow_ui.base.material import case_library, fitting
 from su2flow_ui.base.material.library import DataPoints, UserMaterialSpec
 from su2flow_ui.view.theming import chart_style, status_colors
+from su2flow import material_units
 from su2flow.unit_label import with_unit
 
 logger = logging.getLogger(__name__)
@@ -100,7 +101,7 @@ class PropertyFitDialog(QDialog):
                                                    '300  1.2\n350  1.1\n(tab, comma, semicolon or spaces)')
                                            .format(label, unit))
         tl.addWidget(self._tableEdit)
-        csv = QPushButton(self.tr('Load CSV...'))
+        csv = QPushButton(self.tr('Load CSV…'))
         csv.setObjectName('fitLoadCsv')
         csv.clicked.connect(lambda: self.loadCsv())
         tl.addWidget(csv, 0, Qt.AlignmentFlag.AlignLeft)
@@ -169,7 +170,7 @@ class PropertyFitDialog(QDialog):
         buttons.addStretch()
         self._useButton = QPushButton(self.tr('Use in Case'))
         self._useButton.setObjectName('fitUseInCase')
-        self._saveButton = QPushButton(self.tr('Save to My Library...'))
+        self._saveButton = QPushButton(self.tr('Save to My Library…'))
         self._saveButton.setObjectName('fitSaveToLibrary')
         close = QPushButton(self.tr('Close'))
         for b in (self._useButton, self._saveButton, close):
@@ -376,7 +377,8 @@ class PropertyFitDialog(QDialog):
                 if isinstance(value, list):
                     lines += [f'{key} · power {i}: {v:.9g}' for i, v in enumerate(value)]
                 else:
-                    lines.append(f'{key}: {value:.9g}')
+                    unit = material_units.unit(self._session.case, self._scope, key, '')     # named in a US case only
+                    lines.append(f'{key}: {value:.9g} {unit}'.rstrip())
             self._coeffText.setPlainText('\n'.join(lines))
             self._status.clear()
         except ValueError as ex:

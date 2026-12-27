@@ -65,7 +65,7 @@ def patch_indices(poly,marker,owners):
     cells=table(marker.cells)
     ids=np.unique(cells.connectivity)
     if len(ids)!=poly.GetNumberOfPoints() or len(marker.cells)!=poly.GetNumberOfCells():
-        raise ValueError(f'Cannot map patch {marker.name} to faces.')
+        raise ValueError(f'Cannot map boundary {marker.name} to faces.')
     parts=[]
     for cells in (poly.GetVerts(),poly.GetLines(),poly.GetPolys(),poly.GetStrips()):    # the order of the cell IDs
         count=cells.GetNumberOfCells()

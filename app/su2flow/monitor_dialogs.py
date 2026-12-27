@@ -26,6 +26,11 @@ def combo(items=()):
     return box
 
 
+def _of_zone(chosen, offered):
+    """The chosen boundaries that the mesh of the new zone has too."""
+    return [name for name in chosen.names() if name in offered['surfaces']]
+
+
 def visible(form, widget, on):
     """A row of a form with its label."""
     widget.setVisible(on)
@@ -44,6 +49,7 @@ class MonitorDialog(QDialog):
         self.name = self.report = self.field = self.component = self.point = self.markers = self.second = None
         self.center = self.quantity = self.values = self.each = self.amount = self.where = self.direction = None
         self.catalogue = []
+        self.filled = False                     # fill() ran once
         whole = QVBoxLayout(self)
         top = QFormLayout()
         self.scope = QComboBox()
@@ -223,10 +229,12 @@ class MonitorDialog(QDialog):
 
     # ------------------------------------------------------------- filling
     def fill(self, *_):
+        """Read the case for the chosen zone. A new monitor keeps what the user entered when only the zone changes."""
         scope, held = self.scope.currentData(), self.monitor
         case = page.document().session.case
         if self.fixed and held is None and kinds.state(case, scope, self.kind):
             held = kinds.row(page.document().session, scope, self.kind)
+        keep = self.filled and held is None and self.held is None
         self.held = held
         offered = store.choices(page.app.window, self.kind, scope)
         self.listed = reports.monitored(case, scope)
@@ -243,37 +251,49 @@ class MonitorDialog(QDialog):
         if self.report is not None and held:
             self.report.setCurrentIndex(self.report.findData(held['report_type']))
         if self.amount is not None:
-            self._fill_force(held, flat, offered)
+            self._fill_force(held, flat, offered, keep)
         if self.point is not None:
             self.place.setTitle('Coordinates (ft)' if us else 'Mesh coordinates')
-            self.point.build('XYZ'[:offered['dimension'] or 3], held['targets'] if held else ())
+            self.point.build('XYZ'[:offered['dimension'] or 3], held['targets'] if held else self.point.texts() if keep else ())
         if self.markers is not None:
             chosen = (kinds.marked(case, scope, kinds.KINDS[self.kind].markers) if self.fixed else
-                      (held.get('surface') or held.get('boundaries') or []) if held else [])
+                      (held.get('surface') or held.get('boundaries') or []) if held else
+                      _of_zone(self.markers, offered) if keep else [])
             self.markers.offer(offered['surfaces'], chosen)
         if self.second is not None:
-            self.second.offer(offered['surfaces'], held.get('second_surface') or [] if held else [])
+            self.second.offer(offered['surfaces'], (held.get('second_surface') or []) if held else
+                              _of_zone(self.second, offered) if keep else [])
         if self.values is not None:
-            self.can = kinds.offered(case, scope, self.kind)
-            chosen = held['values'] if held else [v.name for v in (self.can if self.kind in ('force', 'rotor') else self.can[:1])]
+            self.can, before = kinds.offered(case, scope, self.kind), parts.ticked(self.values) if keep else ()
+            chosen = held['values'] if held else [v.name for v in self.can if v.name in before] or [v.name for v in (self.can if self.kind in ('force', 'rotor') else self.can[:1])]
             parts.tick_list(self.values, [(v.words, v.name) for v in self.can], chosen)
         if self.each is not None:
             apart = self.values is None or any(v.each for v in self.can)
             self.each.setVisible(apart)
-            self.each.setChecked(self.kind == 'mass_flow' or bool(held and held['each_boundary']))
+            self.each.setChecked(self.kind == 'mass_flow' or bool(held['each_boundary'] if held else
+                                                                  keep and self.each.isChecked()))
             self.each.setEnabled(self.kind != 'mass_flow')
             self.each.setToolTip('The solver always writes both, the total and the value of each boundary.' if self.kind == 'mass_flow'
                                  else 'Also give the values of each boundary, beside the total')
-        self.outputs.fill(parts.outputs_of(case, scope, held))
+        if not keep:
+            self.outputs.fill(parts.outputs_of(case, scope, held))
         parts.lock(self.outputs, case, scope, self.kind, held)
-        self.time.setChecked(bool(held and held.get('time_average')))
-        self.average.setValue(held.get('average_over', 0) if held else 0)
-        if self.settle is not None:
+        if not keep:
+            self.time.setChecked(bool(held and held.get('time_average')))
+            self.average.setValue(held.get('average_over', 0) if held else 0)
+        if self.settle is None:
+            self.stops.offer(self._settling(), held.get('stop', []) if held else None if keep else [])
+        elif not keep:
             self.settle.setChecked(bool(held and held.get('stop')))
-        else:
-            self.stops.offer(self._settling(), held.get('stop', []) if held else [])
         if self.center is not None:
+            typed = (self.center.isChecked(), self.origin.texts())
+            changed = keep and typed != self.center_read
             self._fill_center(case, scope, us)
+            self.center_read = (self.center.isChecked(), self.origin.texts())
+            if changed and self.center.isEnabled():
+                self.center.setChecked(typed[0])
+                self.origin.fill(typed[1])
+        self.filled = True
         self.say()
         self.before = self.spec(False)
         if page.running():
@@ -303,7 +323,7 @@ class MonitorDialog(QDialog):
         self.quantity.setCurrentIndex(-1)
         visible(self.form, self.quantity, self.quantity.count() > 0)
 
-    def _fill_force(self, held, flat, offered):
+    def _fill_force(self, held, flat, offered, keep=False):
         now = held['quantity'] if held else self.quantity.currentData() or 'drag'
         self.quantity.clear()
         for name, (words, *_) in reports.QUANTITIES.items():
@@ -311,10 +331,13 @@ class MonitorDialog(QDialog):
                 self.quantity.addItem(words, name)
         self.quantity.setCurrentIndex(max(0, self.quantity.findData(now)))
         size = offered['dimension'] or 3
-        self.direction.build('XYZ'[:size], held['direction'] if held and held.get('direction') else [1, 0, 0][:size])
+        typed = self.direction.texts() if keep else []
+        self.direction.build('XYZ'[:size], held['direction'] if held and held.get('direction') else
+                             [*typed, *[0]*(size-len(typed))][:size] if typed else [1, 0, 0][:size])
         if held:
             self.amount.setCurrentIndex(self.amount.findData(held['amount']))
-        self.where.setCurrentIndex(self.where.findData(OWN if held and held['boundaries'] or not self.listed else ALL))
+        own = held['boundaries'] if held else keep and self.where.currentData() == OWN
+        self.where.setCurrentIndex(self.where.findData(OWN if own or not self.listed else ALL))
 
     def _fill_center(self, case, scope, us):
         self.center.setTitle('Moment origin (in)' if us else 'Moment origin')
@@ -404,6 +427,15 @@ class MonitorDialog(QDialog):
         self.fit()                              # the sizes of the theme are known now
 
     # ------------------------------------------------------------- storing
+    def _written(self, check):
+        """The field or expression. A missing one is named as its box is labeled."""
+        text = self.expression()
+        if check and not text.strip():
+            raise ValueError('Enter an expression.' if self.kind == 'function' else 'Choose a field, or type an expression.')
+        if check and set(text) & set('{};'):
+            raise ValueError('Enter the expression without braces and semicolons.')
+        return text
+
     def spec(self, check=True):
         result = {}
 
@@ -417,19 +449,21 @@ class MonitorDialog(QDialog):
             about = reports.TYPES[self.report.currentData()]
             result['report_type'] = self.report.currentData()
             if about.field:
-                result['field'] = self.expression()
+                result['field'] = self._written(check)
             if about.second:
                 result['second_surface'] = self.second.names()
                 if check and not result['second_surface']:
                     raise ValueError('Choose at least one boundary to subtract.')
         elif self.field is not None:
-            result['field'] = self.expression()
+            result['field'] = self._written(check)
         if self.point is not None:
             numbers(self.point, 'coordinate')
         if self.amount is not None:
             result.update(quantity=self.quantity.currentData(), amount=self.amount.currentData())
             if result['quantity'] == 'direction':
                 numbers(self.direction, 'direction')
+                if check and not any(result['direction']):
+                    raise ValueError('Enter a direction in which at least one number is not zero.')
         if self.markers is not None:
             all_ = self.where is not None and self.where.currentData() == ALL
             chosen = None if all_ else self.markers.names()

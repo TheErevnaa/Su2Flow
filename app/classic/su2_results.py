@@ -122,7 +122,7 @@ async def load(window,path):
                 staged=await asyncio.to_thread(source_store.stage,source,stop.is_set)
             found=await import_worker.in_worker(lambda *_:prepare_host(host,staged.path),stop,progress)
     except source_store.Cancelled:
-        window.appendConsole(f'Loading {name} was cancelled. The current result is unchanged.\n')
+        window.appendConsole(f'Loading {name} was canceled. The current result is unchanged.\n')
         return None
     except source_store.SourceChanged:
         raise ValueError('Solution changed during import') from None
@@ -321,7 +321,8 @@ def install(cls):
         window.su2_zone_menu=window._ui.menuView.addMenu('Result zone')
         window.su2_zone_menu.menuAction().setVisible(False)
         window.su2_fields=window._ui.menuView.addMenu('Point field')
-        window._ui.menuFile.addAction('Load point solution…',lambda:browse(window))
+        from su2flow import file_menu
+        file_menu.add(window,'Load point solution…',lambda:browse(window))
     cls.__init__=init
     reset=cls._resetForReload
     def clear(window,*args,**kwargs):
@@ -382,6 +383,36 @@ def scalar_actor(window,key,cell):
     return actor,lut
 
 
+def bar_title(window,key,cell,lut):
+    """(title, table) of the colour bar of one field: its shown name and unit, and in a scaled run the
+    numbers in real units. The 3D view and the exported field pictures both write this."""
+    zone=region(window)
+    table=lut
+    if cell:
+        from su2flow.desktop_quality_fields import label
+        text=label(key).replace(' [','\n[')
+    else:
+        from su2flow.field_names import shown as words
+        from su2flow.scaled_results import shown
+        dg=key.startswith(('DG element ','DG range ','DG mean '))
+        name=key.split(' ',2)[2] if dg else key
+        found=shown(window,name,zone)
+        unit=found.unit
+        if found.factor!=1.0:                   # a scaled run in real units: only the numbers beside the bar
+            from su2flow_ui.view.results.graphics import legend_units
+            table=type(lut)()
+            legend_units.copyScaled(lut,table,found.factor)
+        text=key if dg else words(key)
+        if unit:
+            text=f'{text}\n[{unit}]'
+    title=text if zone==DEFAULT_REGION_NAME else f'{zone}\n{text}'
+    if getattr(getattr(window,'su2_solution',None),'moving',False):
+        title=f"{zone} · moving\n{text.replace('_',' ')}"
+    if zone!=DEFAULT_REGION_NAME and getattr(window,'su2_frames',None):
+        title+=f'\n{window.su2_solution.time} s'
+    return title,table
+
+
 def show_field(window,key=None,cell=False):
     """Draw a named scalar on the shared canvas, without changing the camera.
 
@@ -393,26 +424,8 @@ def show_field(window,key=None,cell=False):
         actor,lut=scalar_actor(window,key,cell)
         legend=vtkScalarBarActor()
         legend.SetLookupTable(lut)
-        zone=region(window)
-        if cell:
-            from su2flow.desktop_quality_fields import label
-            text=label(key).replace(' [','\n[')
-        else:
-            from su2flow.scaled_results import shown
-            name=key.split(' ',2)[2] if key.startswith(('DG element ','DG range ','DG mean ')) else key
-            found=shown(window,name,zone)
-            unit=found.unit
-            if found.factor!=1.0:                   # a scaled run in real units: only the numbers beside the bar
-                from su2flow_ui.view.results.graphics import legend_units
-                table=type(lut)()
-                legend_units.copyScaled(lut,table,found.factor)
-                legend.SetLookupTable(table)
-            text=f'{key}\n[{unit}]' if unit else key
-        title=text if zone==DEFAULT_REGION_NAME else f'{zone}\n{text}'
-        if getattr(getattr(window,'su2_solution',None),'moving',False):
-            title=f"{zone} · moving\n{text.replace('_',' ')}"
-        if zone!=DEFAULT_REGION_NAME and getattr(window,'su2_frames',None):
-            title+=f'\n{window.su2_solution.time} s'
+        title,table=bar_title(window,key,cell,lut)
+        legend.SetLookupTable(table)
         legend.SetTitle(title)
         legend.SetVerticalTitleSeparation(14)       # else the title lies on the top number
         legend.SetNumberOfLabels(5)

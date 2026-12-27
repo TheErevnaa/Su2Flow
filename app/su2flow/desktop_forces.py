@@ -120,7 +120,7 @@ class Operating:
     def look(self):
         """Read the direction a .foammesh file gives, for the row that offers it."""
         from su2flow_ui.mesh.handoff_items import gravityOffer
-        offer=gravityOffer([b.text() for b in self.axes])
+        offer=gravityOffer([b.text() for b in self.axes],us=document().session.case.get('SYSTEM_MEASUREMENTS').value=='US')
         self.offer_text.setText(shown(offer['text'] if offer else ''))
         return offer
 

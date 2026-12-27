@@ -13,6 +13,7 @@ from core.su2model.objects import boundary as tables
 from core.su2model.objects.boundary import (COMPANIONS, KIND_BY_KEY, KIND_BY_NAME, MOVING, MOVING_UNITS, NOT_USED,
                                             PAIR_ROLES, WEAK_KINDS)
 from . import boundary_form as form, contact_pairs, formula_links, motion_inputs
+from .config_rules import several_zones
 from .original_commands_more import (FLAG, NAMES, NOTE, OBJECTS, boundary_scope, geometry, inspect, listing, loaded,
                                      mesh_file, mesh_info, offered, region_name, try_fields)
 from .setup_ops import CONFIRM, SCOPE, TEXT, check_marker, check_scope, confirmed, contract, markers, result, session_of
@@ -1262,7 +1263,7 @@ def coupling_save(window, marker, partner, kind, remove, confirm):
         elif 1 < len(given) < count:
             notes.append(f'Enter the contact resistance of {marker} and {partner} in {contact_pairs.KEY}. '
                          'SU2 needs one value for all CHT pairs or one for each.')
-    if not remove and not session.case.get('MULTIZONE').value:
+    if not remove and not several_zones(session.case):
         notes.append('MULTIZONE is NO, so SU2 does not solve the zones together.')
     return dict(changed=bool(rows), changes=rows, pairs=coupled_pairs(window, session), notes=notes)
 

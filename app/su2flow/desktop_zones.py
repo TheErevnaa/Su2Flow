@@ -35,13 +35,16 @@ class Zones(QDialog):
         self.about=QLabel(wordWrap=True)
         layout.addWidget(self.about)
         self.files=QTableWidget(0,4)
-        self.files.setHorizontalHeaderLabels(('Zone','Physics','Mesh file','Browse'))
+        self.files.setHorizontalHeaderLabels(('Zone','Solver','Mesh file','Browse'))
         self.files.verticalHeader().hide()
+        for column in (0,1):
+            self.files.horizontalHeader().setSectionResizeMode(column,QHeaderView.ResizeToContents)
         self.files.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch)
         self.files.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.files.setSelectionMode(QAbstractItemView.SingleSelection)
         self.files.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.resize(640,420)
+        room=window.screen().availableGeometry().size() if window is not None else None
+        self.resize(*((940,560) if room is None else (min(940,room.width()-40),min(560,room.height()-60))))
         layout.addWidget(self.files)
         form=QFormLayout()
         self.filename=QLineEdit()
@@ -52,6 +55,7 @@ class Zones(QDialog):
             names[choice]=plain('SOLVER',solver)+(', '+plain('KIND_TURB_MODEL',turb) if turb else '')
         self.solver=SettingCombo('Solver of the new zone',names)
         self.solver.addItems([c for c in names if c!='MULTIPHYSICS'])
+        self.solver.setPlaceholderText('Choose a solver')
         self.solver.setCurrentIndex(-1)
         form.addRow('Zone filename',self.filename)
         form.addRow('Solver',self.solver)
@@ -62,11 +66,14 @@ class Zones(QDialog):
         self.remove=QPushButton('Unlink selected')
         self.undo=QPushButton('Undo')
         for button in (self.add,self.remove,self.undo):
+            button.setAutoDefault(False)        # no button stands out, Enter in the filename box adds the zone
             row.addWidget(button)
         self.notice=QLabel(wordWrap=True)
         layout.addWidget(self.notice)
         close=QDialogButtonBox(QDialogButtonBox.Close)
         close.rejected.connect(self.reject)
+        close.button(QDialogButtonBox.Close).setAutoDefault(False)
+        self.filename.returnPressed.connect(self.create)
         layout.addWidget(close)
         self.files.itemSelectionChanged.connect(lambda:self.remove.setEnabled(self.chosen_row()>=0))
         self.add.clicked.connect(self.create)
@@ -101,8 +108,8 @@ class Zones(QDialog):
         self.files.resizeRowsToContents()
         self.remove.setEnabled(False)
         self.undo.setEnabled(bool(self.history))
-        self.about.setText(shown('Each zone has its own configuration. Save the master to write the linked files.'+
-                           (' '+note if note else '')))
+        self.about.setText(shown('Each zone has its own case settings file. Export the main case settings file to write '
+                                 'them all.'+(' '+note if note else '')))
         self.notice.clear()
 
     def mesh_zones(self):
@@ -142,7 +149,7 @@ class Zones(QDialog):
             self.filename.clear()
             self.files.selectRow(self.files.rowCount()-1)
             if there:
-                self.notice.setText(f'{name} was beside the master. Its settings were read'+
+                self.notice.setText(f'{name} was beside the main case settings file. Its settings were read'+
                                     (f' and its solver set to {choice}.' if choice else '.'))
 
     def chosen_row(self):

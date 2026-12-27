@@ -496,12 +496,12 @@ class TitleBar(QWidget):
         if maximised == button.isRestore() and button.toolTip() and not force:
             return
         button.setRestore(maximised)
-        name = self.tr('Restore') if maximised else self.tr('Maximise')
+        name = self.tr('Restore') if maximised else self.tr('Maximize')
         button.setToolTip(name)
         button.setAccessibleName(name)
 
     def _retranslate(self) -> None:
-        for kind, text in (('minimize', self.tr('Minimise')), ('close', self.tr('Close'))):
+        for kind, text in (('minimize', self.tr('Minimize')), ('close', self.tr('Close'))):
             self._buttons[kind].setToolTip(text)
             self._buttons[kind].setAccessibleName(text)
         self._follow_window_state(force=True)

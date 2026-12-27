@@ -231,12 +231,13 @@ def rescaleToData(control, polyData, notes: Optional[list] = None) -> Optional[t
     graphic = control._graphic
     if getattr(graphic, 'useCustomRange', False):
         return None
+    from su2flow_ui.core_utils.util import finiteRange
     name, usePoint = _colorArray(control, polyData)
     owner = polyData.GetPointData() if usePoint else polyData.GetCellData()
     array = owner.GetArray(name)
     if array is None or array.GetNumberOfTuples() == 0:
         return None
-    lo, hi = array.GetRange(-1 if array.GetNumberOfComponents() > 1 else 0)
+    lo, hi = finiteRange(array, -1 if array.GetNumberOfComponents() > 1 else 0)
     if not (math.isfinite(lo) and math.isfinite(hi)) or hi < lo:
         return None
     if hi == lo and notes is not None:
@@ -1082,7 +1083,7 @@ class SectionToolController(QObject):
             if rendering is not None:
                 rendering.refresh()
         if preparing and self._panel is not None:
-            self._panel.setStatus(self.tr('Preparing the section...'))
+            self._panel.setStatus(self.tr('Preparing the section…'))
         return results
 
     def _dropNameMemo(self) -> None:
@@ -1222,7 +1223,7 @@ class SectionToolController(QObject):
         uuid = self._uuid
         task = self.scheduler(self._copyCoro(uuid, origin, normal, self._saveTask))
         if task is not None and self._panel is not None:
-            self._panel.setStatus(self.tr('Copying the plane...'))
+            self._panel.setStatus(self.tr('Copying the plane…'))
 
     async def _copyCoro(self, uuid, origin, normal, prior) -> None:
         from su2flow_ui.base.scaffold.scaffolds_db import ScaffoldsDB
@@ -1256,7 +1257,7 @@ class SectionToolController(QObject):
             self._commit(endGesture=not self._dragging)
         task = self.scheduler(self._quickCoro(preset, self._uuid, self._saveTask))
         if task is not None and self._panel is not None:
-            self._panel.setStatus(self.tr('Creating the graphic...'))
+            self._panel.setStatus(self.tr('Creating the graphic…'))
 
     async def _quickCoro(self, preset, uuid, prior):
         from su2flow_ui.view.results.workspace.quick_graphic import createOnSurfaces

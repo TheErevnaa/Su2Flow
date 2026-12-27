@@ -461,7 +461,7 @@ class Bridge(QObject):
         # Wake blocking HTTP callers with the same 409 as a queued cancel.
         with self.lock:
             job=self.jobs[jid]
-            exc=CancelledError('Plot cancelled.' if 'plot_request' in job else 'Command cancelled.')
+            exc=CancelledError('Plot canceled.' if 'plot_request' in job else 'Command cancelled.')
             exc._su2_state=report(before,self.commands)
             self.record_event(jid,'cancelled')
             job['cancelled']=True

@@ -22,14 +22,14 @@ class MaterialPage(ContentPage):
         self._ui = Ui_MaterialPage()
         self._ui.setupUi(self)
         self._ui.add.setIcon(load_themed_icon(':/icons/add-circle-outline.svg'))
-        self._ui.add.setText(self.tr('Add Material...'))
+        self._ui.add.setText(self.tr('Add Material…'))
         self._cards = []
         self._dialog = None
         self._cardListLayout = QVBoxLayout(self._ui.cardList)
         self._cardListLayout.addStretch()
         self._cardListLayout.setContentsMargins(0, 0, 0, 0)
 
-        self._library = QPushButton(self.tr('My Library...'))
+        self._library = QPushButton(self.tr('My Library…'))
         self._library.setObjectName('userLibraryButton')
         self._library.setToolTip(self.tr('Your saved materials: rename, export, import, delete'))
         self._library.clicked.connect(self.openUserLibraryManager)

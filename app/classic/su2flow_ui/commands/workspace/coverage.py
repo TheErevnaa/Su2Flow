@@ -135,14 +135,14 @@ PART_2B1 = {
     'workspace.graphic.add_to_window': ['r:ctx.results.graphic//Add To > Active Window#0', *_wr('add'),
                                         _SP + 'GraphicsObjectPanel:widget:QPushButton:_add'],
     'workspace.graphic.new': (
-        [f'{_MENU}newGraphicButton@0::{t}#0' for t in ('Custom...', 'Mesh Display')]
+        [f'{_MENU}newGraphicButton@0::{t}#0' for t in ('Custom…', 'Mesh Display')]
         + [f'r:ctx.resultsGroup.graphics.{g}//New...#0'
            for g in ('contours', 'mesh', 'more', 'pathlines', 'vectors')]
         + [_RTB + f'{b}#0' for b in ('contourButton', 'pathlinesButton', 'vectorsButton')]
         + [_W + b for b in ('contourButton', 'pathlinesButton', 'vectorsButton', 'newGraphicButton')]),
     'workspace.surface.new': ([f'{_MENU}addSurfaceButton@0::{t}#0' for t in _SURF_TITLES]
                               + [f'r:ctx.resultsCategory.surfaces//New {t}...#0' for t in _SURF_TITLES]
-                              + [_ACT + 'New boundary surface...', _W + 'addSurfaceButton']),
+                              + [_ACT + 'New boundary surface…', _W + 'addSurfaceButton']),
     'workspace.tool.open': [_RTB + 'sceneToolsButton#0', _RTB + 'animationButton#0', _W + 'sceneToolsButton',
                             _W + 'animationButton'],
     'workspace.recording.toggle': ['r:ctx.resultsCategory.images//Start/Stop Recording#0', _RTB + 'recordButton#0',
@@ -152,9 +152,9 @@ PART_2B1 = {
     'workspace.media.show_in_folder': ['r:ctx.results.image//Show in Folder#0'],
     # the view-setting menu and the toolbar's Fit / Image are the viewport family's operations
     'viewport.camera.fit': [_RTB + 'fitButton#0', _W + 'fitButton', _ACT + 'Fit'],
-    'viewport.named_view.save': [_ACT + 'Save View...'],
-    'viewport.named_view.restore': [_ACT + 'Restore View...'],
-    'viewport.colormap.log.set': [_ACT + 'Log-scale Colour Map'],
+    'viewport.named_view.save': [_ACT + 'Save View…'],
+    'viewport.named_view.restore': [_ACT + 'Restore View…'],
+    'viewport.colormap.log.set': [_ACT + 'Log-scale Color Map'],
     'viewport.snapshot': ['r:ctx.resultsCategory.images//Take Screenshot...#0', _RTB + 'imageButton#0',
                           _W + 'imageButton'],
     # a spin box's inner line edit (the Scene panel's member opacity; every spin box has its own route)
@@ -166,7 +166,7 @@ for _op, _ids_ in PART_2B1.items():
 del _op, _ids_
 
 NOT_COVERED: dict = {
-    _ACT + 'Import ParaView Colour Map (.json)...': 'opens the colour-map import of the Results canvas '
+    _ACT + 'Import ParaView Color Map (.json)…': 'opens the colour-map import of the Results canvas '
                                                   '(graphic_view._importColormap, a file dialog of work package '
                                                   'S6-3); that import has no operation yet',
 }

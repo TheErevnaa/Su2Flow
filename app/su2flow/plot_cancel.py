@@ -161,7 +161,7 @@ def install(pp, builder):
                         builder._layout().hideLarge(ed)
                     builder._p4().updateStats(ed, ed._lastFrame)
                 if same_view(ed, request):
-                    ed._status.setText(ed.tr('Plot cancelled.'))
+                    ed._status.setText(ed.tr('Plot canceled.'))
             if owner is not None or not request.cancelled:
                 raise
             return None

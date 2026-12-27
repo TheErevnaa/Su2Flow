@@ -429,7 +429,7 @@ class ChartWidget(QWidget):
 
         if kind in ('axis-x', 'axis-y'):
             axis = 'x' if kind == 'axis-x' else 'y'
-            menu.addAction(self.tr('Edit axis...'), lambda: self._edit(kind))
+            menu.addAction(self.tr('Edit axis…'), lambda: self._edit(kind))
             if axis == 'y':
                 log = menu.addAction(self.tr('Log scale'))
                 log.setCheckable(True)
@@ -438,14 +438,14 @@ class ChartWidget(QWidget):
             menu.addAction(self.tr('Automatic range'), lambda: self.setAxisRange(axis))
             menu.addSeparator()
         elif kind == 'curve':
-            menu.addAction(self.tr('Edit curve "{0}"...').format(name), lambda: self._edit(kind, name))
+            menu.addAction(self.tr('Edit curve "{0}"…').format(name), lambda: self._edit(kind, name))
             menu.addAction(self.tr('Hide curve'), lambda: self.setSeriesProps(name, visible=False))
             menu.addSeparator()
         elif kind == 'legend':
-            menu.addAction(self.tr('Edit legend...'), lambda: self._edit(kind))
+            menu.addAction(self.tr('Edit legend…'), lambda: self._edit(kind))
             menu.addAction(self.tr('Hide legend'), lambda: self.setLegend(visible=False))
             menu.addSeparator()
-        menu.addAction(self.tr('Properties...'), lambda: self.showProperties(not self.propertiesVisible()))
+        menu.addAction(self.tr('Properties…'), lambda: self.showProperties(not self.propertiesVisible()))
         menu.addSeparator()
 
         action = menu.addAction(self.tr('Export Data'))
@@ -765,7 +765,7 @@ def _showContextMenu(self, position):
 
     if kind in ('axis-x', 'axis-y'):
         axis = 'x' if kind == 'axis-x' else 'y'
-        menu.addAction(self.tr('Edit axis...'), lambda: self._edit(kind))
+        menu.addAction(self.tr('Edit axis…'), lambda: self._edit(kind))
         if axis == 'y':
             log = menu.addAction(self.tr('Log scale'))
             log.setCheckable(True)
@@ -777,17 +777,17 @@ def _showContextMenu(self, position):
                            lambda: self.setAxisRange(axis)))
         menu.addSeparator()
     elif kind == 'curve':
-        menu.addAction(self.tr('Edit curve "{0}"...').format(name), lambda: self._edit(kind, name))
+        menu.addAction(self.tr('Edit curve "{0}"…').format(name), lambda: self._edit(kind, name))
         menu.addAction(self.tr('Hide curve'),
                        run('widgets.chart.series.set', {'name': name, 'visible': False},
                            lambda: self.setSeriesProps(name, visible=False)))
         menu.addSeparator()
     elif kind == 'legend':
-        menu.addAction(self.tr('Edit legend...'), lambda: self._edit(kind))
+        menu.addAction(self.tr('Edit legend…'), lambda: self._edit(kind))
         menu.addAction(self.tr('Hide legend'),
                        run('widgets.chart.legend.set', {'visible': False}, lambda: self.setLegend(visible=False)))
         menu.addSeparator()
-    menu.addAction(self.tr('Properties...'),
+    menu.addAction(self.tr('Properties…'),
                    lambda: _viaChart(self, 'widgets.chart.properties.show',
                                      {'chart': cid, 'visible': not self.propertiesVisible()},
                                      lambda: self.showProperties(not self.propertiesVisible())))

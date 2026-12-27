@@ -237,7 +237,7 @@ async def draw(window, view, state, key, cell):
             import su2_results
             su2_results.show_field(window)
             window._su2_drawn_result = None         # choosing the field again starts in blocks
-            window.appendConsole(f'Drawing of {key} cancelled. Choose the field again to draw it.\n')
+            window.appendConsole(f'Drawing of {key} canceled. Choose the field again to draw it.\n')
     except service.Superseded:
         pass
     except Exception:

@@ -250,7 +250,7 @@ def commands(window):
     def start(interval_s=1.0):
         interval = seconds(interval_s, 'interval_s', .2, 60)
         if window.su2_api is None:
-            raise ValueError('Start the program interface (API) first.')
+            raise ValueError('Start the program API for this session first.')
         previous = getattr(window, '_su2_run_watch', None)
         if previous is not None:
             previous.stop('Replaced by a new watch.')

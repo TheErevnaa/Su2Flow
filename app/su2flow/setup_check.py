@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from .boundary_names import label as boundary_name,shown
 
-EXPLICIT=re.compile(r'SU2 needs an explicit value here \([^)]*\); set it before writing')
+EXPLICIT=re.compile(r'SU2 needs an explicit value here \(.*?\); set it before writing',re.S)      # the reason can hold brackets
 ADJOINT=('DISCRETE_ADJOINT','CONTINUOUS_ADJOINT')
 INTERNAL=re.compile(r'; it applies when .*\bis_\w.*',re.S)      # names of the generator that no page shows
 
@@ -88,7 +88,7 @@ def window_rows(session,window,used=None):
     from .zone_meshes import staged
     case,rows,mesh=session.case,[],getattr(window,'su2_geometry',None)
     if solver_build.needed(case) and solver_build.lacks_mlp():
-        rows.append(_row('error',solver_build.TEXT,'solver_build',place='Settings › Solver Environment',box='Program folder'))
+        rows.append(_row('error',solver_build.TEXT,'solver_build',place='Settings › Solver environment',box='Program folder'))
     if mesh is None or getattr(window,'su2_raw_mesh',None) is None:
         return rows
     zones,loaded=len(case.zone_scopes()) or 1,len(mesh[1].zones)
@@ -98,11 +98,11 @@ def window_rows(session,window,used=None):
         separate=all('MESH_FILENAME' in case.keys(z) for z in case.zone_scopes())
         if separate:
             rows.append(_row('note',f'Only {loaded} of {zones} zone meshes are loaded. The run can start, but its results '
-                                    'are shown only when all are loaded. Use File > Load Mesh > zone meshes.','zone_mesh'))
+                                    'are shown only when all are loaded. Use File > Load mesh > zone meshes.','zone_mesh'))
         elif used:
             names=', '.join(session.zones().get(z,z) for z in case.zone_scopes()[loaded:])
             rows.append(_row('error',f'No mesh for {names}. The loaded mesh has {loaded} zone{"s"*(loaded>1)}, the case has {zones}. '
-                                     'Load the meshes of all zones with File > Load Mesh > zone meshes.','zone_mesh'))
+                                     'Load the meshes of all zones with File > Load mesh > zone meshes.','zone_mesh'))
     absent=missing(session,window) if used or zones>1 else None
     if absent:
         rows.append(_row('error',missing_text(case,absent),'boundary_missing',page=BOUNDARIES,
@@ -122,6 +122,15 @@ def _file_rows(window):
                  page=RUN,place='Solution › Run',box=r['name']) for r in rows if r['state'] in say]
 
 
+def restart_cycle(case,scope='master',restarted=False):
+    """A restarted run uses the V-cycle, whatever is chosen (CConfig.cpp 5060-5063). '' where nothing changes."""
+    if not (restarted or case.get('RESTART_SOL',scope).value) or not case.get('MGLEVEL',scope).value:
+        return ''
+    cycle=case.get('MGCYCLE',scope).value
+    name=dict(W_CYCLE='W-cycle',FULLMG_CYCLE='Full multigrid').get(cycle)
+    return f'A restarted run uses the V-cycle, so {name} has no effect.' if name else ''
+
+
 def _case_rows(session):
     refused=list(refusals(session))
     def stops(row):
@@ -129,6 +138,12 @@ def _case_rows(session):
                                                for r in refused)
     rows=[_row('error' if stops(row) else 'note',_text(session,row),row['code'],row['key'],row['scope'])
           for row in session.check_case(refused)]
+    case=session.case
+    for scope in case.zone_scopes() or ['master']:
+        text=restart_cycle(case,scope)
+        if text:
+            row=dict(message=text,key='MGCYCLE',scope=scope)
+            rows.append(_row('note',_text(session,row),'multigrid_restart','MGCYCLE',scope))
     if not session.case.is_set('SOLVER','master') and not any(r['key']=='SOLVER' for r in rows):
         rows.append(_row('error','Select an solver before starting a run.',key='SOLVER',scope='master'))
     return rows

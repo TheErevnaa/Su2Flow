@@ -422,6 +422,8 @@ def _install_page():
             return original_start(self, *args)
         try:
             cases = self._batchCaseList.batchSchedule()
+            if not self._batchCaseList._cases:
+                raise ValueError('Press Generate or Import to add cases.')
             if not cases:
                 raise ValueError('No case is scheduled. Right-click a case and choose Schedule Calculation.')
             from .desktop_run import after_save

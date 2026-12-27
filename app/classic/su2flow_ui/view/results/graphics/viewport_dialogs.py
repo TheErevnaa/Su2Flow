@@ -380,7 +380,7 @@ class FindByIdDialog(QDialog):
         self.ident.setRange(0, 2 ** 31 - 1)
         self.meshIds = QCheckBox(self.tr('Id is the mesh id (for a surface extracted from the mesh)'))
         self.meshIds.setObjectName('results.findById.meshIds')
-        self.centre = QCheckBox(self.tr('Centre the view on it'))
+        self.centre = QCheckBox(self.tr('Center the view on it'))
         self.centre.setObjectName('results.findById.centre')
         self.centre.setChecked(True)
         form.addRow(self.tr('Search in'), self.source)

@@ -1887,8 +1887,12 @@ class DisplayControl(QTreeWidgetItem):
             self._hideVectorLegend()
             return
         component = -1 if array.GetNumberOfComponents() > 1 else 0
-        self._vectorMapper.SetScalarRange(array.GetRange(component))
-        self._showVectorLegend(colorField, array.GetRange(component))
+        from su2flow_ui.core_utils.util import finiteRange
+        shown = finiteRange(array, component)
+        if shown[0] != shown[0]:        # no finite value at all
+            shown = (0.0, 1.0)
+        self._vectorMapper.SetScalarRange(shown)
+        self._showVectorLegend(colorField, shown)
 
     def _graphicLutShowsMagnitude(self) -> bool:
         """GH RV V-P4: the graphic colour map shows a vector field's magnitude
@@ -2190,7 +2194,11 @@ class DisplayControl(QTreeWidgetItem):
         array = None
         if data is not None:
             array = data.GetPointData().GetArray(getSolverFieldName(self._graphic.vectorField))
-        return array.GetRange(-1)[1] if array is not None and array.GetNumberOfComponents() > 1 else 0.0
+        if array is None or array.GetNumberOfComponents() < 2:
+            return 0.0
+        from su2flow_ui.core_utils.util import finiteRange
+        top = finiteRange(array, -1)[1]
+        return top if top == top else 0.0
 
     def _defaultFloorClamp(self):
         """R5-GFX-02 / R5-SCN-01 / R5-SURF-05: at the untouched scale an arrow was

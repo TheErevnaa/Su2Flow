@@ -30,8 +30,8 @@ def complete(case,files,errors,warnings):
                       'so there is no file. Load a mesh file.')
         return
     if zones and 'MESH_FILENAME' in lines and all('MESH_FILENAME' in case.keys(zone) for zone in zones):
-        errors.append('MESH_FILENAME / The optimization scripts of deform one mesh file that holds all zones. '
-                      'This case has a mesh file for each zone.')
+        errors.append('MESH_FILENAME / The optimization scripts of SU2 deform one mesh file that holds all zones. '
+                      'This case has a mesh file for each zone. Use one mesh file with all zones.')
         return
     text=files['case.cfg']
     name=mesh_file_name(case.get('MESH_FILENAME').value,fmt)

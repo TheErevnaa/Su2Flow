@@ -286,9 +286,9 @@ class GenericChrome:
         restore.setEnabled(bool(state & (Qt.WindowState.WindowMaximized
                                          | Qt.WindowState.WindowFullScreen)))
         restore.triggered.connect(lambda: self._bar.trigger('maximize'))
-        minimise = menu.addAction('Minimise')
+        minimise = menu.addAction('Minimize')
         minimise.triggered.connect(lambda: self._bar.trigger('minimize'))
-        maximise = menu.addAction('Maximise')
+        maximise = menu.addAction('Maximize')
         maximise.setEnabled(not restore.isEnabled())
         maximise.triggered.connect(lambda: self._bar.trigger('maximize'))
         menu.addSeparator()
@@ -429,7 +429,7 @@ def _system_menu(self):
         hosted = False
     if hosted:
         for action in list(menu.actions()):
-            if action.text() in ('Minimise', 'Close'):
+            if action.text() in ('Minimize', 'Close'):
                 menu.removeAction(action)
     return menu
 

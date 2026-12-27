@@ -10,7 +10,10 @@ the user is asked whether to restore it from the newest recovery file.
 """
 
 import asyncio
+import errno
 import logging
+import os
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -30,8 +33,8 @@ def _tr(text):
 
 def isProjectDirectory(directory: Path) -> bool:
     """local.cfg plus configuration.h5, or plus a recovery file for it."""
-    if not (directory / 'local.cfg').is_file():
-        return False
+    if not (directory / 'local.cfg').is_file() and not (directory / 'local.cfg.corrupt').is_file():
+        return False        # the second: an unreadable local.cfg, which an earlier version moved aside
     return FileDB.exists(directory) or bool(FileDB.findRecoveryCandidates(directory))
 
 
@@ -151,6 +154,14 @@ def showRecoveredNotice(parent, recoveredFrom):
     return box
 
 
+def showLocalSettingsNotice(parent):
+    """Non-modal notice after an open that found an unreadable local.cfg."""
+    return showNotice(parent, _tr('Project settings'), _tr(
+        'local.cfg of this project could not be read, so its settings were reset: the number of cores is the default '
+        'and the states of the batch runs are empty. The case itself is not affected. '
+        'The old file is kept as local.cfg.corrupt.'))
+
+
 def showNotice(parent, title, text):
     """A non-modal warning that does not stop the user's work."""
     box = QMessageBox(QMessageBox.Icon.Warning, title, text, parent=parent)
@@ -184,10 +195,57 @@ def openElsewhereText(directory: Path) -> str:
     return _tr('{0} is open in another SU2Flow window. Nothing was opened here.').format(Path(directory).name)
 
 
+def writeProblem(directory: Path):
+    """Why the project in *directory* cannot be opened from there, or None. An open project keeps its working
+    copy and local.cfg in its folder."""
+    directory = Path(directory)
+    settings = directory / 'local.cfg'
+    text = None
+    if os.name == 'nt' and settings.is_file() and not os.access(settings, os.W_OK):
+        text = _tr('The files of {0} are read-only.')
+    else:
+        probe = directory / f'.su2flow-{uuid.uuid4().hex}.tmp'
+        try:
+            with open(probe, 'xb'):
+                pass
+            probe.unlink()
+        except PermissionError:
+            text = _tr('SU2Flow may not write in the folder {0}.')
+        except OSError as e:
+            if e.errno != errno.EROFS:
+                return None     # the open reports it
+            text = _tr('The drive of {0} is read-only.')
+    return text and text.format(directory) + _tr(
+        ' Nothing was opened. Copy the project to a folder where you can write, take the Read-only mark off the '
+        'copied files and open the copy.')
+
+
+def damagedText(directory: Path) -> str:
+    return _tr('configuration.h5 in {0} is damaged or is not a project file, and there is no copy beside it to '
+               'restore. Put a backup of this file in the folder and open the project again, or start a new '
+               'project.').format(directory)
+
+
+def isBeyondRepair(directory: Path) -> bool:
+    """configuration.h5 is damaged and nothing beside it can replace it."""
+    return FileDB.isDamaged(Path(directory) / FileDB.FILE_NAME) and not FileDB.findRecoveryCandidates(directory)
+
+
+def openRefusal(directory: Path):
+    """(reason, text) when the project cannot be opened here, else None. Found before the open project is closed.
+    Blocking."""
+    if openElsewhere(directory):
+        return 'open_elsewhere', openElsewhereText(directory)
+    if (text := writeProblem(directory)) is not None:
+        return 'read_only', text
+    if isBeyondRepair(directory):
+        return 'damaged', damagedText(directory)
+    return None
+
+
 async def offerRestore(parent, directory: Path, ask=_ask, askUnsaved=_askUnsaved) -> bool:
-    if await asyncio.to_thread(openElsewhere, directory):
-        box = QMessageBox(QMessageBox.Icon.Warning, _tr('Project Open Error'), openElsewhereText(directory),
-                          parent=parent)
+    if (refused := await asyncio.to_thread(openRefusal, directory)) is not None:
+        box = QMessageBox(QMessageBox.Icon.Warning, _tr('Project Open Error'), refused[1], parent=parent)
         _showNonModal(box)
         return False
     return await _offerRestoreOfFreeProject(parent, directory, ask, askUnsaved)

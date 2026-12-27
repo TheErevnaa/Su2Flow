@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QWidget,QLineEdit,QLabel,QPushButton,QVBoxLayout,Q
 from su2flow_ui.view.widgets.flow_layout import FlowLayout
 from .box_need import BOX_WIDTH
 from .box_captions import BoxGrid,vector
-from .numeric_fields import FIXED,NumericDraft,components,caption
+from .numeric_fields import FIXED,NumericDraft,components,caption,moving
 
 
 class NumericEditor(QWidget):
@@ -56,6 +56,8 @@ class NumericEditor(QWidget):
             minimum=0
         else:
             minimum=self.step
+        if minimum:                                   # not for a list that the file holds as NONE
+            minimum=max(minimum,self.step*len(moving(session,key,scope)))    # one row for each moving boundary
         if key in ('SPECIES_CLIPPING_MIN','SPECIES_CLIPPING_MAX'):   # one limit for each transported species
             minimum=max(minimum,len(session.case.get('SPECIES_INIT',scope).value or ()))
         values=list(values)+['']*max(0,minimum-len(values))
@@ -66,14 +68,15 @@ class NumericEditor(QWidget):
     def shared_unit(self,parts):
         """The unit of a setting that is one vector X, Y, Z. The label of the setting shows it, not each box."""
         found=vector([caption(self.session,self.key,self.scope,i) for i in range(3)]) if parts==3 else None
-        return found[1] if found and (not found[0] or found[0].isdigit()) else ''
+        marks=moving(self.session,self.key,self.scope)
+        return found[1] if found and (not found[0] or found[0].isdigit() or found[0] in marks) else ''
 
     def build(self,values):
         self.grid.clear()
         self.fields=[]
         labels=[]
         for index,text in enumerate(values):
-            label=caption(self.session,self.key,self.scope,index)
+            label=caption(self.session,self.key,self.scope,index,len(values))
             labels.append(label.removesuffix(' '+self.unit) if self.unit else label)
             field=QLineEdit(text)
             field.setObjectName(f'su2_{self.key}_{index}')

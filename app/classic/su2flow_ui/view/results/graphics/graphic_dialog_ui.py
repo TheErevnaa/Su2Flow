@@ -397,7 +397,7 @@ class Ui_GraphicDialog(object):
         self.startTime.setText(QCoreApplication.translate("GraphicDialog", u"0", None))
         self.currentTime.setText(QCoreApplication.translate("GraphicDialog", u"0", None))
         self.lastTime.setText(QCoreApplication.translate("GraphicDialog", u"0", None))
-        self.label_2.setText(QCoreApplication.translate("GraphicDialog", u"Colour by", None))
+        self.label_2.setText(QCoreApplication.translate("GraphicDialog", u"Color by", None))
         self.label_3.setText(QCoreApplication.translate("GraphicDialog", u"Component", None))
         self.includeVectors.setTitle(QCoreApplication.translate("GraphicDialog", u"Vectors", None))
         self.label_4.setText(QCoreApplication.translate("GraphicDialog", u"Vectors of", None))

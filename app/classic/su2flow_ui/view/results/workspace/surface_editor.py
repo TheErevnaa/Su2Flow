@@ -142,7 +142,7 @@ _FIELDS = {
         _row('bmax', 'Box max', 'vec', None, 'bound'),
     ),
     'disk': (
-        _row('c', 'Centre', 'vec'), _row('nm', 'Normal', 'vec', axes=True),
+        _row('c', 'Center', 'vec'), _row('nm', 'Normal', 'vec', axes=True),
         _row('ro', 'Outer radius', 'num', caption='m'),
         _row('ri', 'Inner radius', 'num', caption='m (0 = full disk)'),
         _row('nr', 'Resolution', 'ints', key2='nc', low=(1, 3), caption='radial · around'),
@@ -153,7 +153,7 @@ _FIELDS = {
         _row('size', 'Size', 'info'),
     ),
     'sphere': (
-        _row('c', 'Centre', 'vec'), _row('r', 'Radius', 'num', caption='m'),
+        _row('c', 'Center', 'vec'), _row('r', 'Radius', 'num', caption='m'),
         _row('lon', 'Resolution', 'ints', key2='lat', low=(4, 4), caption='longitude · latitude'),
     ),
     'line': (
@@ -495,7 +495,7 @@ class SurfaceEditor(QWidget):
         outer.addWidget(self._error)
 
         buttons = QHBoxLayout()
-        self._advancedButton = QPushButton(self.tr('Advanced...'))
+        self._advancedButton = QPushButton(self.tr('Advanced…'))
         self._advancedButton.setObjectName(PREFIX + 'advanced')
         self._saveButton = QPushButton(self.tr('Save'))
         self._saveButton.setObjectName(PREFIX + 'save')
@@ -1879,7 +1879,7 @@ class SurfaceEditor(QWidget):
             else:
                 fields['bounded'] = False
         elif kind == 'disk':
-            fields = {**xyz('center', v('c', 'Centre')), **xyz('normal', v('nm', 'Normal')),
+            fields = {**xyz('center', v('c', 'Center')), **xyz('normal', v('nm', 'Normal')),
                       'outerRadius': _numText(e['ro'].text()),
                       'innerRadius': _numText(e['ri'].text()),
                       'radialSamples': e['nr'].value(),
@@ -1889,7 +1889,7 @@ class SurfaceEditor(QWidget):
                       **xyz('point2', v('b', 'Point 2')),
                       'point1Samples': e['na'].value(), 'point2Samples': e['nb'].value()}
         elif kind == 'sphere':
-            fields = {**xyz('center', v('c', 'Centre')), 'radius': _numText(e['r'].text()),
+            fields = {**xyz('center', v('c', 'Center')), 'radius': _numText(e['r'].text()),
                       'longitudeSamples': e['lon'].value(), 'latitudeSamples': e['lat'].value()}
         elif kind == 'line':
             p1, p2 = self._linePoints()

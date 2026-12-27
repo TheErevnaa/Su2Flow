@@ -681,7 +681,7 @@ class SheetHost(QWidget):
             self.tr('Pin: dock the sheet') if floating
             else self.tr('Unpin: let the sheet float over the model'))
         self._swapButton.setToolTip(self.tr('Move to the other side'))
-        self._minButton.setToolTip(self.tr('Minimise (Ctrl+\\)'))
+        self._minButton.setToolTip(self.tr('Minimize (Ctrl+\\)'))
         # A graphics effect cannot render a native window: over the VTK canvas
         # the sheet and its children are native, and the shadow left the
         # header unpainted and stale page content (a second button row) on

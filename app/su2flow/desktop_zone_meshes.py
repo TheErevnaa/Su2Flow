@@ -14,9 +14,13 @@ from .boundary_names import shown
 from .zone_meshes import build,describe,layout,mesh_names
 
 
-async def load(window,folder,expected=None):
+def refuse_loaded():
     if CoreDB().hasMesh():
         raise ValueError('Open an empty project before importing separate zone meshes.')
+
+
+async def load(window,folder,expected=None):
+    refuse_loaded()
     if window.su2_job.active or getattr(window,'su2_transform_busy',False):
         raise ValueError('Finish the active mesh operation or solver run first.')
     doc=window.su2_document
@@ -123,6 +127,7 @@ async def apply_names(window,case,folder,names):
     doc=window.su2_document
     if case is not doc.session.case:
         raise ValueError('Configuration changed. Review the zone list again.')
+    refuse_loaded()                     # before anything is written
     rows=[dict(key='MESH_FILENAME',scope=scope,value=name) for scope,name in names.items()
           if mesh_entry(case,scope)!=name]
     if rows:
@@ -134,6 +139,7 @@ async def apply_names(window,case,folder,names):
 @qasync.asyncSlot()
 async def browse(window):
     try:
+        refuse_loaded()                 # before the window opens and takes files
         case=window.su2_document.current().case
         if len(case.zone_scopes())<2:
             layout(case)

@@ -1,6 +1,7 @@
 """SU2 point FFT and original plot editor. Amplitude uses native field units."""
 from functools import wraps
 import math
+from pathlib import Path
 
 import numpy as np
 from su2flow.late_imports import pd
@@ -11,6 +12,9 @@ def _number(value, label, positive=False):
         qualifier = "positive finite" if positive else "finite"
         raise ValueError(f"Enter a {qualifier} {label}.")
     return float(value)
+
+
+NO_ROWS = "This history has no rows yet."
 
 
 def amplitude(data, column, *, window="hann", output="hz", time_from=None,
@@ -30,6 +34,8 @@ def amplitude(data, column, *, window="hann", output="hz", time_from=None,
         time_to = _number(time_to, "end time in seconds")
     if time_from is not None and time_to is not None and time_from > time_to:
         raise ValueError("The end time precedes the start time.")
+    if data.empty:
+        raise ValueError(NO_ROWS)
     ref = None
     if output == "St":
         ref = {"L": _number(length_m, "characteristic length in metres", True),
@@ -103,6 +109,8 @@ def _install_service(plots):
             raise plots.NotFoundError(f"no series file {path}", path=str(path))
         data = plots._plot_frames._unique_columns(readOutputSeries(path))
         data, masked = plots._plot_frames._mask_sentinels(data)
+        if data.empty:
+            raise plots.ValidationError(errors=[plots._err("file", "unavailable", NO_ROWS)])
         column = opts.get("column", "").strip() or (str(data.columns[0]) if len(data.columns) else "")
         if column not in data.columns:
             raise plots.ValidationError(errors=[plots._err("column", "stale_or_missing_reference",
@@ -203,7 +211,11 @@ def install():
         if not path:
             raise ValueError(editor.tr("Choose the series file."))
         from su2flow_ui.view.results.plots.plot_editor_builder import _casePath
+        if not Path(_casePath(path)).is_file():
+            raise ValueError(editor.tr("The file {0} was not found. Choose it again.").format(path))
         data = pp.readOutputSeries(_casePath(path))
+        if data.empty:
+            raise ValueError(editor.tr(NO_ROWS))
         column = tab._column.text().strip() or pp._firstColumn(data)
         output = tab._output.currentData()
         refs = {}

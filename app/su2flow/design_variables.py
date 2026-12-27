@@ -36,14 +36,75 @@ def clearer(exc):
     """The advice of the generator, with the names that a user finds in SU2Flow."""
     code,text=getattr(exc,'code',None),str(exc)
     if code=='value_required' and 'DV_VALUE is not set for the other design' in text:
-        return ('DV_VALUE is not set for the other design variables. Enter the values of all solver design variables '
-                'under DV_VALUE in Optimization > Design Variables, in the order of the records (API fields.set). '
-                'After that you can change each record on its own.')
+        return ('Some design variables have no Value and others do. Enter a Value for each one under '
+                'Optimization > Design Variables.')
     if code=='weight_required' and '(case.set)' in text:
-        return ('OBJECTIVE_WEIGHT does not have one weight for each objective. Enter the weights of all objectives '
-                'under OBJECTIVE_WEIGHT in Optimization > Objectives, in the order of the records (API fields.set). '
-                'After that you can change each record on its own.')
+        return ('Objective Weight does not have one weight for each objective. Correct it under Objective options in '
+                'Optimization > Objectives.')
     return text
+
+
+def unchanged_value(kind):
+    """The Value that moves nothing. SCALE and SCALE_GRID multiply the coordinates by it (CSurfaceMovement.cpp
+    SetScale, CVolumetricMovement.cpp SetVolume_Scaling); every other kind adds it."""
+    return 1.0 if kind in ('SCALE','SCALE_GRID') else 0.0
+
+
+def value_label(kind):
+    """What the one Value of a solver variable is, with its unit."""
+    from core.su2model.objects.design import _DV_VALUE_UNITS
+    label,unit=_DV_VALUE_UNITS.get(kind,('Value',None))
+    label=label.replace(' (tip displacement)',', tip displacement')
+    if unit:
+        label+=' (deg)' if unit['dimension']=='angle' else ' (mesh units)'
+    return label
+
+
+def fill_peers(case,kind,scope,fields,index):
+    """SU2 wants a weight for all solver objectives or for none, and the same for the values of the solver
+    variables. Writes what SU2 itself takes for the missing ones: weight 1 (CConfig.cpp 4086-4093), or the value
+    that moves nothing. Returns the fields of the record that is added (index None) or changed."""
+    if kind not in ('Objective','DesignVariable') or fields is None:
+        return fields
+    if index is None:
+        side,place=fields.get('side'),None
+    else:
+        objects=case.objects(kind,scope)
+        if type(index) is not int or not 0<=index<len(objects):
+            return fields
+        old=objects[index].fields()
+        side,place=old['side'],objects[index].id[1]
+    if side not in ('solver','both'):
+        return fields
+    def own(key):       # without this, the default objective DRAG would count as one of the case
+        return case.get(key,scope).value if case.is_set(key,scope) else None
+    if kind=='Objective':
+        names=own('OBJECTIVE_FUNCTION') or ()
+        weights=own('OBJECTIVE_WEIGHT')
+        others=len(names)-(index is not None)
+        if not weights:
+            if fields.get('weight') is not None and others>0:
+                case.set('OBJECTIVE_WEIGHT',(1.0,)*len(names),scope)
+        elif len(weights)==len(names) and others>0 and fields.get('weight') is None and (index is None or 'weight' in fields):
+            return dict(fields,weight=1.0)
+        return fields
+    kinds=list(own('DV_KIND') or ())
+    params=list(own('DV_PARAM') or ())
+    others=len(kinds)-(index is not None)
+    if others<1 or len(params)!=len(kinds):
+        return fields
+    try:
+        if own('DV_VALUE'):
+            if fields.get('value') is None and (index is None or 'value' in fields):
+                new=fields.get('kind') or kinds[place]
+                count=dv_value_count(new,fields.get('params') or params[place])
+                return dict(fields,value=[unchanged_value(new)]*count)
+        elif fields.get('value') is not None:
+            case.set('DV_VALUE',tuple(unchanged_value(k) for k,p in zip(kinds,params)
+                                      for _ in range(dv_value_count(k,p))),scope)
+    except (TypeError,ValueError,IndexError,KeyError):
+        pass                                        # the check of the record says what is wrong
+    return fields
 
 
 def param_count(kind):

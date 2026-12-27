@@ -323,6 +323,29 @@ def saveNamedView(parent, graphic, sceneManager):
     _gclient.save(graphic)
 
 
+def keepProjection(graphic, sceneManager) -> None:
+    """A view the user puts back is the new choice: the projection and the view angle of the graphic follow it.
+    Otherwise the next redraw puts the former ones back."""
+    from su2flow_ui.base.render import camera_lens
+    from su2flow_ui.view.results.graphics.viewport_layers import VIEW_ANGLE_KEY
+    renderer = getattr(sceneManager, '_renderer', None)
+    if graphic is None or renderer is None:
+        return
+    camera, options = renderer.GetActiveCamera(), graphic.renderOptions
+    before = dict(options)
+    if camera_lens.userParallel(camera):
+        options['views.parallel'] = 'true'
+    elif 'views.parallel' in options:
+        options['views.parallel'] = 'false'
+    angle = camera_lens.userAngle(camera)
+    if abs(angle - 30.0) > 1e-9:
+        options[VIEW_ANGLE_KEY] = repr(angle)
+    else:
+        options.pop(VIEW_ANGLE_KEY, None)
+    if options != before:
+        _persist(graphic)
+
+
 def restoreNamedView(parent, graphic, sceneManager, refresh):
     views = json.loads(graphic.renderOptions.get('views.named', '{}'))
     if not views:
@@ -333,6 +356,7 @@ def restoreNamedView(parent, graphic, sceneManager, refresh):
                                     parent.tr('View:'), sorted(views), 0, False)
     if ok and name in views:
         sceneManager.restoreCamera(views[name])
+        keepProjection(graphic, sceneManager)
         refresh()
 
 
@@ -494,7 +518,7 @@ class AnnotationsDialog(QDialog):
         form.addRow(self._ruler)
         self._logo = QLineEdit(str(data.get('logo', '')))
         self._logo.setObjectName('logo')
-        browse = QPushButton(self.tr('Browse...'))
+        browse = QPushButton(self.tr('Browse…'))
         browse.setObjectName('annotationLogoBrowse')
         browse.clicked.connect(self._browseLogo)
         logoRow = QHBoxLayout()
@@ -702,7 +726,7 @@ class ScreenshotDialog(QDialog):
         self._path = QLineEdit(defaultPath)
         self._path.setObjectName('screenshotPath')
         pathRow.addWidget(self._path, 1)
-        browse = QPushButton(self.tr('Browse...'))
+        browse = QPushButton(self.tr('Browse…'))
         browse.setObjectName('screenshotBrowse')
         browse.clicked.connect(self._browse)
         pathRow.addWidget(browse)
@@ -746,7 +770,7 @@ class ScreenshotDialog(QDialog):
         self._whitePaper = QCheckBox(self.tr('White paper'))
         self._whitePaper.setObjectName('whitePaper')
         form.addRow(self._whitePaper)
-        self._legend = QCheckBox(self.tr('Colour bar'))
+        self._legend = QCheckBox(self.tr('Color bar'))
         self._legend.setObjectName('screenshotLegend')
         self._legend.setChecked(True)
         form.addRow(self._legend)
@@ -957,7 +981,7 @@ class VideoSettingsDialog(QDialog):
         self._path = QLineEdit(defaultPath)
         self._path.setObjectName('videoPath')
         pathRow.addWidget(self._path, 1)
-        browse = QPushButton(self.tr('Browse...'))
+        browse = QPushButton(self.tr('Browse…'))
         browse.setObjectName('videoBrowse')
         browse.clicked.connect(self._browse)
         pathRow.addWidget(browse)
@@ -1032,7 +1056,7 @@ class VideoSettingsDialog(QDialog):
         self._offscreen = QCheckBox(self.tr('Use off-screen rendering when available'))
         self._offscreen.setObjectName('offscreen')
         form.addRow('', self._offscreen)
-        self._legend = QCheckBox(self.tr('Include colour legend'))
+        self._legend = QCheckBox(self.tr('Include color legend'))
         self._legend.setObjectName('videoLegend')
         self._legend.setChecked(True)
         form.addRow('', self._legend)
@@ -1300,7 +1324,7 @@ class VideoRecordingController:
         end = int(self.settings.get('frameEnd', start))
         self._frameCount = abs(end - start) + 1
         self._progress = QProgressDialog(
-            parent.tr('Recording frames...'), parent.tr('Cancel'),
+            parent.tr('Recording frames…'), parent.tr('Cancel'),
             0, max(1, self._frameCount), parent)
         self._progress.setWindowTitle(parent.tr('Record Video'))
         # Recording is a viewport workflow; keep orbit/pan and cancellation
@@ -1547,7 +1571,9 @@ def captureLook(view) -> dict:
     renderer = _sceneRenderer(view)
     if graphic is not None:
         try:
+            from su2flow_ui.view.results.graphics import scene_scales
             look['colormap'] = captureColormap(graphic)
+            look[scene_scales.KEY] = scene_scales.capture(view)
         except Exception:
             logger.debug('scene look: colour scale unreadable', exc_info=True)
             from su2flow_ui.view.results.graphics import results_notice
@@ -1596,6 +1622,14 @@ def applyColormapState(view, data) -> bool:
     graphic = getattr(view, '_graphic', None)
     if graphic is None or not data or data.get('graphic') != str(graphic.uuid):
         return False
+    putColormap(graphic, data)
+    if hasattr(view, '_updateLookupTable'):
+        view._updateLookupTable()
+    return True
+
+
+def putColormap(graphic, data) -> None:
+    """The captured colour scale on a graphic; nothing is stored or drawn."""
     for name in _COLORMAP_FIELDS:
         if name in data:
             setattr(graphic, name, data[name])
@@ -1617,9 +1651,6 @@ def applyColormapState(view, data) -> bool:
         from su2flow_ui.base.units import field_units
         graphic.renderOptions[field_units.RANGE_UNIT_KEY] = data['rangeUnit']
         field_units.convertSavedRange(graphic)
-    if hasattr(view, '_updateLookupTable'):
-        view._updateLookupTable()
-    return True
 
 
 def applyBackgroundState(view, data, persist=True) -> None:
@@ -1710,7 +1741,8 @@ def applyLook(view, look) -> list:
     if not look or view is None:
         return applied
     graphic = getattr(view, '_graphic', None)
-    if 'colormap' in look and applyColormapState(view, look['colormap']):
+    from su2flow_ui.view.results.graphics import scene_scales
+    if 'colormap' in look and scene_scales.apply(view, look):
         applied.append('cmap')
     if 'background' in look:
         applyBackgroundState(view, look['background'], persist=False)

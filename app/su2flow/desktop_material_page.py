@@ -4,7 +4,7 @@ SU2 8.6.0 keeps one fluid, mixture or solid per configuration file, so there is 
 """
 from core.su2model.navigation import group_visible, page_visible, panel_visible
 
-from . import fluid_models, material_offers, solution_properties, transport
+from . import fluid_models, material_offers, material_units, solution_properties, transport
 from . import user_materials_case, user_materials_transfer as transfer
 from .material_review import write_values
 from .selection import selection
@@ -141,7 +141,7 @@ def imports(session, scope):
         found.append((row['title']+'…', row['name'], run(row['model']), row['reason']))
     names = [m for keys in FIRST.values() for m in keys if m in transfer.available(session, scope)]
     own = bool(entries())
-    found.append(('My library…', 'user', lambda group: open_import(group, scope, names[0]),
+    found.append(('My Library…', 'user', lambda group: open_import(group, scope, names[0]),
                   '' if names and own else 'You have not saved a material yet.' if not own else 'These models take no saved material.'))
     return found
 
@@ -194,7 +194,7 @@ def fits(session, scope):
 
 
 def fitted(session, scope, prop, result):
-    """The SU2 settings of one fit."""
+    """The SU2 settings of one fit, in the units of the case. Data and fit are in SI."""
     case, c = session.case, result.coeffs
     state = fluid_models._state(case, scope)
     if result.form == 'const':
@@ -220,7 +220,8 @@ def fitted(session, scope, prop, result):
         current = case.get(key, scope).value
         if key not in POWERS.values() and isinstance(current, (list, tuple)) and len(current) > 1:
             raise ValueError(f'{key} has {len(current)} entries. This fit supplies one material.')
-    return values
+    # The solver takes no polynomial in US units (fits), so a list is always SI.
+    return {key: value if isinstance(value, list) else material_units.to_case(case, scope, key, value) for key, value in values.items()}
 
 
 def refusal(session, scope, result):

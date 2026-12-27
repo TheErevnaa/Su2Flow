@@ -169,7 +169,7 @@ class RecipeEditor(QGroupBox):
         form.addRow('Plane', self.planeBox)
         form.addRow(with_unit('Position', 'm'), offRow)
         form.addRow('Time', self.timeBox)
-        form.addRow('Colour scale', self.cmapBox)
+        form.addRow('Color scale', self.cmapBox)
         form.addRow('Camera', self.viewBox)
         form.addRow('Size', self.resBox)
         self._offRow = offRow

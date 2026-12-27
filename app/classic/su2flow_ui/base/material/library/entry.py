@@ -32,7 +32,7 @@ SOURCE_USER = 'user'
 SOURCE_CLASSIC = 'classic'
 SOURCE_LABELS = {
     SOURCE_SHIPPED: 'SU2Flow library',
-    SOURCE_USER: 'My library',
+    SOURCE_USER: 'My Library',
     SOURCE_CLASSIC: 'SU2Flow classic',
 }
 

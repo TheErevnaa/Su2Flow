@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QGrid
     QDialogButtonBox,QHeaderView,QSizePolicy,QApplication,QStyle,QFileDialog)
 from .boundary_names import shown
 from .box_captions import BoxCaption,BoxGrid
-from .design_variables import movement,rename,schema as variable_schema,summary,whole
+from .design_variables import movement,rename,schema as variable_schema,summary,unchanged_value,value_label,whole
 from . import ffd_boxes,target_names
 from .setting_combo import SearchCombo
 from .own_style import setOwnStyle
@@ -19,7 +19,14 @@ TABLES={
     'DesignVariable':('Design variables',('side','kind','markers','params','value','scale')),
     'FFDBox':('FFD boxes',('tag','coords','degree')),
 }
-LABELS={'side':'Used by','op':'Operator','coords':'Coordinates','params':'Parameters','markers':'Boundaries'}
+LABELS={'side':'Used for','tag':'Box name','op':'Operator','coords':'Coordinates','params':'Parameters','markers':'Boundaries'}
+ONE={'Objective':'Objective','Constraint':'Constraint','DesignVariable':'Design Variable','FFDBox':'FFD Box'}
+
+
+def side_choices(kind):
+    """(words, side) of the runs that can use a record."""
+    other='Mesh deformation and gradient runs' if kind=='DesignVariable' else 'Single adjoint run'
+    return [('Optimization run','optimizer'),(other,'solver')]
 
 def fmt(value):
     if value is None:
@@ -169,7 +176,7 @@ class RecordDialog(QDialog):
         self.kind=kind
         self.index=index
         self.old={} if index is None else parent.records[index]['fields']
-        self.setWindowTitle(('Add ' if index is None else 'Edit ')+TABLES[kind][0])
+        self.setWindowTitle(('Add ' if index is None else 'Edit ')+ONE[kind])
         self.resize(520,300)
         layout=QVBoxLayout(self)
         self.record_scroll=QScrollArea(widgetResizable=True)
@@ -200,7 +207,8 @@ class RecordDialog(QDialog):
                     window=getattr(app,'window',None)
                     unit='in' if case.get('SYSTEM_MEASUREMENTS',scope).value=='US' else 'm'
                     self.box=BoxFields(self.old,self.numeric,system,case.mesh_dimension(scope)==3,unit,
-                                       ffd_preview.boundaries(window),lambda name:ffd_preview.boundary_points(window,name))
+                                       ffd_preview.boundaries(window),lambda name:ffd_preview.boundary_points(window,name),
+                                       design_surfaces(parent.session,scope))
                     self.drawn=ffd_preview.Preview(window)
                     self.finished.connect(lambda _:self.drawn.clear())
                     for cell in self.box.points+self.box.degrees:
@@ -247,11 +255,12 @@ class RecordDialog(QDialog):
                 field.feedbackChanged.connect(self.marker_feedback)
             elif key=='side':
                 field=QComboBox()
-                field.addItems(['optimizer','solver'])
-                if index is None:
-                    field.addItem('both')
+                field.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+                field.setMinimumContentsLength(10)
+                for words,side in side_choices(kind)+([('Both','both')] if index is None else []):
+                    field.addItem(words,side)
                 if value:
-                    field.setCurrentText(value)
+                    field.setCurrentIndex(field.findData(value))
                     field.setEnabled(False)
                 field.currentIndexChanged.connect(self.update_fields)
             elif key in ('name','op') and kind in ('Objective','Constraint'):
@@ -276,12 +285,14 @@ class RecordDialog(QDialog):
                 field.setMinimumContentsLength(8)
                 field.setEditText(value)
             else:
+                if key=='scale' and kind=='DesignVariable' and index is None:
+                    value='1.0'                         # the optimizer needs one
                 field=QLineEdit(value)
                 if key in ('scale','weight','value'):
                     field.setAccessibleName(key.title())
                     field.textChanged.connect(self.clear_parameter_error)
                 field.setPlaceholderText({
-                    'op':'Comparison operator','kind':'Example  HICKS_HENNE','name':'Example  DRAG'}.get(key,''))
+                    'op':'Comparison operator','kind':'Example  HICKS_HENNE','name':'Example  DRAG','weight':'1'}.get(key,''))
             self.form.addRow(LABELS.get(key,key.title()),field)
             self.controls[key]=field
         if kind=='DesignVariable':
@@ -304,6 +315,8 @@ class RecordDialog(QDialog):
             layout.addWidget(self.gradient_notice)
             name.editTextChanged.connect(lambda _:self.update_gradient_notice(name.currentText()))
 
+        if kind=='FFDBox':
+            self.align_boxes()
         self.update_fields()
         self.error=QLabel(wordWrap=True)
         layout.addWidget(self.error)
@@ -321,6 +334,17 @@ class RecordDialog(QDialog):
         if kind == 'FFDBox':
             self.box.dimension.currentIndexChanged.connect(self.fit_record)
             self.draw_box()
+
+    def align_boxes(self):
+        """The box name stands in one column with the boxes below it, which have their own grid."""
+        label=self.form.labelForField(self.controls['tag'])
+        grid=self.box.layout()
+        width=max(w.sizeHint().width() for w in [label,*(grid.itemAtPosition(row,0).widget()
+                  for row in range(grid.rowCount()) if grid.itemAtPosition(row,0) is not None
+                  and grid.itemAtPosition(row,0).widget() is not None and grid.itemAtPosition(row,0).widget() is not self.box.note)])
+        label.setMinimumWidth(width)
+        grid.setColumnMinimumWidth(0,width)
+        grid.setHorizontalSpacing(self.form.horizontalSpacing())
 
     def draw_box(self,*_):
         """The box in the view, as soon as every box has a number."""
@@ -396,7 +420,7 @@ class RecordDialog(QDialog):
             QTimer.singleShot(0,self.fit_record)
 
     def update_fields(self,*_):
-        self.side=self.controls['side'].currentText() if 'side' in self.controls else None
+        self.side=self.controls['side'].currentData() if 'side' in self.controls else None
         self.both=self.side=='both'
         for key,field in self.controls.items():
             self.form.setRowVisible(field,key=='side' or key in fields_for(self.kind,self.side))
@@ -492,7 +516,7 @@ class RecordDialog(QDialog):
             return
         self.current_kind=(self.side,name)
         self.ffd_system=self.host.session.case.get('FFD_COORD_SYSTEM',self.host.scope.currentData()).value or 'CARTESIAN'
-        previous=self.old.get('params') if name==self.old.get('kind') else ()
+        previous=(self.old.get('params') or ()) if name==self.old.get('kind') else ()     # a file can lack DV_PARAM
         values=self.drafts.get(self.current_kind,previous or ())
         parts=rename(name,variable_schema(self.side,name)['parameters'],self.ffd_system)
         self.trailing=list(previous[len(parts):])
@@ -645,7 +669,14 @@ class RecordDialog(QDialog):
         names=movement(self.current_kind[1],self.ffd_system)
         names+=movement('FFD_CONTROL_POINT',self.ffd_system)[len(names):]       # a box left from a kind with three values
         vector=self.count==3 and self.ffd_system=='CARTESIAN'                   # one label with the unit for X, Y and Z
-        self.form.labelForField(self.amount_row).setText('Value (mesh units)' if vector else 'Value')
+        one=value_label(self.current_kind[1]) if self.count==1 else 'Value'
+        title=self.form.labelForField(self.amount_row)
+        title.setText('Value (mesh units)' if vector else one)
+        title.setWordWrap(title.fontMetrics().horizontalAdvance(title.text())>150)
+        title.setMinimumWidth(130 if title.wordWrap() else 0)
+        written=self.host.session.case.get('DV_VALUE',self.host.scope.currentData()).value
+        for box in self.amounts:            # an empty box is written so when other variables have a value
+            box.setPlaceholderText(f'{unchanged_value(self.current_kind[1]):g}' if written else '')
         for i,(box,caption) in enumerate(zip(self.amounts,self.amount_labels)):
             used=i<self.count
             show=used or bool(box.text().strip())
@@ -720,12 +751,25 @@ class RecordDialog(QDialog):
         problem=self.limits().get('problem') if self.kind=='DesignVariable' else None
         if problem and problem['kind']=='hard' and problem['parameter']<len(self.parts):
             self.parameter_error(self.parts[problem['parameter']],problem['message'])
+        if self.kind=='DesignVariable':
+            self.need_optimizer()
         scope=self.host.scope.currentData()
         self.host.session.apply_plan([dict(do='add',type=self.kind,scope=scope,fields=records[side])
                                       for side in ('solver','optimizer')])
         self.host.reload()
         self.accept()
         self.host.changed()
+
+    def need_optimizer(self):
+        """A variable of the optimizer has a boundary and a scale."""
+        markers=self.controls['markers']
+        if not markers.values():
+            box=markers.rows[0]
+            markers.feedback(box,'Enter a boundary under Boundaries.')
+            box.setFocus()
+            raise ValueError(box.accessibleDescription())
+        if not self.controls['scale'].text().strip():
+            self.parameter_error(self.controls['scale'],'Enter a number under Scale.')
 
     def commit(self):
         try:
@@ -753,6 +797,8 @@ class RecordDialog(QDialog):
                         self.parameter_error(op,'Choose <, = or > for the target value.')
                     if op.currentText() and not target.text().strip():
                         self.parameter_error(target,'Enter the target value for this comparison.')
+            if self.kind=='DesignVariable' and self.side=='optimizer':
+                self.need_optimizer()
             for k in fields_for(self.kind,self.side):
                 if self.kind=='FFDBox' and k in ('coords','degree'):
                     continue
@@ -791,14 +837,22 @@ COLUMNS={
 }
 HEADS={'factor':'Scale','kind':'Variable','tag':'Box'}
 HEAD_TIPS={
-    ('Objective','name'):'(solver) marks an objective of the solver. The optimizer uses the others.',
+    ('Objective','name'):'(solver) marks an objective of the single adjoint run. The optimization run uses the others.',
     ('Objective','factor'):'Scale of an optimizer objective, or weight of a solver objective.',
     ('Objective','target'):'Comparison and value of a penalty.',
-    ('DesignVariable','kind'):'(solver) marks a variable of the mesh deformation run and the gradient projection. The optimizer uses the others.',
+    ('DesignVariable','kind'):'(solver) marks a variable of the mesh deformation and gradient runs. The optimization run uses the others.',
     ('DesignVariable','params'):'In the order that the solver reads. Point at a row for the name of each value.',
 }
 TEXT=('name','kind','markers','params','tag')           # they share the room and can take several lines
 EMPTY={'Objective':'Objectives','Constraint':'Constraints','DesignVariable':'Design variables','FFDBox':'FFD boxes'}
+
+
+def design_surfaces(session,scope):
+    """The boundaries that an FFD box is usually drawn around: the design surfaces first, then the walls."""
+    names=[name for record in session.objects('DesignVariable',scope) for name in record['fields'].get('markers') or ()]
+    names+=session.case.get('DV_MARKER',scope).value or ()
+    names+=[r['fields']['marker'] for r in session.objects('Boundary',scope) if 'wall' in str(r['fields']['kind'])]
+    return list(dict.fromkeys(names))
 
 
 def short(value):
@@ -833,7 +887,7 @@ def cell(kind,key,fields):
 def details(kind,fields):
     """Every value of a record, one per line, for the tooltip."""
     side=fields.get('side')
-    lines=['Used by the '+side] if side else []
+    lines=['Used for: '+dict((b,a) for a,b in side_choices(kind))[side]] if side else []
     for key in TABLES[kind][1]:
         value=fields.get(key)
         if key=='side' or value is None or value=='' or value==[]:
