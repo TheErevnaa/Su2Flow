@@ -71,6 +71,7 @@ def header(file,offset):
     require(len(raw)==HEADER.size)
     magic,kind,flags,key,nonce,size=HEADER.unpack(raw)
     require(magic==b'FOAMMESH' and kind in (1,2),'This is not a FoamMesh project. Choose the .foammesh file that FoamMesh saved.')
+    require(KEYS,'This copy of SU2Flow has no FoamMesh key and cannot open this file. Export the mesh from FoamMesh as .su2.')
     require(key in KEYS,'This file comes from a newer FoamMesh. Update SU2Flow to read it.')
     return raw,kind,flags,key,nonce,size
 

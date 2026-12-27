@@ -16,7 +16,10 @@ It prepares, runs and reads SU2 cases. On Windows SU2 runs inside WSL. On Linux 
 
 ## Start
 
-You need 64-bit Python 3.11. SU2 itself is not included.
+**Windows, without Python:** download `SU2Flow-1.0.1-windows.zip` from the
+[Releases](https://github.com/TheErevnaa/Su2Flow/releases) page, extract it and start `SU2Flow.exe`.
+
+**From the source, Windows or Linux:** you need 64-bit Python 3.11. SU2 itself is never included.
 
     git clone https://github.com/TheErevnaa/Su2Flow.git
     cd Su2Flow
@@ -35,7 +38,7 @@ or `sh SU2Flow.sh` on Linux. [INSTALL.md](INSTALL.md) has the details and shows 
 
 - The Linux window was tested in Ubuntu under WSL, not on a PC that runs Linux itself.
 - One short solver run was made with this version. More runs with SU2 passed on an earlier version.
-- The source copy holds no FoamMesh key and cannot open `.foammesh` and `.foamesh` files. Use a `.su2` file.
+- The source copy holds no FoamMesh key and cannot open `.foammesh` and `.foamesh` files. The packages on the Releases page can.
 
 ## Licence
 

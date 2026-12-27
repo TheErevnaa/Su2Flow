@@ -91,7 +91,7 @@ Projects of earlier SU2Flow versions open and keep their content. A project that
 
 ## Optional FoamMesh Open With entry
 
-The public source copy holds no FoamMesh key, so it cannot open .foammesh and .foamesh files. Answer no here unless you added a key. Export the mesh from FoamMesh as .su2 instead.
+The source copy holds no FoamMesh key, so it cannot open .foammesh and .foamesh files. Answer no here unless you added a key. Export the mesh from FoamMesh as .su2 instead.
 
 Setup asks whether to add SU2Flow to the "Open with" list of .foammesh and .foamesh files. Type y for yes. Enter means no. The button **Open in SU2Flow** in FoamMesh finds this copy of SU2Flow through the entry. SU2Flow does not become the default program, and the entry is for your user account only. To answer in advance, add `--open-with` or `--no-open-with` to the setup command. When setup runs without a keyboard, it adds nothing and prints the command.
 

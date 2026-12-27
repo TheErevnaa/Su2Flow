@@ -2,7 +2,7 @@
 
 SU2Flow is an independent window for SU2 8.6.0. It prepares, runs and reads SU2 cases on Windows with WSL and on Linux. The Linux desktop was tested in Ubuntu under WSL, not on a PC that runs Linux itself.
 
-Version of 27 December 2026.
+Version of 27 December 2026. Two packages are on the Releases page of the repository: `SU2Flow-1.0.1.zip` for Windows and Linux, and `SU2Flow-1.0.1-windows.zip`, which starts with `SU2Flow.exe` and brings its own Python. They open .foammesh and .foamesh files. The source copy in the repository cannot.
 
 Tests: 635 unit test files and 115 window checks passed on Windows, and all 64 usable SU2 tutorials keep every setting. 44 checks with real SU2 runs passed on an earlier version. They were not repeated for this one. One short run of a tutorial with SU2 8.6.0 in WSL checked the values of the monitors.
 
