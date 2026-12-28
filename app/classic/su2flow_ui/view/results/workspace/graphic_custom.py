@@ -28,6 +28,7 @@ import logging
 
 from PySide6.QtWidgets import QCheckBox, QLineEdit, QMessageBox, QPushButton
 
+from su2flow import surface_units
 from su2flow_ui.view.results.graphics.colormap_range_modes import fieldChanged
 
 from .graphic_editor_forms import EditorForm, combo
@@ -167,7 +168,8 @@ class Definition:
     def _build_vortex(self, f):
         method = combo('vortexMethod', (('Q', 'Q-criterion'), ('lambda2', 'λ2')),
                        self._graphic.renderOptions.get('custom.vortex.method', 'Q'), self._editor)
-        value = QLineEdit(self._graphic.renderOptions.get('custom.vortex.value', ''),
+        value = QLineEdit(surface_units.vortex(self._graphic.renderOptions.get('custom.vortex.method', 'Q'),
+                                               self._graphic.renderOptions.get('custom.vortex.value', '')),
                           self._editor)
         value.setObjectName('results.graphicEditor.vortexValue')
         value.setPlaceholderText('10% of max')      # FA-RR3-4: Q scales like lambda2
@@ -248,12 +250,18 @@ class Definition:
             return [tr('Fields: tick at least one field')]
         return []
 
+    def _storedValue(self) -> str:
+        """The typed Iso-value is in the units of the legend; the graphic keeps the stored number."""
+        kept = self._graphic.renderOptions.get('custom.vortex.value', '')
+        return surface_units.vortex(self.widgets['method'].currentData(), self.widgets['value'].text(),
+                                    stored=True, kept=kept)
+
     def writeOptions(self) -> None:
         """The typed values into the options, from which ``build`` fills the tab. Nothing is drawn."""
         options, w = self._graphic.renderOptions, self.widgets
         if self._ck == 'vortex':
             options['custom.vortex.method'] = w['method'].currentData()
-            options['custom.vortex.value'] = w['value'].text().strip()
+            options['custom.vortex.value'] = self._storedValue()
             options['custom.vortex.smooth'] = 'true' if w['smooth'].isChecked() else 'false'
         elif self._ck == 'oil' and self._panel is not None:
             options['oilflow.patch'] = str(self._panel._patch.currentData() or '')
@@ -276,7 +284,7 @@ class Definition:
         # S6A S6-3: the iso-value is stored through results.graphic_edit.surface_iso_set
         from su2flow_ui.view.results.graphics import scene_tools
         method = self.widgets['method'].currentData()
-        text = self.widgets['value'].text().strip()
+        text = self._storedValue()
         options = self._graphic.renderOptions
         options['custom.vortex.method'] = method
         options['custom.vortex.value'] = text

@@ -50,10 +50,14 @@ def zone_spec(case,scope):
         references['MARKER_WALL_FUNCTIONS']=[row.marker for row in treatments]
     disks=[(item.marker,item.partner) for item in case.get('MARKER_ACTDISK',scope).value or ()]
     conditions=assignments(case,scope)
-    if scope!='master':
-        for marker in case.get('MARKER_CLAMPED',scope).value or ():
-            if isinstance(marker,str):
-                conditions[marker].append('MARKER_CLAMPED')
+    for marker in case.get('MARKER_CLAMPED',scope).value or ():
+        if isinstance(marker,str):
+            conditions[marker].append('MARKER_CLAMPED')
+    for key in ('MARKER_LOAD','MARKER_DISPLACEMENT','MARKER_DAMPER'):
+        for item in case.get(key,scope).value or ():
+            name=getattr(item,'marker',item)
+            if isinstance(name,str) and not conditions.get(name):   # a load may share its boundary with a damper
+                conditions[name].append(key)
     pairs=records(case,scope)
     turning={}
     if any(any(values[3:6]) for _,_,values in pairs):

@@ -387,6 +387,7 @@ def outerSurfaceOf(volume, byRegion: bool) -> vtkPolyData:
 
 
 # =========================================================================== scaffold.plane
+from su2flow_ui.volume_ops._section import extent as _extent, thickened as _thickened  # noqa: E402
 from su2flow_ui.volume_ops._section import liesIn as _liesIn  # noqa: E402
 
 
@@ -415,6 +416,8 @@ def planeCut(view, params):
     # W4 SCF (W4-GEO-02): keep the part inside the box by clipping with its six
     # half-spaces, one plane at a time (a vtkBox clip is not linear across a cell).
     bounds = [float(v) for v in bounds]
+    lo, hi = _thickened(bounds[::2], bounds[1::2], _extent(mesh))
+    bounds = [v for pair in zip(lo, hi) for v in pair]
     last = cutter
     for axis in range(3):
         for value, sign in ((bounds[2 * axis], 1.0), (bounds[2 * axis + 1], -1.0)):

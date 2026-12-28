@@ -135,6 +135,8 @@ def adapter_contracts(op, parameters):
         add("order", "array", schema={"items":{"type":"string"}})
         add("rows", "array", description="Component rows in the order returned by fields.components.")
         add("steps", "array", schema={"items":{"type":"object"}})
+        if op == "plan.apply":
+            add("check", "boolean")
         if op == "fields.apply":
             add("fields", "array", schema={"minItems":1,"items":{"type":"object","required":["key"]}})
         elif op == "objects.put":
@@ -185,6 +187,8 @@ def adapter_contracts(op, parameters):
     elif op.startswith("reports.case."):
         add("author format notes organisation paper title", "string")
         add("images sections", "array", schema={"items":{"type":"string"}})
+        add("copy_to", "string", nullable=True, description="Also copy the report to this file inside the saved "
+            "project folder, relative to it or absolute. An existing file is not replaced.")
     elif op.startswith("run."):
         if op == "run.start":
             from .staging import MODES, GRADIENTS, OPTIMIZERS

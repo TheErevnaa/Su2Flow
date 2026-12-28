@@ -22,7 +22,7 @@ from .output_names import restart_stem
 from .run_su2 import restart_names
 
 TITLE = 'Calculation Canceling'
-WAITING = ('Waiting for the solver to end its iteration and write its files.\nThis can take minutes on a large mesh.\n'
+WAITING = ('Waiting for the solver to end its iteration or time step and write its files.\nThis can take minutes on a large mesh.\n'
            '"Force Stop" does not wait and can damage the restart file.')
 ENDING = 'Ending the solver of this run…'
 POLL_MS = 250

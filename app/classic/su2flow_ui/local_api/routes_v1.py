@@ -177,7 +177,18 @@ def _not_json(token: str):
     raise _NotJsonNumber(token)
 
 
-async def run_command(ctx: ApiContext, op_id: str, params: dict) -> Response:
+def _show_seconds(request: Request, op: str) -> dict:
+    """The call's own show time for the SU2 runner, as arguments of submit."""
+    from su2flow.local_api import call_seconds
+    try:
+        seconds = call_seconds(request.headers)
+    except ValueError as exc:
+        status, body = envelope.transport_error('bad_request', str(exc), op=op)
+        raise ApiRefusal(status, body) from None
+    return {} if seconds is None else {'show_seconds': seconds}
+
+
+async def run_command(ctx: ApiContext, op_id: str, params: dict, show: Optional[dict] = None) -> Response:
     """Hand one command to the GUI thread and map its envelope to a status."""
     if not ctx.ready.is_set():
         body = envelope.error(op_id, 'not_ready', 'the window has not finished starting', {})
@@ -185,7 +196,7 @@ async def run_command(ctx: ApiContext, op_id: str, params: dict) -> Response:
     submit = getattr(ctx.runner, 'submit', None)      # the SU2 runner has its own queue and jobs
     try:
         if submit is not None:
-            body, accepted = await submit(ctx.bridge, op_id, params, ctx.call_timeout)
+            body, accepted = await submit(ctx.bridge, op_id, params, ctx.call_timeout, **(show or {}))
         else:
             body, accepted = await ctx.bridge.call(ctx.runner.run, op_id, params, timeout=ctx.call_timeout)
     except GuiTimeout as late:
@@ -281,7 +292,8 @@ def create_app(ctx: ApiContext, extensions: tuple = ()) -> FastAPI:
                 status, err = envelope.transport_error('bad_request', '"label" is not used: SU2Flow names the '
                                                        'undo step itself', op='fields.set')
                 return respond(err, status)
-            return await run_command(ctx, 'fields.set', {**params, 'key': field_id, 'value': body['value']})
+            return await run_command(ctx, 'fields.set', {**params, 'key': field_id, 'value': body['value']},
+                                     _show_seconds(request, 'fields.set'))
         call = {'values': {field_id: body['value']}, 'params': params}
         if body.get('label') is not None:
             call['labels'] = {field_id: body['label']}
@@ -289,7 +301,8 @@ def create_app(ctx: ApiContext, extensions: tuple = ()) -> FastAPI:
 
     @app.post('/v1/ops/{op_id}', dependencies=[Trusted])
     async def operation(op_id: str, request: Request):
-        return await run_command(ctx, op_id, await _json_object(request, op_id))
+        show = _show_seconds(request, op_id)
+        return await run_command(ctx, op_id, await _json_object(request, op_id), show)
 
     @app.get('/v1/jobs/{job_id}', dependencies=[Trusted])
     async def job(job_id: str):

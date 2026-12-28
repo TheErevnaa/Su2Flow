@@ -163,7 +163,7 @@ def _decorate(fig, ax, data, spec, xLabel=True):
         ax.set_ylabel(str(extra.get('yLabel') or autoYLabel(data, extra)), fontsize=size)
     if spec.title:
         ax.set_title(spec.title, fontsize=size)
-    ax.grid(bool(extra.get('grid', True)))
+    chart_palette.gridLines(ax, bool(extra.get('grid', True)))
     where = legendWhere(extra.get('legendLoc', 'inside'), len(data.columns))
     if spec.legend and where != 'off' and len(data.columns) > 0:
         if where == 'outside':

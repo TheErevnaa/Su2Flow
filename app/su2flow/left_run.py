@@ -6,6 +6,7 @@ taken only with its process number, start time, system start and run folder. Sto
 work as for a run of this window, and the run is checked against all four again before a signal.
 """
 import asyncio
+import time
 from datetime import datetime
 import json
 from pathlib import Path
@@ -165,6 +166,7 @@ def take(job, row):
     job.code, job.cancel = None, (folder/'cancel.request').exists()
     job.phase = 'Stopping' if job.cancel else 'Running'
     job.started = datetime.fromtimestamp(row['started']).isoformat(timespec='seconds')
+    job.clock, job.clock_end = time.monotonic() - max(0.0, time.time() - row['started']), None
     job.progress = Progress()
     console = job.window.consoleView()
     console._cancelReads()
@@ -180,6 +182,7 @@ def take(job, row):
         if window.su2_job is not job or task.cancelled() or not Project.loaded() or Project.instance() is not project:
             return
         job.left_run = False
+        job.clock_end = time.monotonic()
         job.refresh()
         phase, code = job.phase, job.code
         job.discover()                          # a finished run is offered as after opening the project

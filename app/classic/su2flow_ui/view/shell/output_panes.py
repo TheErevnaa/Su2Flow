@@ -25,6 +25,8 @@ from typing import Any, Optional
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QSizePolicy, QWidget
 
+from su2flow_ui.view.shell.chart_pop_out import PROPERTY
+
 logger = logging.getLogger(__name__)
 
 RES_TOOLS = 'shell.residuals.tools'
@@ -114,7 +116,7 @@ class PaneHeaders(QObject):
         areaR = res.dockAreaWidget() if res is not None and not res.isClosed() else None
         areaB = None
         if mode == 'split':
-            other = [d.dockAreaWidget() for d in self._outputDocks() if not d.isClosed()]
+            other = [d.dockAreaWidget() for d in self._outputDocks() if not d.isClosed() and not d.window().property(PROPERTY)]
             areaB = next((a for a in other if a is not None and a is not areaA), None)
         cards = None
         if mode == 'tiles':

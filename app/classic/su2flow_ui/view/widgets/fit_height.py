@@ -6,6 +6,7 @@ A window's own minimum height ignores that a wrapped label needs more lines, and
 rows added after ``resize`` squeeze the others. Both cut text.
 """
 from PySide6.QtCore import QEvent, QObject
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 
 def neededHeight(dialog) -> int:
@@ -14,7 +15,7 @@ def neededHeight(dialog) -> int:
     height = layout.sizeHint().height()
     if layout.hasHeightForWidth():
         height = max(height, layout.totalHeightForWidth(max(dialog.width(), dialog.minimumWidth())))
-    screen = dialog.screen()
+    screen = screenOf(dialog)
     return min(height, int(0.92 * screen.availableGeometry().height())) if screen else height
 
 

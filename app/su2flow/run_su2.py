@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import signal
+import struct
 import threading
 import tempfile
 import time
@@ -58,6 +59,10 @@ def solver_directory(manifest):
         if manifest.get('equilibrium_wall') and (wall/'SU2_CFD').is_file():
             tell('Equilibrium wall model · Using separate LAPACK-enabled SU2_CFD')
             return wall.resolve(strict=True)
+    mpi=base/'install-mpi/bin'
+    if manifest['ranks']>1 and (mpi/'SU2_CFD').is_file() and serial_build(base/'install/bin'):
+        tell('Several processes · Using separate MPI-enabled SU2')
+        return mpi.resolve(strict=True)
     return (base/'install/bin').resolve(strict=True)
 
 
@@ -85,7 +90,9 @@ class Tracebacks:
 
 def build_option(bin_dir,name):
     """A Meson option of a build made beside its sources. None when it is not recorded."""
-    settings=bin_dir.parent.parent/'src/build/meson-private/cmd_line.txt'
+    # install belongs to src/build and install-mpi to src/build-mpi. Another build's record says nothing about this one.
+    kind=bin_dir.parent.name.removeprefix('install') if bin_dir.parent.name.startswith('install-') else ''
+    settings=bin_dir.parent.parent/f'src/build{kind}/meson-private/cmd_line.txt'
     if settings.is_file():
         match=re.search(r'(?m)^\s*'+re.escape(name)+r'\s*=\s*(\S+)',settings.read_text(errors='replace'))
         if match:
@@ -137,10 +144,22 @@ def mpi_prefix(manifest):
     return prefix
 
 
+def root_in_wsl():
+    if getattr(os,'geteuid',lambda:1)()!=0:
+        return False
+    try:
+        return 'microsoft' in Path('/proc/sys/kernel/osrelease').read_text().lower()
+    except OSError:
+        return False
+
+
 def launch_environment(manifest,bin_dir):
     """Variables for the chosen threads and the optimizer's own MPI calls."""
     options=manifest.get('launch') or {}
     env={}
+    if manifest['ranks']>1 and root_in_wsl():
+        # Open MPI refuses root. In WSL root is often the only user, and SU2 on one process runs as root there too.
+        env.update(OMPI_ALLOW_RUN_AS_ROOT='1',OMPI_ALLOW_RUN_AS_ROOT_CONFIRM='1')
     threads=options.get('threads')
     if threads is not None:
         if type(threads) is not int or threads<1:
@@ -278,6 +297,206 @@ def writes_restart(processes,manifest,root=None):
     return False
 
 
+PRINTED=[0]         # lines of the iteration table that SU2 has printed
+PAUSE=2.
+
+
+def step_files(root,manifest):
+    """{stem: {number: [paths]}} of the restart files that this run has written, one for each time step."""
+    found={}
+    for name in dict.fromkeys(manifest.get('zone_steps',{}).get('restarts') or [manifest.get('restart') or 'restart']):
+        base=root/re.sub(r'\.(dat|csv)$','',name)
+        pattern=re.compile(re.escape(base.name)+r'((?:_[0-9]+)?)_([0-9]{5,})\.(?:dat|csv)')
+        try:
+            paths=sorted(base.parent.iterdir())
+        except OSError:
+            continue
+        for path in paths:
+            match=pattern.fullmatch(path.name)
+            if match and path.relative_to(root).as_posix() not in manifest.get('sha256',{}):
+                found.setdefault(name+match[1],{}).setdefault(int(match[2]),[]).append(path)
+    return found
+
+
+def results_open(processes,root,steps):
+    """True while a process of the run holds a result file of these time steps open for writing.
+
+    SU2 names each one after its step. The history stays open during the whole run, under any name."""
+    marks=tuple(f'_{number:05d}' for number in steps)
+    for pid in processes:
+        try:
+            for fd in os.listdir(f'/proc/{pid}/fd'):
+                path=os.readlink(f'/proc/{pid}/fd/{fd}')
+                if not path.startswith(f'{root}/') or not any(mark in path[len(str(root)):] for mark in marks):
+                    continue
+                flags=re.search(r'flags:\s*([0-7]+)',Path(f'/proc/{pid}/fdinfo/{fd}').read_text())
+                if flags and int(flags[1],8)&(os.O_WRONLY|os.O_RDWR):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def end_of_step(process,root,finished,manifest):
+    """Let SU2 end the time step that it computes and write its files. True when the run ended by itself meanwhile.
+
+    SU2 has no request for this, but it writes a restart file in every time step of this run."""
+    newest=lambda: {stem: max(steps) for stem,steps in step_files(root,manifest).items()}
+    before=newest()
+    if writes_restart(started_processes(process.pid),manifest,root):
+        before={stem: number-1 for stem,number in before.items()}       # the step of this file ends now
+    zones=len(manifest.get('zone_steps',{}).get('restarts') or [0])
+    tell('SU2 ends the time step that it computes and writes its files. This can take minutes.')
+    ready=None          # (time, iteration lines printed) when the restart files of the step were there
+    while not finished.wait(.05 if ready else .15):
+        now=newest()
+        if len(now)<max(zones,1) or any(number<=before.get(stem,-1) for stem,number in now.items()):
+            continue
+        if ready is None:
+            ready=time.monotonic(),PRINTED[0]
+            continue
+        if results_open(started_processes(process.pid),root,set(now.values())):
+            ready=time.monotonic(),ready[1]
+            continue
+        # SU2 opens its files one after the other. A line of the next iteration says that all of them are written.
+        # Without one, as with a rare screen output, a pause does.
+        if PRINTED[0]>ready[1] or time.monotonic()-ready[0]>PAUSE:
+            return False
+    return True
+
+
+def thin(root,manifest,ended=False):
+    """Remove the restart files that only a stop needs. SU2 saves every step in this run, see step_save.py.
+
+    What SU2 itself would have saved stays (CFlowOutput.cpp 4112), and so do the newest steps."""
+    plan=manifest.get('step_save')
+    if not plan:
+        return
+    every,order,total=plan['every'],plan['order'],plan['steps']
+    keep=plan.get('newest',order)
+    for steps in step_files(root,manifest).values():
+        newest=sorted(steps)[-(keep if ended else keep+1):]
+        for number,paths in steps.items():
+            if (number in newest or number%every==0 or number+1==total
+                    or order==2 and ((number+1)%every==0 or number+2==total)):
+                continue
+            for path in paths:
+                try:
+                    path.unlink()
+                except OSError:
+                    pass            # the next round tries again
+
+
+def thin_while(root,manifest,finished):
+    while not finished.wait(2):
+        thin(root,manifest)
+
+
+def aeroelastic_places(memory,maps,spec):
+    """Where a CConfig object of this zone keeps its aeroelastic state: [(address, bytes to write)]. None: still empty.
+
+    CConfig.hpp 1045-1056: three vectors [boundary][displacement, speed][mode], the six section values, two arrays."""
+    pointer=lambda address,count: struct.unpack(f'<{count}Q',os.pread(memory,8*count,address))
+    count=len(spec['n'])
+    mark=struct.pack('<6d',*spec['constants'])
+    found=[]
+    for line in maps.splitlines():
+        fields=line.split()
+        if not fields[1].startswith('rw') or len(fields)>5 and fields[5] in ('[vvar]','[vsyscall]'):
+            continue
+        start,end=(int(part,16) for part in fields[0].split('-'))
+        while start<end:
+            try:
+                block=os.pread(memory,min(end-start,1<<26),start)
+            except OSError:
+                break
+            at=block.find(mark)
+            while at>=0:
+                found.append(start+at)
+                at=block.find(mark,at+8)
+            if len(block)<=len(mark):
+                break
+            start+=len(block)-len(mark)+8 if start+len(block)<end else len(block)
+    result=[]
+    for place in dict.fromkeys(found):
+        try:
+            head=pointer(place-72,9)
+            if any(head[i+1]-head[i]!=24*count or not head[i] for i in (0,3,6)):
+                continue            # a configuration without a moving surface
+            writes=[]
+            for vector,values in zip((head[0],head[3],head[6]),(spec['n'],spec['n'],spec['n1'])):
+                for i,rows in enumerate(values):
+                    begin,end=pointer(vector+24*i,2)
+                    if end-begin!=48:
+                        raise ValueError
+                    for j,row in enumerate(rows):
+                        begin2,end2=pointer(begin+24*j,2)
+                        if end2-begin2!=16:
+                            raise ValueError
+                        writes.append((begin2,struct.pack('<2d',*row)))
+            for array,values in zip(pointer(place+48,2),(spec['plunge'],spec['pitch'])):
+                writes.append((array,struct.pack(f'<{count}d',*values)))
+            if any(os.pread(memory,len(data),address).strip(b'\0') for address,data in writes):
+                raise ValueError('SU2 has already moved the surface.')
+        except OSError:
+            continue
+        except (ValueError,struct.error) as exc:
+            raise ValueError(str(exc) or 'This build of SU2 keeps it in another form.') from exc
+        result.append(writes)
+    return result
+
+
+def restore_aeroelastic(process,manifest):
+    """Give SU2 the pitch and plunge of the last run. It keeps them in memory and has no file or setting for them.
+
+    All ranks stand still meanwhile. Nothing is written unless every one of them has the expected, still empty place."""
+    tries=0         # SU2 runs only between two of them. A slow computer gets the same number.
+    while True:
+        ranks=[pid for pid,argv in started_processes(process.pid).items() if os.path.basename(argv[0]).startswith('SU2_CFD')]
+        opened=[]
+        try:
+            for pid in ranks:
+                os.kill(pid,signal.SIGSTOP)
+            for pid in ranks:
+                while Path(f'/proc/{pid}/stat').read_text(errors='replace').rpartition(')')[2].split()[0] not in 'Tt':
+                    time.sleep(.001)
+            plans=[]
+            for pid in ranks:
+                memory=os.open(f'/proc/{pid}/mem',os.O_RDWR)
+                opened.append(memory)
+                maps=Path(f'/proc/{pid}/maps').read_text(errors='replace')
+                plans.append([aeroelastic_places(memory,maps,spec) for spec in manifest['aeroelastic']])
+            shapes=[[len(places) for places in plan] for plan in plans]
+            if len(ranks)==manifest['ranks'] and all(shapes[0]) and all(shape==shapes[0] for shape in shapes):
+                for memory,plan in zip(opened,plans):
+                    for address,data in (item for places in plan for writes in places for item in writes):
+                        if os.pwrite(memory,data,address)!=len(data):
+                            raise ValueError('Its memory could not be written.')
+                return
+        finally:
+            for memory in opened:
+                os.close(memory)
+            for pid in ranks:
+                try:
+                    os.kill(pid,signal.SIGCONT)
+                except ProcessLookupError:
+                    pass
+        tries+=1
+        if tries>20 or process.poll() is not None:
+            raise ValueError('The place for them was not found in this build of SU2.')
+        time.sleep(.05)
+
+
+def line_by_line(argv,env):
+    """SU2 holds its lines back in blocks when it writes to a pipe. stdbuf sends each one at once, also for mpirun.
+
+    It then becomes the program itself, with the same process id. A program that is missing still fails at the start."""
+    path=env.get('PATH')
+    if os.name!='posix' or not shutil.which('stdbuf',path=path) or not shutil.which(argv[0],path=path):
+        return []
+    return ['stdbuf','-oL','-eL']
+
+
 def supervise(process,root,finished,cancelled,manifest):
     """Stop the run after cancel.request. This runs inside Linux, so it reaches MPI ranks and driver children.
 
@@ -290,6 +509,8 @@ def supervise(process,root,finished,cancelled,manifest):
         if (root/'cancel.request').is_file():
             break
     else:
+        return
+    if manifest.get('step_stop') and end_of_step(process,root,finished,manifest):
         return
     save=stop_signal(root,manifest['mode'])==signal.SIGTERM and manifest['mode'] in ('direct','adjoint','optimization')
     asked=set()
@@ -312,7 +533,8 @@ def supervise(process,root,finished,cancelled,manifest):
                     if save:
                         tell('SU2 ends its iteration and writes its files. This can take minutes.')
                     else:
-                        tell('This run ends at once. Files that SU2 has already written are kept.')
+                        tell('The time step is written. SU2 ends now.' if manifest.get('step_stop') else
+                             'This run ends at once. Files that SU2 has already written are kept.')
                 asked.add(pid)
         if finished.wait(.5 if save else .1):   # a process that was just being started is asked in the next round
             return
@@ -637,12 +859,16 @@ def main():
             return prelaunch_status(root,log,argv)
         try:
             prepare_volume_folder(root,manifest)
-            process=subprocess.Popen(argv,cwd=root,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+            process=subprocess.Popen([*line_by_line(argv,env),*argv],cwd=root,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
                                      text=True,errors='replace',start_new_session=True)
         except OSError as exc:
             return prelaunch_status(root,log,argv,exc)
         monitor=threading.Thread(target=supervise,args=(process,root,finished,cancelled,manifest),daemon=True)
         monitor.start()
+        thinner=None
+        if manifest.get('step_save') and manifest['mode']=='direct':
+            thinner=threading.Thread(target=thin_while,args=(root,manifest,finished),daemon=True)
+            thinner.start()
         tell(f'SU2 process {process.pid}')
         seen=set()
         root_refused=False
@@ -683,6 +909,7 @@ def main():
             follower=threading.Thread(target=follow_logs,args=(root,finished,inspect_log),daemon=True)
             follower.start()
         traceback=Tracebacks()
+        waiting=bool(manifest.get('aeroelastic'))
         for line in process.stdout:
             if manifest['mode']=='direct':
                 time_report(line,time_reports)
@@ -692,16 +919,46 @@ def main():
                 tell(line,end='')
             if 'has detected an attempt to run as root' in line:
                 root_refused=True
+            if re.match(r'\|\s*[0-9]+\|',line):
+                PRINTED[0]+=1
             inspect(line)
+            if waiting and ('Geometry Preprocessing' in line or 'Begin Solver' in line):
+                waiting=False           # every configuration is read, and no iteration has run
+                try:
+                    restore_aeroelastic(process,manifest)
+                    message='The pitch and plunge of the last run are restored.'
+                except (OSError,ValueError) as exc:
+                    reason=('Linux does not let SU2Flow write to it. Set kernel.yama.ptrace_scope to 1 or 0.'
+                            if isinstance(exc,PermissionError) else str(exc))
+                    message='Stopped. The pitch and plunge of the last run could not be given to SU2. '+reason
+                    output_record['diagnostic']=dict(code='aeroelastic_state',scopes=[],message=message)
+                    for pid,words in started_processes(process.pid).items():
+                        if os.path.basename(words[0]).startswith('SU2_CFD'):
+                            try:
+                                os.kill(pid,signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                print(message,file=log,flush=True)
+                tell(message)
         # The pipe can end before SU2: a stopped optimization driver leaves its SU2, which writes its files.
         # The driver is not reaped before that, because Force Stop finds the run by its process number.
         while started_processes(process.pid):
             time.sleep(.2)
         finished.set()
         monitor.join()
+        if thinner:
+            thinner.join()
         if follower:
             follower.join()
         status=process.wait()
+        if status and manifest.get('step_stop') and (root/'cancel.request').is_file():
+            cancelled.set()         # Force Stop while SU2 ended its time step
+        thin(root,manifest,status==0 and not cancelled.is_set())
+        if waiting and not status:
+            message='The pitch and plunge of the last run were not given to SU2, so these results do not continue it.'
+            output_record['diagnostic']=dict(code='aeroelastic_state',scopes=[],message=message)
+            print(message,file=log,flush=True)
+            tell(message)
         if 'diagnostic' in output_record:
             status=status or 1
         if cancelled.is_set():

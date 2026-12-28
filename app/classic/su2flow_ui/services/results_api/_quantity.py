@@ -62,7 +62,9 @@ class QuantityResult:
         """(headers, units, rows) for the export form."""
         if overTime and self.series:
             return list(self.seriesHeaders), list(self.seriesUnits), [list(r) for r in self.series]
-        return list(self.headers), list(self.units), [list(r) for r in self.prefixRows + self.rows]
+        listed = {r[0] for r in self.rows}      # a row the table already has is not written twice (F231)
+        first = [r for r in self.prefixRows if r[0] not in listed]
+        return list(self.headers), list(self.units), [list(r) for r in first + self.rows]
 
 
 class QuantityRefusal(ValueError):
@@ -621,7 +623,7 @@ def exportText(headers, units, rows, *, fmt_: str = 'csv', precision: int = 6, h
     lines = []
     if header:
         lines.append([str(h) for h in headers])
-    if unitsRow:
+    if unitsRow and any(str(u) for u in units):     # no empty row when no column has a unit
         lines.append([str(u) for u in units])
     lines += body
     if fmt_ == 'csv':

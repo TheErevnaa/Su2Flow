@@ -7,9 +7,23 @@ from . import vortex
 from .contour_values import display_patch, stored_state, commit, create_contour
 
 
-def validate(patch, old_range, schemes):
-    if not isinstance(patch, dict) or not patch or patch.keys() - {"levels", "node_values", "range", "colors", "explicit_levels", "contour_mode", "ticks", "opacity", "deformed_factor"}:
+SETTINGS = ("levels", "node_values", "range", "colors", "explicit_levels", "contour_mode", "ticks", "opacity",
+            "deformed_factor")
+
+
+def check_names(patch):
+    """Refuse an empty change and name a key that is not a contour setting. Nothing is read or opened."""
+    from .desktop_graphic_api import known_keys
+    if not isinstance(patch, dict) or not patch:
         raise ValueError("Supply levels, node_values, range, colors, explicit_levels, contour_mode, ticks, opacity or deformed_factor.")
+    known_keys(patch, SETTINGS)
+    for key, allowed in (("range", ("mode", "clip", "min", "max")), ("colors", ("scheme", "custom", "min", "max"))):
+        if isinstance(patch.get(key), dict):
+            known_keys([f"{key}.{name}" for name in patch[key]], [f"{key}.{name}" for name in allowed])
+
+
+def validate(patch, old_range, schemes):
+    check_names(patch)
     display_patch(patch)
     factor = patch.get("deformed_factor", 0)
     if type(factor) not in (int, float) or not 0 <= factor <= 1e9:
@@ -20,7 +34,7 @@ def validate(patch, old_range, schemes):
         raise ValueError("node_values requires a boolean.")
     if "range" in patch:
         options = patch["range"]
-        if not isinstance(options, dict) or not options or options.keys() - {"mode", "clip", "min", "max"}:
+        if not isinstance(options, dict) or not options:
             raise ValueError("Supply range mode, min, max or clip.")
         if "mode" in options and options["mode"] not in ("auto", "custom", "all_times", "surfaces"):
             raise ValueError("Choose auto, custom, all_times or surfaces.")
@@ -41,7 +55,7 @@ def validate(patch, old_range, schemes):
                 raise ValueError("The lower contour bound must be smaller than the upper bound.")
     if "colors" in patch:
         colors = patch["colors"]
-        if not isinstance(colors, dict) or not colors or colors.keys() - {"scheme", "custom", "min", "max"}:
+        if not isinstance(colors, dict) or not colors:
             raise ValueError("Supply a scheme, custom switch or endpoint colors.")
         if "custom" in colors and type(colors["custom"]) is not bool:
             raise ValueError("custom requires a boolean.")
@@ -120,9 +134,10 @@ def commands(window, active):
                     colors=state.colors, schemes=schemes, **stored_state(graphic))
 
     async def update(graphic_id, patch, if_match=None):
+        from .desktop_graphic_api import opened
+        check_names(patch)
+        await opened(window, graphic_id)
         view, graphic = active(window)
-        if graphic_id != str(graphic.uuid):
-            raise ValueError("Choose the active graphic.")
         if getattr(view, "_su2_flow_busy", False):
             raise ValueError("Wait for the previous graphic change.")
         if if_match is not None and not isinstance(if_match, str):

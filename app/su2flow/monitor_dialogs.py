@@ -8,6 +8,7 @@ from . import (desktop_monitors as page, mesh_scale, monitor_kinds as kinds, mon
 from .boundary_names import shown
 from .component_inputs import Components
 from .original_commands_more import recorded
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 # Values that SU2 writes to the history of a structure or heat run (CElasticityOutput.cpp 178-190, CHeatOutput.cpp
 # 110-111). SU2 writes displacement and temperature at a point only to the result files.
@@ -418,7 +419,7 @@ class MonitorDialog(QDialog):
         """High enough for all lines: a layout with texts that wrap does not see to it itself."""
         layout = self.layout()
         layout.activate()
-        high = min(layout.totalMinimumHeightForWidth(self.width()), self.screen().availableGeometry().height()-80)
+        high = min(layout.totalMinimumHeightForWidth(self.width()), screenOf(self).availableGeometry().height()-80)
         self.setMinimumHeight(high)
         self.resize(self.width(), high)
 

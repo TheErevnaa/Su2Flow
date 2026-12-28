@@ -249,11 +249,11 @@ class Commands:
                     data=base64.b64encode(piece).decode('ascii'))
 
     def snapshot(self,scale=1,transparent=False,white_paper=False,quality=95,dpi=0,
-                 samples=0,include_legend=True,include_annotations=True):
+                 samples=0,include_legend=True,include_annotations=True,copy_to=None):
         from .desktop_viewport import snapshot
         return snapshot(self.w,dict(scale=scale,transparent=transparent,white_paper=white_paper,
             quality=quality,dpi=dpi,samples=samples,include_legend=include_legend,
-            include_annotations=include_annotations))
+            include_annotations=include_annotations),copy_to)
 
     def select_polygon(self,vertices,visible_only=False,add=False):
         from .desktop_viewport import polygon
@@ -399,7 +399,7 @@ class Commands:
         return job.status()
 
     def continue_run(self, confirm=False):
-        """Continue a verified transient checkpoint in an isolated local run."""
+        """Continue the last run in a new run folder, as the button of the Run page does."""
         if confirm is not True:
             raise ValueError('Set confirm=true to continue the local run.')
         if reason:=project_busy(self.w):
@@ -409,8 +409,6 @@ class Commands:
             raise ValueError('A run is already active.')
         if self.doc.pending:
             raise ValueError('Apply or revert pending desktop edits first.')
-        if not self.doc.current().case.get('TIME_DOMAIN').value:
-            raise ValueError('The API requires a verified transient checkpoint. Use Continue for steady runs.')
         job.start(mode='direct',resume=True)
         return job.status()
 
@@ -422,7 +420,7 @@ class Commands:
         requested=job.stop()
         if requested and job.folder and not (job.folder/'cancel.request').exists():
             raise ValueError('The stop request could not be written to the run folder. run.force_stop ends the solver.')
-        return dict(requested=requested,status=job.status())
+        return dict(requested=requested,reason=None if requested else job.why_not_stopped(),status=job.status())
 
     def acoustics(self, name, pressure, time=None, sample_rate=None, pressure_scale=None,
                   reference_pressure=20e-6, skip_samples=0, segment_length=None,
@@ -626,6 +624,8 @@ class Commands:
             raise ValueError(reason)
         if self.doc.pending:
             raise ValueError('Apply or revert pending desktop edits first.')
+        if op=='plan.apply' and params.get('check') is True:
+            return fn(**params)                # a test on a copy: nothing is read from the window or written
         if self.doc.loaded or self.doc.bound is not None:
             self.doc.sync()
         elif op in ('config.preview','config.validate','fields.get','fields.components','package.preflight'):

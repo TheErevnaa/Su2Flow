@@ -14,6 +14,7 @@ from su2flow_ui.view.widgets.layout_sizing import FormColumns,VScrollArea
 from .box_captions import BoxCaption
 from .desktop_native import NativePanel
 from .native_pages import WINDOWS,window_of
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 COLUMN=310          # the narrowest column in which every row stays readable, as in the settings sheet at 330 px
 WISH=380            # the width of a column in a window that opens for the first time
@@ -189,7 +190,7 @@ class SettingsWindow(QDialog):
     def sizeHint(self):
         """Two columns, or three when two are taller than the screen."""
         cells=self.panel.cells
-        room=self.screen().availableGeometry().height()-80
+        room=screenOf(self).availableGeometry().height()-80
         extra=self.minimumSizeHint().height()-self.panel.area.minimumSizeHint().height()+4
         wide=max(1,min(2,len(cells.boxes)))
         if len(cells.boxes)>wide and cells.height_at(wide)+extra>room:
@@ -208,7 +209,7 @@ class SettingsWindow(QDialog):
         needed=max(body.minimumSizeHint().height(),body.heightForWidth(width) if body.hasHeightForWidth() else 0)
         more=needed-area.viewport().height()
         if needed>self.needed and self.needed and self.width()==self.wide and more>0 and not self.isMaximized() and not self.isFullScreen():
-            room=self.screen().availableGeometry().bottom()-self.frameGeometry().bottom()
+            room=screenOf(self).availableGeometry().bottom()-self.frameGeometry().bottom()
             before=self.height()
             self.resize(self.width(),before+max(0,min(more,room)))
             placed=getattr(self,'_placedGeometry',None)

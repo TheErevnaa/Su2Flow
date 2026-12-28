@@ -10,13 +10,14 @@ from su2flow_ui.commands.monitoring import log
 from su2flow_ui.commands.shell import host
 from su2flow_ui.coredb.project import Project
 from su2flow_ui.view.dock_widgets import console_dock as dock
+from .desktop_surfaces import message_of
 
 
 def run_log(window):
     job=window.su2_job
     folder=job.folder
     if folder is None and job.phase=='Idle':
-        recovered=job.series_last or job.zone_last or getattr(job,'volume_last',None)
+        recovered=job.series_last or job.zone_last or getattr(job,'volume_last',None) or getattr(job,'time_last',None)
         diagnostic=getattr(job,'recovered_console',None)
         if diagnostic is not None:
             folder=diagnostic
@@ -42,7 +43,7 @@ def commands(window):
                 raise ValueError('No console attached to the active window.')
             reply=execute(command.id,params)
             if not reply['ok']:
-                raise ValueError(str(reply['error']))
+                raise ValueError(message_of(reply['error']))
             return reply['result']
         invoke._su2_provider_id = command.id
         invoke.__signature__=Signature([Parameter(p.name,Parameter.KEYWORD_ONLY,

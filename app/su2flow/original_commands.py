@@ -110,7 +110,13 @@ async def _value_range(window, graphic_id, mode):
         raise ValueError(str(exc)) from exc
     if graphic is None:
         raise ValueError('No loaded graphic has this ID. Use results.graphics.list.')
-    note = 'Values as stored in the SU2 result. No unit is recorded with them.'
+    from su2flow_ui.case_io.solver_field import getSolverFieldName
+    from .scaled_results import shown as unit_of_field
+    # The unit and factor of the contour itself: a scaled run is given in real units, as its legend is.
+    unit = unit_of_field(window, getSolverFieldName(graphic.field), (graphic.renderOptions or {}).get('region'))
+    factor = unit.factor
+    note = unit.note or ('Settings of the run that wrote this result.' if unit.unit else
+                         'Values as stored in the SU2 result. No unit is recorded with them.')
     if mode == 'current':
         if not any(getattr(i, 'dataSet', None) is not None for i in graphic.displayItems.values()):
             raise ValueError('This graphic shows no surface with data. Open it in Results first.')
@@ -130,8 +136,9 @@ async def _value_range(window, graphic_id, mode):
             raise ValueError('No loaded SU2 frame has the field of this graphic.')
         low, high = found
         note += ' The range covers the whole volume, not only the shown surfaces.'
-    return dict(graphic_id=str(graphic.uuid), mode=mode, min=float(low), max=float(high),
-                field=plain(_field_ref(graphic.field, graphic.fieldComponent)), unit=None, times=used, note=note)
+    return dict(graphic_id=str(graphic.uuid), mode=mode, min=float(low) * factor, max=float(high) * factor,
+                field=plain(_field_ref(graphic.field, graphic.fieldComponent)), unit=unit.unit or None,
+                unit_factor=factor, times=used, note=note)
 
 
 # ------------------------------------------------------------------ plots
@@ -301,7 +308,7 @@ async def _export_quality(window, path, region, non_orth, skew):
             target = _publish(source, folder, name)
         except FileExistsError as exc:
             raise ValueError('That file exists. Choose another name.') from exc
-    return dict(file=name, size=target.stat().st_size, rows=len(table))
+    return dict(file=name, path=str(target), size=target.stat().st_size, rows=len(table))
 
 
 # ------------------------------------------------------------------ quantity definition
@@ -339,7 +346,7 @@ echo "DIR $d"
 for t in ''' + ' '.join(TOOLS) + '''; do [ -x "$d/$t" ] && echo "TOOL $t"; done
 command -v mpirun >/dev/null && echo "MPI yes"
 [ -x "$d/SU2_CFD" ] && grep -q -a MPI_Init "$d/SU2_CFD" && echo "BUILD MPI"
-for b in mlp wall; do [ -x "$HOME/su2_v8.6.0/install-$b/bin/SU2_CFD" ] && echo "BUILD $b"; done
+for b in mlp wall mpi; do [ -x "$HOME/su2_v8.6.0/install-$b/bin/SU2_CFD" ] && echo "BUILD $b"; done
 command -v python3 >/dev/null && echo "MODULE python3"
 [ -x "$d/SU2_CFD" ] && { grep -aq "not compiled with MLPCpp enabled" "$d/SU2_CFD" && echo "MLP no" || echo "MLP yes"; }
 for m in numpy scipy; do python3 -c "import $m" </dev/null >/dev/null 2>&1 && echo "MODULE $m"; done
@@ -389,7 +396,8 @@ def _environment_values(values,base=None):
 
 def _probe(env, timeout=60):
     from .local_runtime import _end, _message, ensure_started, hidden, su2_wsl
-    argv = ['sh', '-c', PROBE, 'sh', env['bin_dir'] or '']
+    # No empty last argument: wsl.exe refuses one (E_INVALIDARG).
+    argv = ['sh', '-c', PROBE, 'sh', *([env['bin_dir']] if env['bin_dir'] else [])]
     if env['backend'] == 'wsl':
         ensure_started(env['distribution'])
         argv = ['wsl.exe', '--distribution', env['distribution'], '--exec', *argv]
@@ -648,8 +656,9 @@ def commands(window):
         result = plain(await _call('results.graphics.set_time', dict(graphic_id=graphic_id, time=key)))
         return dict(graphic_id=graphic_id, time=key, note=result.get('note') or '')
 
-    @described('object', 'Minimum and maximum of the graphic field, the times used and a note. unit is null because '
-               'SU2 files record none.', graphic_id=ID,
+    @described('object', 'Minimum and maximum of the graphic field in the shown unit, the unit, unit_factor (shown '
+               'value = stored value x factor, as for the contour), the times used and a note. unit is null when '
+               'none is known.', graphic_id=ID,
                mode=dict(type='string', choices=['current', 'all_times'],
                          description='current reads the shown surfaces. all_times reads every loaded frame.'))
     async def value_range(graphic_id, mode='current'):

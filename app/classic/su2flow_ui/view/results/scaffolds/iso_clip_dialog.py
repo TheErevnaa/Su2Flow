@@ -2,6 +2,8 @@
 # -*- coding: utf-8 -*-
 """Iso-clip scaffold dialog (G1-T2). Mutates the scaffold and accepts;
 persistence is handled by the caller (scaffold_actions pattern)."""
+import dataclasses
+
 import qasync
 from PySide6.QtCore import QRegularExpression
 from PySide6.QtGui import QDoubleValidator, QRegularExpressionValidator
@@ -12,6 +14,7 @@ from widgets.async_message_box import AsyncMessageBox
 
 from su2flow_ui.base.scaffold.iso_clip import IsoClipScaffold
 from su2flow_ui.base.scaffold.scaffolds_db import ScaffoldsDB
+from su2flow import surface_units
 from su2flow_ui.view.widgets.post_field_selector import (loadFieldsComboBox,
                                                        connectFieldsToComponents)
 
@@ -21,6 +24,7 @@ class IsoClipDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(self.tr('Iso-Clip'))
         self._isoClip = isoClip
+        self._saved = dataclasses.replace(isoClip)
 
         form = QFormLayout(self)
         self._name = QLineEdit(isoClip.name)
@@ -45,9 +49,10 @@ class IsoClipDialog(QDialog):
         form.addRow(self.tr('Field'), self._field)
         self._addComponentRow(form, isoClip)
 
-        self._minValue = QLineEdit(isoClip.minValue)
+        shown = surface_units.record(isoClip)      # the numbers of the legend
+        self._minValue = QLineEdit(shown.minValue)
         self._minValue.setObjectName('minValue')
-        self._maxValue = QLineEdit(isoClip.maxValue)
+        self._maxValue = QLineEdit(shown.maxValue)
         self._maxValue.setObjectName('maxValue')
         for w in (self._minValue, self._maxValue):
             w.setValidator(QDoubleValidator())
@@ -79,7 +84,6 @@ class IsoClipDialog(QDialog):
             return
         # W1-E (C-03/C-04): nan/inf passed float() and then failed the
         # case-file save; validate a staged copy (finite, max > min, schema).
-        import dataclasses
         errors = ScaffoldsDB().scaffoldErrors(dataclasses.replace(
             self._isoClip, name=name, minValue=self._minValue.text(), maxValue=self._maxValue.text()))
         if errors:
@@ -91,8 +95,11 @@ class IsoClipDialog(QDialog):
             self._isoClip.field = self._field.currentData()
         if self._fieldComponent.currentData() is not None:
             self._isoClip.fieldComponent = self._fieldComponent.currentData()
-        self._isoClip.minValue = self._minValue.text()
-        self._isoClip.maxValue = self._maxValue.text()
+        stored = surface_units.record(dataclasses.replace(
+            self._isoClip, minValue=self._minValue.text(), maxValue=self._maxValue.text()),
+            stored=True, kept=self._saved)
+        self._isoClip.minValue = stored.minValue
+        self._isoClip.maxValue = stored.maxValue
         self.accept()
 
     def _addComponentRow(self, form, isoClip) -> None:

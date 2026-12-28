@@ -2,13 +2,20 @@
 from __future__ import annotations
 
 import logging
+import weakref
 
 from PySide6.QtCore import QEvent, QObject, QRect, QSize
 from PySide6.QtWidgets import QApplication
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 logger = logging.getLogger(__name__)
 
 SIZE = QSize(900, 600)
+#: set on a chart's own window: it is not the floated Output, so its close does not minimise Output (F218)
+PROPERTY = 'chartWindow'
+#: the Output strips. Their pane headers hold the tools of a docked chart, and ADS deletes a header with its
+#: last dock, so they are asked to let go before a chart leaves and to arrange again when it is back.
+OUTPUT = weakref.WeakSet()
 
 
 def startRect(screen: QRect) -> QRect:
@@ -32,12 +39,16 @@ def popOut(dock) -> None:
         return
     from PySide6QtAds import CDockWidget
     area, features = dock.dockAreaWidget(), dock.features()
-    screen = (dock.screen() or QApplication.primaryScreen()).availableGeometry()
+    screen = (screenOf(dock) or QApplication.primaryScreen()).availableGeometry()
     dock.setFeatures(CDockWidget.DockWidgetFeature.DockWidgetClosable
                      | CDockWidget.DockWidgetFeature.DockWidgetMovable
                      | CDockWidget.DockWidgetFeature.DockWidgetFloatable
                      | CDockWidget.DockWidgetFeature.DockWidgetFocusable)
+    for strip in list(OUTPUT):
+        strip.chartLeaves()
     window = manager.addDockWidgetFloating(dock)
+    window.setProperty(PROPERTY, True)
+    window.setWindowTitle(dock.windowTitle())
     window.setGeometry(startRect(screen))
     window.show()
     window.raise_()
@@ -67,6 +78,8 @@ class _Back(QObject):
                 manager.addDockWidget(DockWidgetArea.CenterDockWidgetArea, dock)
             dock.setFeatures(features)
             dock.toggleView(True)
+            for strip in list(OUTPUT):
+                strip.chartReturns()
         except Exception:       # noqa: BLE001 - the window then closes as before
             logger.exception('chart window: the chart was not put back')
             return False

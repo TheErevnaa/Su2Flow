@@ -90,7 +90,10 @@ def report(found):
     lines += [f'{name}  {path or "not found"}' if isinstance(tools, dict) else str(name) for name, path in rows]
     builds = found.get('builds')
     if builds is not None:
-        lines.append('This SU2 build has MPI.' if 'MPI' in builds else 'This SU2 build has no MPI. Use one process.')
+        lines.append('This SU2 build has MPI.' if 'MPI' in builds else
+                     'This SU2 build has no MPI.' if 'mpi' in builds else 'This SU2 build has no MPI. Use one process.')
+        if 'mpi' in builds and 'MPI' not in builds:
+            lines.append('Also found: a build with MPI. Runs with several processes use it while no program folder is chosen.')
         for key, name in (('mlp', 'a build for MLP interpolation'), ('wall', 'a build for the equilibrium wall model')):
             if key in builds:
                 lines.append(f'Also found: {name}. A run uses it only while no program folder is chosen.')

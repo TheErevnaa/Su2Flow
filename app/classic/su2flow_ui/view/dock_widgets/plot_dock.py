@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """A one-off chart result hosted in the dock column.
 
-Results > Plots spawns one PlotDock per "Plot" press, so each plotted chart
+Results > Plots spawns one PlotDock per plot ("Plot" again redraws it, F220), so each plotted chart
 lands as its own tab next to Console / Mesh / Residuals / Monitor instead of
 being crammed into the Plots content page. The framing (40px margin + chart
 background) matches the Residuals dock (see chart_dock.ChartView).
@@ -61,6 +61,13 @@ class PlotDock(CDockWidget):
 
     def setData(self, data: pd.DataFrame, title: str = None, logY: bool = False):
         self._view.setData(data, title, logY)
+
+    def redraw(self, data: pd.DataFrame, title: str, logY: bool = False):
+        """The same plot drawn again in its own chart."""
+        self._view._chart._logScale = False     # a log axis that was ticked off must go
+        self.setWindowTitle(title)
+        self.setData(data, title, logY)
+        self.setAsCurrentTab()
 
     def chart(self):
         return self._view._chart

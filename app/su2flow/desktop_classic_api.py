@@ -507,7 +507,7 @@ async def _export(window, op_id, values, suffixes):
     # A status line may name the temporary file.
     extra = {k: v for k, v in result.items() if k != 'path' and source.parent.name not in str(v)} \
         if isinstance(result, dict) else {}
-    return {**extra, 'file': name, 'size': target.stat().st_size}
+    return {**extra, 'file': name, 'size': target.stat().st_size, 'path': str(target)}
 
 
 def _filter(window, op_id, result):

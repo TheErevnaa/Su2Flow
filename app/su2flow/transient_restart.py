@@ -43,6 +43,7 @@ def _context(config):
     # Compare the emitted configuration, including unknown keys and continuation lines.
     allowed = {'TIME_ITER','MAX_TIME','RESTART_ITER','RESTART_SOL','SOLUTION_FILENAME',
                'READ_BINARY_RESTART','OUTPUT_WRT_FREQ',
+               'WINDOW_START_ITER',     # when the averages begin. A continuation may have to move it
                'HISTORY_OUTPUT'}        # a run of an older version has no force coefficients, see force_output.py
     return [line.strip() for line in config.decode('utf-8-sig').splitlines()
             if line.strip() and not line.lstrip().startswith('%')
@@ -56,9 +57,16 @@ def _inside(folder, name):
     return path
 
 
-def _names(report):
+def stopped_status(record):
+    """True for a run that the user stopped. SU2 ends at once then, and only its files up to that time count."""
+    return (isinstance(record,dict) and record.get('cancelled') is True and record.get('exit_code')==130
+            and record.get('versions')==['8.6.0'])
+
+
+def _names(report, steps=None):
+    """The restart files that a continuation reads. ``steps`` is the count of a stopped run, else all steps count."""
     spec = report['checkpoint_spec']
-    count, order = spec['steps'], spec['order']
+    count, order = spec['steps'] if steps is None else steps, spec['order']
     if type(count) is not int or order not in (1,2) or count < order:
         raise ValueError('Not enough completed time steps for this restart order.')
     from .output_names import restart_stem
@@ -107,11 +115,11 @@ def _check_binary(path, dim, count, solver):
     return names,digest_.hexdigest()
 
 
-def _metadata(folder, report):
+def _metadata(folder, report, stopped=False):
     manifest=_inside(folder,'manifest.json')
     status=_inside(folder,'run-status.json')
     run=json.loads(status.read_text(encoding='utf8'))
-    if (not successful_status(folder, run) or report.get('mode')!='direct' or not report.get('flow_step')
+    if (not (stopped_status(run) if stopped else successful_status(folder, run)) or report.get('mode')!='direct' or not report.get('flow_step')
             or report.get('version')!='8.6.0' or not _plain(report.get('argv'))
             or json.loads(manifest.read_text(encoding='utf8'))!=json.loads(json.dumps(report))):
         raise ValueError('Expected a successful matching direct run.')
@@ -126,25 +134,73 @@ def _check_inputs(report):
         raise ValueError('Use Solver package for runs requiring additional input files.')
 
 
-def seal(folder, report):
-    """Called once for a newly completed run, never while discovering previous jobs."""
-    proof=_metadata(folder,report)
+def _last_steps(folder, report):
+    """Step counts that a stopped run could continue from, newest first: its last files must follow each other."""
+    from .output_names import restart_stem
+    spec=report['checkpoint_spec']
+    base=folder/restart_stem(report['restart'])
+    found=set()
+    for path in base.parent.glob(base.name.replace('[','[[]')+'_*.dat'):
+        number=path.stem[len(base.name)+1:]
+        if number.isdigit() and len(number)>=5:
+            found.add(int(number))
+    return [n+1 for n in sorted(found,reverse=True)
+            if n+1<=spec['steps'] and all(n-k in found for k in range(spec['order']))]
+
+
+def seal(folder, report, stopped=False):
+    """Called once for a newly completed or stopped run, never while discovering previous jobs."""
+    proof=_metadata(folder,report,stopped)
     _check_inputs(report)
     for name,checksum in report['sha256'].items():
         if digest(_inside(folder,name))!=checksum:
             raise ValueError(f'Input changed during solve: {name}.')
     dim,count=_dimensions(folder/report['mesh'])
+    if stopped:
+        # The stop can cut the newest file off. The set before it is then the last whole one.
+        problem='The run was stopped before SU2 had written enough time steps to continue.'
+        for steps in _last_steps(folder,report)[:3]:
+            try:
+                proof['files'],proof['steps']=_check_files(folder,report,dim,count,steps),steps
+                break
+            except (ValueError,OSError) as exc:
+                problem=str(exc)
+        else:
+            raise ValueError(problem)
+    else:
+        proof['files']=_check_files(folder,report,dim,count)
+    with (folder/RECORD).open('x',encoding='utf8') as stream:
+        json.dump(proof,stream,indent=2)
+    return proof.get('steps',report['checkpoint_spec']['steps'])
+
+
+def _check_files(folder,report,dim,count,steps=None):
     fields=None
     hashes={}
-    for name in _names(report).values():
+    for name in _names(report,steps).values():
         columns,checksum=_check_binary(_inside(folder,name),dim,count,report['checkpoint_spec']['solver'])
         if fields is not None and columns!=fields:
             raise ValueError('Checkpoint field layouts differ.')
         fields=columns
         hashes[name]=checksum
-    proof['files']=hashes
-    with (folder/RECORD).open('x',encoding='utf8') as stream:
-        json.dump(proof,stream,indent=2)
+    return hashes
+
+
+def _proof(folder):
+    """The checkpoint record, with the step count of a stopped run or None."""
+    proof=json.loads(_inside(folder,RECORD).read_text(encoding='utf8'))
+    steps=proof.get('steps') if isinstance(proof,dict) else None
+    if steps is not None and (type(steps) is not int or steps<1):
+        raise ValueError('Invalid checkpoint record.')
+    return proof,steps
+
+
+def stopped_after(folder):
+    """Steps from which a stopped run can continue, or None."""
+    try:
+        return _proof(folder)[1]
+    except (OSError,ValueError,RecursionError):
+        return None
 
 
 def checkpoint_hint(series):
@@ -156,18 +212,19 @@ def checkpoint_hint(series):
     if not isinstance(spec,dict) or not isinstance(spec.get('solver'),str):
         return None, ''
     try:
-        for name in ('manifest.json','case.cfg',*_names(report).values()):
+        steps=stopped_after(folder)
+        for name in ('manifest.json','case.cfg',*_names(report,steps).values()):
             _inside(folder,name)
         status=_inside(folder,'run-status.json').read_bytes()
         run=json.loads(status.decode('utf8'))
-        if not successful_status(folder,run):
+        if not (successful_status(folder,run) if steps is None else stopped_status(run)):
             return None, 'Continue requires a successful matching run. Review run-status.json and any cancellation request.'
         proof=json.loads(_inside(folder,RECORD).read_text(encoding='utf8'))
         if not isinstance(proof,dict) or proof.get('status')!=sha256(status).hexdigest():
             return None, 'Continue unavailable. The run status no longer matches the recorded checkpoint.'
     except (OSError,ValueError,TypeError,KeyError,RecursionError):
         return None, 'Continue unavailable. Review missing or unreadable checkpoint files in Solver package.'
-    return dict(spec), ''
+    return dict(spec,steps=spec['steps'] if steps is None else steps), ''
 
 
 def available(series):
@@ -175,11 +232,11 @@ def available(series):
 
 
 def checkpoint_files(folder,report):
-    proof=json.loads(_inside(folder,RECORD).read_text(encoding='utf8'))
+    proof,steps=_proof(folder)
     if (not isinstance(proof,dict) or not isinstance(proof.get('files'),dict) or
-            any(proof.get(k)!=v for k,v in _metadata(folder,report).items())):
+            any(proof.get(k)!=v for k,v in _metadata(folder,report,steps is not None).items())):
         raise ValueError('The restart file was changed after the run.')
-    if set(proof['files'])!=set(_names(report).values()):
+    if set(proof['files'])!=set(_names(report,steps).values()):
         raise ValueError('Incomplete checkpoint file set.')
     checks=dict(proof['files'])
     for key in ('case.cfg',report['mesh']):
@@ -205,10 +262,10 @@ def continuation(session, project, raw, series, params):
             not is_mesh_of(report,digest_of(raw))):
         raise ValueError('Continue requires the same project and mesh.')
     checks=checkpoint_files(folder,report)
-    mappings=_names(report)
+    count=spec['steps']
+    mappings=_names(report,count)
     _check_inputs(report)
     paths={dest:_inside(folder,name) for dest,name in mappings.items()}
-    count=report['checkpoint_spec']['steps']
     if int(case.get('TIME_ITER').value)<=count:
         raise ValueError(f'Increase TIME_ITER to a total greater than {count} before continuing.')
     final_index=int(case.get('TIME_ITER').value)-1

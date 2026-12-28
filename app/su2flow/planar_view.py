@@ -365,6 +365,25 @@ def readable_lines(actors, is_wall, colour, own=()):
                 prop.SetColor(*colour)
 
 
+def dark_fill():
+    """The dark theme's quiet surface colour, for the cells of a flat mesh: pale grey glares on the dark ground."""
+    from su2flow_ui.view.theming.tokens import TokenSet
+    value = TokenSet.load('dark').color('card.border').lstrip('#')
+    return tuple(int(value[i:i + 2], 16) / 255. for i in (0, 2, 4))
+
+
+def calm_sheets(actors, dark, pale, calm):
+    """The cells of a flat mesh are ``calm`` on a dark ground and ``pale`` otherwise. A mark stays."""
+    from .flat_sheets import is_sheet
+    for actor in actors:
+        if not is_sheet(actor):
+            continue
+        prop = actor.GetProperty()
+        want, other = (calm, pale) if dark and prop.GetRepresentation() == 2 else (pale, calm)
+        if all(abs(x - y) < 1e-3 for x, y in zip(prop.GetColor(), other)):
+            prop.SetColor(*want)
+
+
 def install_line_colour():
     """The base draws every wall in pale grey, which cannot be seen as a thin line on the light background."""
     from su2flow_ui.mesh import mesh_model
@@ -378,14 +397,17 @@ def install_line_colour():
     def start(renderer, _event):
         first = renderer.GetBackground()
         second = renderer.GetBackground2() if renderer.GetGradientBackground() else first
-        colour = textColourFor([(a + b) / 2. for a, b in zip(first, second)])
+        ground = [(a + b) / 2. for a, b in zip(first, second)]
+        colour = textColourFor(ground)
         if colour is None:
             return
         own = [mesh_model._colour('Gainsboro')] + [c for c in map(textColourFor, (light, dark)) if c]
-        actors = renderer.GetActors()
-        actors.InitTraversal()
-        readable_lines([actors.GetNextActor() for _ in range(actors.GetNumberOfItems())],
-                       mesh_model.isMeshPart, colour, own)
+        collection = renderer.GetActors()
+        collection.InitTraversal()
+        actors = [collection.GetNextActor() for _ in range(collection.GetNumberOfItems())]
+        readable_lines(actors, mesh_model.isMeshPart, colour, own)
+        calm_sheets(actors, 0.2126 * ground[0] + 0.7152 * ground[1] + 0.0722 * ground[2] < 0.5,
+                    tuple(mesh_model._colour('Gainsboro')), dark_fill())
 
     def init(widget, *args, **kwargs):
         original(widget, *args, **kwargs)

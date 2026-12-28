@@ -149,6 +149,10 @@ class SettingCombo(QComboBox):
         self.setAccessibleDescription(f'{self.shown(row)}, {text}' if row >= 0 and self.named(row) else '')
         self.updateGeometry()
 
+    def setCurrentIndex(self, index):
+        super().setCurrentIndex(index)
+        self.updateGeometry()       # a shown step sets the choice with the signals blocked, and a long name needs two lines
+
     def retain(self, text, reason):
         """Show a previously saved unavailable option without offering it anew."""
         from .quantity_choices import mark

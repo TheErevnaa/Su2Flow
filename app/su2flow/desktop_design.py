@@ -12,6 +12,7 @@ from .design_variables import movement,rename,schema as variable_schema,summary,
 from . import ffd_boxes,target_names
 from .setting_combo import SearchCombo
 from .own_style import setOwnStyle
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 TABLES={
     'Objective':('Objectives',('side','name','weight','scale','op','value')),
@@ -403,7 +404,7 @@ class RecordDialog(QDialog):
         # Keep ordinary dialogs tall enough for the full form where it fits.
         width=max(180,self.width()-32)
         height=max(self.form.minimumSize().height(),self.form.heightForWidth(width))
-        available=self.screen().availableGeometry().height()-80
+        available=screenOf(self).availableGeometry().height()-80
         note=getattr(self,'guidance',None)
         lines=max(0,note.heightForWidth(width)) if note is not None and not note.isHidden() else 0
         target=min(available,height+110+lines)

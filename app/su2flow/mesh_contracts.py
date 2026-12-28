@@ -73,6 +73,8 @@ def describe(op, params):
         add("quality", "integer", schema={"minimum": 1, "maximum": 100}, description="Original JPEG quality option. Managed snapshots use PNG.")
         add("dpi samples", "integer", schema={"minimum": 0}, description="Zero selects the default.")
         add("transparent white_paper include_legend include_annotations", "boolean")
+        add("copy_to", "string", nullable=True, description="Also copy the picture to this .png file inside "
+            "the saved project folder, relative to it or absolute. An existing file is not replaced.")
     elif op == "viewport.snapshot.read":
         add("id", "string", description="ID from the latest readable viewport.snapshot in this document and API session. PNGs up to 32 MiB are cached.")
         add("offset", "integer", schema={"minimum": 0}, description="Byte offset in the captured PNG.")

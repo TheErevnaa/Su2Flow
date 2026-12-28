@@ -11,6 +11,7 @@ from vtkmodules.vtkInteractionWidgets import vtkBorderRepresentation, vtkScalarB
 
 from su2flow_ui.base.graphic import props_xml as _props
 from su2flow_ui.base.graphic.graphic import Graphic
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 # WP-38: a press and release closer than this (display pixels) is a click, not a drag.
 CLICK_SLOP_PIXELS = 4
@@ -258,7 +259,7 @@ class ScalarBarWidget(vtkScalarBarWidget):
                 gx = int(x * size.width())
                 gy = int((1.0 - y - h) * size.height())
                 where = self._parent.mapToGlobal(self._parent.rect().topLeft())
-                screen = self._parent.screen().availableGeometry()
+                screen = screenOf(self._parent).availableGeometry()
                 px, py = where.x() + max(0, gx), where.y() + gy - popup.height() - 8       # above the legend, all of it on screen
                 popup.move(max(screen.left(), min(px, screen.right() - popup.width())), max(screen.top() + 40, min(py, screen.bottom() - popup.height())))
         except Exception:

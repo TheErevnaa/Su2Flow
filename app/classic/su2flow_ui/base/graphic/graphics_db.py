@@ -20,6 +20,10 @@ GRAPHICS_NAME_PREFIX = 'Graphics'
 _mutex = Lock()
 
 
+#: The graphics made in this session that no view has drawn yet (graphic_view._dropMeshField).
+JUST_MADE = set()
+
+
 class GraphicsDB:
     GRAPHICS_PATH = '/graphics'
 
@@ -140,6 +144,7 @@ class GraphicsDB:
         report.saveToCoreDB()   # self-wraps in a CoreDB transaction
 
         self._reports[report.uuid] = report
+        JUST_MADE.add(report.uuid)
 
         report.instanceUpdated.asyncConnect(self._reportUpdated)
 
@@ -153,6 +158,7 @@ class GraphicsDB:
             coredb.CoreDB().removeElement(self.GRAPHICS_PATH + report.xpath())
 
         del self._reports[report.uuid]
+        JUST_MADE.discard(report.uuid)
 
     async def _reportUpdated(self, uuid: UUID):
         if uuid not in self._reports:

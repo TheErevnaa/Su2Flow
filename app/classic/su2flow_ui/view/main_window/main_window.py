@@ -80,6 +80,7 @@ from .menu.mesh.mesh_scale_dialog import MeshScaleDialog
 from .menu.mesh.mesh_translate_dialog import MeshTranslateDialog
 from .menu.mesh.mesh_rotate_dialog import MeshRotateDialog
 from .menu.help.about_dialog import AboutDialog
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 logger = logging.getLogger(__name__)
 
@@ -514,7 +515,7 @@ class MainWindow(TitleRowMixin, QMainWindow, DialogManagerMixin):
         """
         if self.isMaximized() or self.isFullScreen():
             return
-        screen = self.screen() or app.qApplication.primaryScreen()
+        screen = screenOf(self) or app.qApplication.primaryScreen()
         avail = screen.availableGeometry()
         frame = self.frameGeometry()
         if avail.contains(frame):

@@ -160,7 +160,11 @@ def scaffoldErrors(s) -> list[str]:
         if s.bounded:
             lo = c.vector(s, 'boundsMin', _tr('Bounds min'))
             hi = c.vector(s, 'boundsMax', _tr('Bounds max'))
-            if lo is not None and hi is not None and any(a >= b for a, b in zip(lo, hi)):
+            # A plane has no thickness: its bounds may be equal on the axis it is normal to.
+            along = [i for i, v in enumerate(normal or ()) if v]
+            flat = along[0] if len(along) == 1 else None
+            if lo is not None and hi is not None and any(
+                    a > b or (a == b and i != flat) for i, (a, b) in enumerate(zip(lo, hi))):
                 c.add(_tr('Each bounds max must be greater than the bounds min.'))
 
     elif isinstance(s, PointScaffold):

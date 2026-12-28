@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QLayout
 
 from su2flow_core.utils import getFit
 from su2flow_ui.view.widgets.quiet_events import becomePart
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 
 class ResizableDialog(QDialog):
@@ -205,7 +206,7 @@ class ResizableDialog(QDialog):
         )
 
     def _applyScreenBoundedSize(self, requested: QSize):
-        screen = self.screen() or QApplication.primaryScreen()
+        screen = screenOf(self) or QApplication.primaryScreen()
         if screen is None:
             self.resize(requested)
             return
@@ -218,7 +219,7 @@ class ResizableDialog(QDialog):
         self.setGeometry(getFit(QRect(self.pos(), target), available))
 
     def _enforceCurrentScreenBounds(self):
-        screen = self.screen() or QApplication.primaryScreen()
+        screen = screenOf(self) or QApplication.primaryScreen()
         if screen is None:
             return
         available = screen.availableGeometry()

@@ -153,11 +153,29 @@ def _copy_out(pd) -> vtkPolyData:
     return out
 
 
+def thickened(lo, hi, size=0.0):
+    """``(lo, hi)`` of a clip box. A box without thickness (a plane's bounds along its normal) gets a very
+    small one, so that rounding does not clip the whole cut away. ``size``: extent of the model."""
+    lo, hi = [float(v) for v in lo], [float(v) for v in hi]
+    for i, (a, b) in enumerate(zip(lo, hi)):
+        if a == b:
+            half = 1e-6 * max(size, abs(a)) or 1e-6
+            lo[i], hi[i] = a - half, b + half
+    return lo, hi
+
+
+def extent(data) -> float:
+    """The longest side of the box around ``data``."""
+    b = data.GetBounds()
+    return max(0.0, b[1] - b[0], b[3] - b[2], b[5] - b[4])
+
+
 class _Cutter:
     """Persistent plane + cutter (+ optional six bound clips) on one dataset."""
 
     def __init__(self, data, kind: str):
         self.kind = kind
+        self.data = data
         self.plane = vtkPlane()
         self.plane.SetNormal(0.0, 0.0, 1.0)
         if kind == 'plane_cutter':
@@ -180,6 +198,7 @@ class _Cutter:
         self.clips = []
         last = self.cutter
         if bmin is not None and bmax is not None:
+            bmin, bmax = thickened(bmin, bmax, extent(self.data))
             for axis in range(3):
                 for value, sign in ((bmin[axis], 1.0), (bmax[axis], -1.0)):
                     o, n = [0.0] * 3, [0.0] * 3
@@ -240,6 +259,7 @@ class _Sheet:
         self._surface.Update()
         out = self._surface.GetOutput()
         if bmin is not None and bmax is not None:
+            bmin, bmax = thickened(bmin, bmax, extent(out))
             b = out.GetBounds()
             if any(b[2*i] < bmin[i] or b[2*i+1] > bmax[i] for i in range(3)):
                 for axis in range(3):

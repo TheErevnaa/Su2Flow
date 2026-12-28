@@ -38,6 +38,16 @@ def moves(case,scope='master'):
             or any(kind in DEFORMED for kind in kinds(get)))
 
 
+def still_beside_moving(case,scope):
+    """True for a flow zone at rest that touches a zone with RIGID_MOTION in a run in time."""
+    if scope=='master' or not case.zone_scopes():
+        return False
+    get=_get(case,scope)
+    if not get('TIME_DOMAIN') or (get('GRID_MOVEMENT') or 'NONE')!='NONE' or moves(case,scope) or not get('MARKER_FLUID_INTERFACE'):
+        return False
+    return any(_get(case,other)('GRID_MOVEMENT')=='RIGID_MOTION' for other in case.zone_scopes() if other!=scope)
+
+
 RATES=('SURFACE_MOTION_ORIGIN','SURFACE_TRANSLATION_RATE','SURFACE_ROTATION_RATE')
 SWINGS=('MOVE_MOTION_ORIGIN','SURFACE_PITCHING_OMEGA','SURFACE_PITCHING_AMPL','SURFACE_PITCHING_PHASE',
         'SURFACE_PLUNGING_OMEGA','SURFACE_PLUNGING_AMPL')
@@ -80,6 +90,15 @@ def _number(get,key,default=None):
         return default
 
 
+def rigid_rates(get):
+    """The keys of a rigid mesh motion that is not zero."""
+    out=[key for key in ('TRANSLATION_RATE','ROTATION_RATE') if any(get(key) or ())]
+    for name in ('PITCHING','PLUNGING'):
+        if any(a and w for a,w in zip(get(name+'_AMPL') or (),get(name+'_OMEGA') or ())):
+            out.append(name+'_AMPL')
+    return out
+
+
 def audit(get,add,note,mode='direct',single=True):
     """``get(key)`` gives a value. ``add`` and ``note`` take (key, text, lines, source)."""
     if get('MATH_PROBLEM') not in (None,'DIRECT') or mode=='deformation':
@@ -92,8 +111,23 @@ def audit(get,add,note,mode='direct',single=True):
     time=bool(get('TIME_DOMAIN'))
     # GRID_MOVEMENT can only hold NO_MOVEMENT, RIGID_MOTION, ROTATING_FRAME, STEADY_TRANSLATION and GUST.
     if 'AEROELASTIC_RIGID_MOTION' in surface:
-        add('SURFACE_MOVEMENT','The solver never applies the rigid rotation of AEROELASTIC_RIGID_MOTION. Its code tests '
-            'GRID_MOVEMENT for a value that GRID_MOVEMENT cannot have. Use AEROELASTIC.','100',ITERATION)
+        # Without a rigid motion the run is the same as with AEROELASTIC, number for number.
+        if grid!='RIGID_MOTION' and rigid_rates(get):
+            add('SURFACE_MOVEMENT','The solver never applies the rigid motion of AEROELASTIC_RIGID_MOTION. Its code tests '
+                'GRID_MOVEMENT for a value that GRID_MOVEMENT cannot have. Use AEROELASTIC and set '
+                +', '.join(rigid_rates(get))+' to zero.','100',ITERATION)
+        else:
+            note('SURFACE_MOVEMENT','SU2 8.6.0 treats AEROELASTIC_RIGID_MOTION as AEROELASTIC. It applies no rigid motion.','100',ITERATION)
+    if set(surface)&set(AEROELASTIC) and time:
+        if grid=='RIGID_MOTION':
+            add('GRID_MOVEMENT','SU2 8.6.0 cannot combine RIGID_MOTION with an AEROELASTIC surface. It moves the mesh again in every '
+                'inner iteration instead of once in a time step, and it clears the velocity of the surface. With 40 inner iterations '
+                'the mesh turns 41 times as far as it should. Use GRID_MOVEMENT= NONE.','34-62, 104',ITERATION)
+    lost=sorted(set(surface)&{*AEROELASTIC,*EXTERNAL})
+    if lost and time and get('DEFORM_MESH') and single:
+        add('DEFORM_MESH',f'SU2 8.6.0 cannot combine DEFORM_MESH= YES with an {lost[0]} surface. It puts the surface back to its first '
+            'position in every time step, so the wall does not follow its motion. Use DEFORM_MESH= NO. SU2 deforms the mesh around this '
+            'surface without it.','556','CMeshSolver.cpp')
     if 'EXTERNAL_ROTATION' in surface:
         add('SURFACE_MOVEMENT','The solver never applies the rotation of EXTERNAL_ROTATION. Its code tests GRID_MOVEMENT for a '
             'value that GRID_MOVEMENT cannot have. Use EXTERNAL and put the rotated positions in the files.','154',ITERATION)
@@ -108,7 +142,7 @@ def audit(get,add,note,mode='direct',single=True):
         add('SURFACE_MOVEMENT','Do not combine DEFORMING with AEROELASTIC or EXTERNAL. The mesh solver of DEFORMING restores '
             'its own node positions after the other motion.','556','CMeshSolver.cpp')
     solver_mesh='DEFORMING' in deformed or bool(get('DEFORM_MESH'))
-    if grid=='RIGID_MOTION' and solver_mesh and time:
+    if grid=='RIGID_MOTION' and solver_mesh and time and not set(surface)&set(AEROELASTIC):
         add('GRID_MOVEMENT','DEFORMING surfaces and DEFORM_MESH= YES discard RIGID_MOTION. The solver places each node at its first '
             'position plus the surface deformation. Give the surfaces the same motion instead.','556','CMeshSolver.cpp')
     if grid in FRAMES and time and single and (deformed or get('DEFORM_MESH')):
@@ -120,6 +154,9 @@ def audit(get,add,note,mode='direct',single=True):
     _gust(get,add,note,grid,deformed)
     _scales(get,note,grid,surface)
     if set(surface)&set(AEROELASTIC):
+        if not single:
+            add('SURFACE_MOVEMENT','SU2 8.6.0 cannot run AEROELASTIC in a case with several zones. It stops with "Per Surface output group '
+                'unknown: AEROELASTIC". Use a case with one zone.','168-180','CMultizoneOutput.cpp')
         _aeroelastic(get,add,note,surface)
     if set(surface)&set(EXTERNAL) and not str(get('DV_FILENAME') or '').strip():
         add('DV_FILENAME','Give the start of the surface position file names.','3512','CSurfaceMovement.cpp')

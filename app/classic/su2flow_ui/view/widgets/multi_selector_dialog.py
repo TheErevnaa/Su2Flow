@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QAbstractItemView, QDialog, QLabel, QListWidgetIte
 from PySide6.QtCore import Qt
 
 from .multi_selector_dialog_ui import Ui_MultiSelectorDialog
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 
 class ListDataRole(Enum):
@@ -65,7 +66,7 @@ class MultiSelectorDialog(QDialog):
         """R11.26 RG-58: Qt centres the window on its parent; over a narrow side panel that put its left part off
         the screen."""
         super().showEvent(event)
-        screen = self.screen()
+        screen = screenOf(self)
         if screen is not None:
             room, frame = screen.availableGeometry(), self.frameGeometry()
             x = max(room.left(), min(frame.left(), room.right() - frame.width()))

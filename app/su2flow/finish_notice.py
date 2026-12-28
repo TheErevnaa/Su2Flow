@@ -1,12 +1,14 @@
 """One message in the main window when a run has ended: finished, stopped or failed, how far and how long.
 
-It lies over the view of every page and stays until it is closed, or until the next run starts.
+It lies over the view of every page and goes with a click in the view, with Close, or when the next run starts.
+The result of a finished calculation loads by itself (run_result_card), so the message has no button for it. The chart viewer
+takes the view with its own header: the message leaves for it and stays under Notifications.
 The end of Job._ended calls it, where the Project signal of the end of a run is sent too.
 """
 from datetime import datetime
 
 from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
-from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .boundary_names import shown
 
@@ -68,6 +70,7 @@ class Notice(QFrame):
         self.window_ = window
         self.menu = ''
         self.view = None
+        self.watched = set()
         self.setObjectName('runFinished')
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         row = QHBoxLayout(self)
@@ -101,7 +104,11 @@ class Notice(QFrame):
         self.text.setText(text)
         self.text.setVisible(bool(text))
         self.menu = menu
-        self.show_button.setText('Show Results' if menu.startswith('MENU_RESULTS') else 'Show Run')
+        self.show_button.setText('Show Run')
+        self.show_button.setVisible(bool(menu))
+        viewer = self.window_.findChild(QFrame, 'shell.chartViewer')
+        if viewer is not None and viewer.isVisible():
+            return
         self.show()
         self.place()
 
@@ -124,21 +131,24 @@ class Notice(QFrame):
             pass
         return 0, 0, host.width()
 
-    def _reached(self):
-        """The button would open the kind of page that is shown already."""
+    def _watch(self):
+        """Follow clicks in the view that is shown now. The parts of the view get them, not the view itself."""
         try:
-            from su2flow_ui.view.main_window.navigator_view import MenuItem
-            return self.menu.startswith('MENU_RESULTS') and \
-                MenuItem(self.window_._navigatorView.currentMenu()).name.startswith('MENU_RESULTS')
-        except (AttributeError, ImportError, RuntimeError, ValueError):
-            return False
+            view = self.window_.renderingView()
+            parts = [view, *view.findChildren(QWidget)]
+        except (AttributeError, RuntimeError):
+            return
+        for part in parts:
+            if part not in self.watched:
+                self.watched.add(part)
+                part.installEventFilter(self)
 
     def _moved(self):
         if self.isVisible():
             QTimer.singleShot(0, self, self.place)
 
     def place(self):
-        self.show_button.setVisible(not self._reached())
+        self._watch()
         host = self.parentWidget()
         left, top, room = self._area()
         width = min(WIDTH, room-20)
@@ -148,9 +158,11 @@ class Notice(QFrame):
         self.setGeometry(x, max(0, min(top+TOP, host.height()-height)), width, height)
         self.raise_()
 
-    def eventFilter(self, _, event):
+    def eventFilter(self, part, event):
         if event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
             self._moved()                                   # the other parts of the window have their place by then
+        elif event.type() == QEvent.Type.MouseButtonPress and part in self.watched:
+            self.hide()                                     # the click still does its work in the view
         return False
 
     def _open(self):
@@ -177,7 +189,7 @@ def ended(job):
         return
     mode = job.files.report.get('mode') if job.files is not None else None
     results = found[0] in ('finished', 'limit') and mode in (None, 'direct')
-    say(window, *found, 'MENU_RESULTS_GRAPHICS' if results else 'MENU_OPTIMIZATION_RUN' if mode in OWN_PAGE else
+    say(window, *found, '' if results else 'MENU_OPTIMIZATION_RUN' if mode in OWN_PAGE else
         'MENU_SOLUTION_RUN')
 
 

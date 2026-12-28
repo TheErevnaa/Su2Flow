@@ -14,6 +14,7 @@ import logging
 from typing import Any, Optional
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
+from su2flow_ui.view.shell import chart_pop_out
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLineEdit, QMenu, QSizePolicy, QToolButton,
                                QWidget)
 
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 QWIDGETSIZE_MAX = (1 << 24) - 1
 #: the console tools the mockup's strip does not show (Enter still finds next)
 HIDDEN_TOOLS = ('shell.console.findPrev', 'shell.console.findNext')
+WARN_BUTTON = 'shell.console.warnCount'
 FIND_WIDTH = 180
 FIND_MIN_WIDTH = 100
 #: what a narrow area gives up first (Find shrinks to FIND_MIN_WIDTH before any of these)
@@ -93,6 +95,7 @@ class OutputStrip(QObject):
         self._fitWidth = -1         # the bar width the tools were last fitted to
         from su2flow_ui.view.shell.output_panes import PaneHeaders
         self._panes = PaneHeaders(self)
+        chart_pop_out.OUTPUT.add(self)
 
     # -- public -------------------------------------------------------------
     def setActive(self, on: bool) -> None:
@@ -108,6 +111,22 @@ class OutputStrip(QObject):
 
     def strip(self) -> Optional[QWidget]:
         return self._strip
+
+    def chartLeaves(self) -> None:
+        """A chart is about to get its own window."""
+        try:
+            self._beforeBuild()
+        except RuntimeError:     # a window that is gone
+            pass
+
+    def chartReturns(self) -> None:
+        """Its window was closed: place the docks as the arrangement has them."""
+        try:
+            host = self._shell.outputHost()
+            if host is not None:
+                host.rearrange()
+        except RuntimeError:
+            pass
 
     # -- parts --------------------------------------------------------------
     def _console(self):
@@ -258,6 +277,9 @@ class OutputStrip(QObject):
             lay.removeWidget(tools)
         self._tools = tools
         self._slot.addWidget(tools)
+        warn = tools.findChild(QWidget, WARN_BUTTON)
+        if warn is not None:
+            warn.installEventFilter(self)
         tools.layout().setContentsMargins(0, 0, 0, 0)
         for name in HIDDEN_TOOLS:
             b = tools.findChild(QWidget, name)
@@ -326,6 +348,9 @@ class OutputStrip(QObject):
                 # fit resizes the strip itself
                 if self._area.titleBar().width() != self._fitWidth:
                     QTimer.singleShot(0, self._fitTools)
+            elif event.type() in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent) \
+                    and obj.objectName() == WARN_BUTTON:
+                QTimer.singleShot(0, self._fitTools)   # the warning count takes or frees room (F215)
         except Exception:  # noqa: BLE001  a Qt virtual must not raise
             logger.debug('output strip: resize not handled', exc_info=True)
         return False

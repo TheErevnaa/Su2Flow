@@ -34,7 +34,7 @@ def run_folder(window):
     job = window.su2_job
     base = project_path() / RUNS
     found = [job.folder, job.restart_folder, job.last.parent if job.last else None]
-    found += [item[0] for item in (job.series_last, job.zone_last, job.volume_last) if item]
+    found += [item[0] for item in (job.series_last, job.zone_last, job.volume_last, getattr(job, 'time_last', None)) if item]
     for folder in (*found, job.recovered_console):
         if folder is not None and Path(folder).is_dir() and Path(folder).resolve().parent == base:
             return Path(folder).resolve()

@@ -1925,7 +1925,9 @@ def _linkEditorChart(editor, dock):
         if timer is not None and getattr(editor, '_uuid', None) is not None:
             timer.start()
 
-    chart.styleChanged.connect(remember)
+    if chart not in editor.__dict__.setdefault('_linkedCharts', []):   # a redrawn chart is tied already
+        editor._linkedCharts.append(chart)
+        chart.styleChanged.connect(remember)
 
 
 # ====================================================================== #

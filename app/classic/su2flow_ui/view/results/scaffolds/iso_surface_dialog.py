@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
+import dataclasses
+
 import qasync
 
 from PySide6.QtCore import QRegularExpression
@@ -20,6 +22,8 @@ from su2flow_ui.case_io.solver_field import getSolverFieldName
 from widgets.async_message_box import AsyncMessageBox
 from widgets.progress_dialog import ProgressDialog
 from widgets.time_slider import TimeSlider
+
+from su2flow import surface_units
 
 from .iso_surface_dialog_ui import Ui_IsoSurfaceDialog
 
@@ -65,9 +69,10 @@ class IsoSurfaceDialog(QDialog):
         index = self._ui.field.findData(surface.field)
         self._ui.field.setCurrentIndex(index)
 
-        self._ui.isoValues.setText(surface.isoValues)
+        shown = surface_units.record(surface)      # the numbers of the legend
+        self._ui.isoValues.setText(shown.isoValues)
         self._ui.surfacesPerValue.setValue(surface.surfacePerValue)
-        self._ui.spacing.setText(surface.spacing)
+        self._ui.spacing.setText(shown.spacing)
 
         self._gw6dRows()  # GW.6-D scaffolds/03_isoSurface: Component / Spacing hidden, not greyed
 
@@ -114,8 +119,9 @@ class IsoSurfaceDialog(QDialog):
             progressDialog.finish(self.tr('Range computation failed: {0}').format(e))
             return
 
-        self._ui.rangeMin.setText(f'{rangeMin:.4g}')
-        self._ui.rangeMax.setText(f'{rangeMax:.4g}')
+        factor, unit = surface_units.of(surface_units.name_of(field))
+        self._ui.rangeMin.setText(f'{rangeMin * factor:.4g} {unit}'.rstrip())
+        self._ui.rangeMax.setText(f'{rangeMax * factor:.4g} {unit}'.rstrip())
 
         progressDialog.close()
 
@@ -128,12 +134,15 @@ class IsoSurfaceDialog(QDialog):
         if not await self._valid():
             return
 
+        stored = surface_units.record(dataclasses.replace(
+            self._surface, field=self._ui.field.currentData(), isoValues=self._ui.isoValues.text().strip(),
+            spacing=self._ui.spacing.text().strip()), stored=True, kept=self._surface)
         self._surface.name = self._ui.name.text()
-        self._surface.field = self._ui.field.currentData()
+        self._surface.field = stored.field
         self._surface.fieldComponent = self._ui.fieldComponent.currentData()
-        self._surface.isoValues = self._ui.isoValues.text().strip()
+        self._surface.isoValues = stored.isoValues
         self._surface.surfacePerValue = self._ui.surfacesPerValue.value()
-        self._surface.spacing = self._ui.spacing.text().strip()
+        self._surface.spacing = stored.spacing
 
         self.accept()
 
@@ -173,7 +182,6 @@ class IsoSurfaceDialog(QDialog):
 
         # W1-E (C-13): nan/inf pass float() but fail xs:double, so the save
         # failed silently; check a staged copy (finite values, schema) too.
-        import dataclasses
         draft = dataclasses.replace(
             self._surface, name=name,
             field=self._ui.field.currentData() or self._surface.field,

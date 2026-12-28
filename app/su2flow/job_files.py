@@ -123,8 +123,11 @@ def freeze(session,project,source=None,mesh_bytes=None,restart_input=None,chosen
     report,configs=prepare(session,**params)
     if report['errors']:
         raise ValueError('\n'.join(report['errors']))
-    from . import force_output
-    force_output.add(session,configs,report)
+    from . import force_output,step_save
+    written=step_save.add(session,configs,report)
+    force_output.add(written,configs,report)
+    if report['mode']=='direct' and step_save.ends_with_a_step(written.case):
+        report['step_stop']=True        # run_su2.supervise lets the running time step end first
     configs['run_su2.py']=Path(__file__).with_name('run_su2.py').read_bytes()
     fmt=case.get('MESH_FORMAT').value
     name=portable(mesh_file_name(case.get('MESH_FILENAME').value,fmt)) if fmt not in ('BOX','RECTANGLE') else ''
@@ -194,13 +197,17 @@ def freeze(session,project,source=None,mesh_bytes=None,restart_input=None,chosen
               and case.get('TIME_MARCHING').value in ('DUAL_TIME_STEPPING-1ST_ORDER',
                                                       'DUAL_TIME_STEPPING-2ND_ORDER','TIME_STEPPING')):
             report['flow_step']=step
-    from . import run_times
+    from . import run_times,zone_restart
+    from .transient_restart import _plain as plain
     if report['mode']=='direct' and (times:=run_times.plan(case)):
         report['time_frames']=times
     restart=portable(case.get('RESTART_FILENAME').value or 'restart')
     if 'flow_step' in report:
         from .transient_restart import configure
         configure(report,case,restart)
+    if (report['mode']=='direct' and 'checkpoint_spec' not in report and (case.zone_scopes() or plain(report['argv']))
+            and (levels:=zone_restart.levels(case))):
+        report['zone_steps']=levels
     from .config_rules_files import plan
     return JobFiles(Path(project),report,configs,inputs,restart,name,package_checks.snapshot(case),
                     tuple(plan(case,report['mode'],report['inputs'])),folder,tuple(outside))

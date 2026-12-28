@@ -46,11 +46,11 @@ STEPS = dict(zone=dict(file='string'), set=dict(key='string', value='any'), add=
              edit=dict(type='string', id='any', fields='object'), order=dict(type='string', list='string', order='array'))
 
 
-def check_steps(steps):
+def check_steps(steps, first=1):
     """The steps of plan.apply, before anything is changed."""
     if not isinstance(steps, (list, tuple)):
         raise ValueError('steps needs a list of steps.')
-    for i, step in enumerate(steps, 1):
+    for i, step in enumerate(steps, first):
         if not isinstance(step, dict):
             raise ValueError(f'Step {i} needs an object with do and its values.')
         parts = STEPS.get(step['do']) if isinstance(step.get('do'), str) else None

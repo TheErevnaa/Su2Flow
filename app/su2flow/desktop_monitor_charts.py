@@ -1,4 +1,6 @@
 """Attach SU2 history to the Monitor layout and Output grid."""
+import numpy as np
+
 from su2flow.late_imports import pd
 from .residual_history import POINTS
 from su2flow_ui.view.shell.chart_card import ChartWidgetSource
@@ -22,6 +24,7 @@ class Monitor:
         self._chart.setTitle(title)
         self._chart.setToolTip('History values in solver units. Latest sample per iteration.')
         self._source = None
+        self._empty()
         if hasattr(self._chart, 'setChartKey'):         # the same chart has the same id in every run
             from su2flow_ui.base.plot import chart_ids
             self._chart.setChartKey(chart_ids.monitor_key(title))
@@ -30,7 +33,16 @@ class Monitor:
         self._chart.dataUpdated(frame)
         self._chart.fitChart()
         self._chart._chart.getPlotItem().getAxis('bottom').setLabel(frame.index.name)
+        if np.isfinite(frame.to_numpy(dtype=float)).any():
+            self._reason.tell('')
         self.register()
+
+    def _empty(self):
+        """Say why nothing is drawn: the axes alone looked like a result (F217)."""
+        from .desktop_residuals import Reason
+        self._reason = Reason(self._chart)
+        self._reason.tell(f'{self.name}\nNo values yet. Forces need a monitored boundary.'
+                          if self.name.startswith('Forces') else f'{self.name}\nNo values yet.')
 
     def register(self):
         shell = getattr(self.window, '_shell', None)

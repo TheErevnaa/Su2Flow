@@ -78,11 +78,20 @@ def options_of(kind, settings, walls=None, zones=()):
     return out
 
 
+def _store_value(options, method):
+    """The given Iso-value is in the units of the legend; the graphic keeps the stored number."""
+    if options.get('custom.vortex.value'):
+        from . import surface_units
+        options['custom.vortex.value'] = surface_units.vortex(method, options['custom.vortex.value'], stored=True)
+
+
 def settings_of(graphic, walls=None):
     """The settings ``options_of`` accepts, read back from a graphic."""
     kind, stored = graphic.renderOptions.get('custom.kind', ''), graphic.renderOptions
     if kind == 'vortex':
-        value = stored.get('custom.vortex.value', '')
+        from . import surface_units
+        value = surface_units.vortex(stored.get('custom.vortex.method', 'Q'),     # as the legend shows it
+                                     stored.get('custom.vortex.value', ''))
         return dict(method=stored.get('custom.vortex.method', 'Q'), value=float(value) if value else None,
                     smooth=stored.get('custom.vortex.smooth') == 'true',
                     colour_by=stored.get('custom.vortex.colourBy', ''))
@@ -175,6 +184,7 @@ def commands(window):
         if kind not in KINDS:
             raise ValueError(f'kind is one of {", ".join(KINDS)}.')
         options = _checked(window, kind, settings, True)
+        _store_value(options, options.get('custom.vortex.method', 'Q'))
         if name is not None and (not isinstance(name, str) or not name.strip() or name != name.strip()):
             raise ValueError('Give a name without surrounding spaces, or null for the next free one.')
         if name is not None and name.casefold() in {n.casefold() for n in _graphic_names()}:
@@ -202,10 +212,10 @@ def commands(window):
     async def change(graphic_id, settings, if_match=None):
         from su2flow_ui.commands.results_graphics import client
         from su2flow_ui.view.results.workspace import graphic_custom as custom
+        from .desktop_graphic_api import opened
         page = _page(window)
+        await opened(window, graphic_id, controls=False)
         graphic = shown()
-        if graphic_id != str(graphic.uuid):
-            raise ValueError('Choose the active graphic.')
         if if_match is not None and if_match != state(graphic)['etag']:
             raise ValueError('The graphic changed. Read its current settings.')
         kind = graphic.renderOptions['custom.kind']
@@ -214,6 +224,7 @@ def commands(window):
             raise ValueError('Supply at least one setting.')
         if options.get('custom.vortex.method', settings_of(graphic).get('method')) != settings_of(graphic).get('method'):
             options.setdefault('custom.vortex.value', '')       # a value of another measure means nothing here
+        _store_value(options, options.get('custom.vortex.method', settings_of(graphic).get('method')))
         old = dict(graphic.renderOptions)
         with custom.applying(graphic):
             try:
@@ -240,7 +251,7 @@ def commands(window):
             name=dict(_s('string', 'Name of the new graphic. Null takes the next free one.'), nullable=True),
             settings=dict(_s('object', text), nullable=True)),
         'results.graphics.custom.set': _described(
-            change, result, graphic_id=_s('string', 'Id of the active graphic, from results.graphics.custom.get.'),
+            change, result, graphic_id=_s('string', 'Id of the graphic to change. It is opened first when another one is shown.'),
             settings=_s('object', text + ' Only the given ones change. A zone goes with its marker.'),
             if_match=dict(_s('string', 'Etag from the last read. Null skips the check.'), nullable=True)),
     }

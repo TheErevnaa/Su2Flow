@@ -19,6 +19,7 @@ from .desktop_fields import ParameterGroup
 from .material_browser import MaterialBrowser
 from .value_names import unit_text
 from .unit_label import with_unit
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 LIBRARY, PLOT, VALUES = range(3)
 NARROW = 820                                # below this width the library stands above the rest
@@ -322,7 +323,7 @@ class MaterialWindow(QDialog):
 
     # ---------------------------------------------------------------- places
     def sizeHint(self):
-        room = self.screen().availableSize()
+        room = screenOf(self).availableSize()
         return QSize(min(1180, room.width()-40), min(820, room.height()-60))
 
     def minimumSizeHint(self):

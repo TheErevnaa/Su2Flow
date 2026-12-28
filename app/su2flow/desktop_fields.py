@@ -29,6 +29,17 @@ def beside_first(label):
     label.setContentsMargins(0,max(0,(QLineEdit().sizeHint().height()-label.fontMetrics().height())//2),0,0)
 
 
+def ignored_adjoint(case,scope,keys):
+    """The line under the numerics of the continuous adjoint when the run is a discrete one."""
+    if not {'CONV_NUM_METHOD_ADJFLOW','ADJ_JST_SENSOR_COEFF'}&set(keys):
+        return ''
+    if case.get('MATH_PROBLEM',scope).value!='DISCRETE_ADJOINT':
+        return ''
+    if case.get('INCONSISTENT_DISC',scope).value is True:
+        return 'The discrete adjoint uses the scheme and the JST coefficients. SU2 ignores the other settings here.'
+    return 'SU2 ignores these settings for the discrete adjoint. Set the flow scheme in Numerical Conditions.'
+
+
 class FieldRows:
     """Rows for any SU2 key. Shared by the settings group and the native-position panels."""
     told=container=None
@@ -581,6 +592,12 @@ class ParameterGroup(FieldRows,CollapsibleGroup):
                 section.setBodyWidget(fields)
                 for key,active in rows:
                     self.field(form,key,scope,active)
+                note=ignored_adjoint(session.case,scope,[key for key,_ in rows])
+                if note:
+                    text=QLabel(note)
+                    text.setObjectName('su2_ignored_note')
+                    text.setWordWrap(True)
+                    form.addRow(text)
                 if (section.objectName() in expanded or any((scope,k) in doc.pending for k,_ in rows)
                         or (needs_solver and any(k=='SOLVER' for k,_ in rows))):
                     section.setCollapsed(False)

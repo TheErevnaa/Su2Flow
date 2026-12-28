@@ -1,6 +1,6 @@
 {
   "name": "SU2Flow",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "su2_version": "8.6.0",
   "base": {
     "name": "FoamFlow",

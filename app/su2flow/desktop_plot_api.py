@@ -317,7 +317,7 @@ def _save_image(window, ed, plot):
     ed.imageSaved.emit(str(path))
     MediaService().announce(path)
     ed._status.setText(ed.tr("Added {0} to the Images page.").format(path.name))
-    return dict(plot=plot, control=SAVE_IMAGE, name=path.name, id=str(uid), format=fmt,
+    return dict(plot=plot, control=SAVE_IMAGE, name=path.name, path=str(path), id=str(uid), format=fmt,
                 dimensions=size, bytes=path.stat().st_size, status=ed._status.text())
 
 

@@ -1418,7 +1418,8 @@ class PreviewPanel(QWidget):
         fileText = getattr(self, '_fileText', '')
         if item is not None and hasattr(self, '_settings'):
             fileText = fileNameFor(item, settings, self._index,     # FA-RR2-10: the shown item's name
-                                   getattr(self, 'nameTime', '') if item.kind in (KIND_GFX, KIND_SCENE) else '',
+                                   (self.timeOf(item) if hasattr(self, 'timeOf') else getattr(self, 'nameTime', ''))
+                                   if item.kind in (KIND_GFX, KIND_SCENE) else '',
                                    getattr(self, 'timeCount', None))
         text = f'{name} → {fileText}' if item else ''
         self.fileLabel.setText(re.sub(r'([_.\-/])', '\\1\u200b', text))     # a long name may break after these signs
@@ -2643,10 +2644,13 @@ class ImagesPage(QWidget):
         except Exception:      # noqa: BLE001 - no provider or no case
             return None
 
-    def _nameTime(self) -> str:
-        """The time that the name of the next exported picture will carry; '' when it cannot be told."""
+    def _nameTime(self, item=None) -> str:
+        """The time that the name of the next exported picture of ``item`` will carry; '' when it cannot be told.
+        A saved scene keeps the time it was saved at."""
         try:
-            times = self._timeList() or [self._provider.currentTime()]
+            own = getattr(self._provider, 'sceneTime', None)
+            saved = own(item) if own and item is not None and item.kind == KIND_SCENE else None
+            times = self._timeList() or [self._provider.currentTime() if saved is None else saved]
             return '' if times[0] is None else writtenTime(float(times[0]))
         except Exception:      # noqa: BLE001 - no provider, no case or a time that is not a number
             return ''
@@ -2677,7 +2681,8 @@ class ImagesPage(QWidget):
             f' = {c["files"]} file{"" if c["files"] == 1 else "s"}{" + .zip" if s.zip else ""}')
         first = listing[0] if listing else None
         self.preview.timeCount = self._timeCount()
-        self.preview.nameTime = self._nameTime()
+        self.preview.nameTime = self._nameTime(first)
+        self.preview.timeOf = self._nameTime
         fileText = fileNameFor(first, s, 0, self.preview.nameTime if first.kind in (KIND_GFX, KIND_SCENE) else '',
                                self.preview.timeCount) if first else ''
         self.preview.setItems(listing, c['n'])
@@ -2761,7 +2766,7 @@ class ImagesPage(QWidget):
 
         def runOne(index, item, src, stamp, prepare=True):
             if stamp is None and item.kind in (KIND_GFX, KIND_SCENE) and (self._timeCount() or 0) > 1:
-                timeText = self._nameTime()     # "current time": the file still says which one it is
+                timeText = self._nameTime(item)     # "current time": the file still says which one it is
             else:
                 timeText = '' if stamp is None else writtenTime(stamp)
             name = fileNameFor(item, s, index, timeText, self._timeCount())
@@ -3338,7 +3343,7 @@ class ImagesPage(QWidget):
             return
         if recipe is None:
             return
-        if item.kind == KIND_GFX and hasattr(spec, 'extra'):
+        if hasattr(spec, 'extra') and (item.kind == KIND_GFX or spec.asSeen):    # a scene is fitted never
             from su2flow_ui.view.results.graphics import picture_fit
             picture_fit.note(recipe, spec, result)
         for p in getattr(result, 'paths', []) or []:

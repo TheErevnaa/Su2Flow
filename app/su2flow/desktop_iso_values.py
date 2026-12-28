@@ -5,6 +5,7 @@ import math
 
 from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QGridLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from . import surface_units
 from .desktop_surface_vectors import _valid
 
 KINDS = ("isoSurface", "isoClip")
@@ -246,7 +247,11 @@ def install():
         if field.type == FieldType.VECTOR:
             comp = editor.edit("comp").currentData()
             component = {VectorComponent.X: 0, VectorComponent.Y: 1, VectorComponent.Z: 2}.get(comp, -1)
-        return _range(grid, field.name, component)
+        found = _range(grid, field.name, component)
+        if found is None:
+            return None
+        factor = surface_units.of(field.name)[0]     # in the units of the legend
+        return found[0] * factor, found[1] * factor
 
     def range_note(editor):
         if editor._kind not in KINDS:
@@ -262,6 +267,9 @@ def install():
                     text = kept_text(float(editor.edit("lo").text()), float(editor.edit("hi").text()), limits)
                 else:
                     text = outside_text([float(v) for v in original_values(editor).split()], limits)
+                unit = surface_units.of_editor(editor)[1]
+                if limits is not None and unit:
+                    text = (text + surface_units.unit_text(unit)).strip()
         except (ValueError, TypeError):      # an unfinished input has its own message on Save
             text = ""
         for (kind, name), note in notes.items():
@@ -365,7 +373,7 @@ def install():
             label.setText("No point data for this field at the current time.")
             return None
         lo, hi = map(se._num, limits)
-        label.setText(f"{lo} … {hi}")
+        label.setText(f"{lo} … {hi} {surface_units.of_editor(editor)[1]}".rstrip())
         if editor._kind == "isoSurface":
             for key, value in (("from", lo), ("to", hi)):
                 if not editor.edit(key).text().strip():
@@ -513,3 +521,4 @@ def install():
     desktop_curve_points.install()
     from . import desktop_surface_actions
     desktop_surface_actions.install(cls, FIELD_KINDS + MESH_KINDS + ("boundary",))
+    surface_units.install(cls)

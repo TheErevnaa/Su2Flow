@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog
                                QSpinBox, QTableWidget, QVBoxLayout, QWidget)
 
 from su2flow_ui.view.results.plots import plot_builder, plot_input_checks, plot_runtime
+from su2flow_ui.view.results.plots.wall_walls import followField
 from su2flow_ui.view.widgets.layout_items import layoutAt
 
 logger = logging.getLogger(__name__)
@@ -223,7 +224,7 @@ class PlotBuilderMixin:
         _takeOutRow(form, wall._xAxis)
         order = (('theta', tr('Angle from the start point [°]')),
                  ('s', tr('Wetted length s [m]')), ('sL', tr('s / wetted length L [–]')),
-                 ('x', 'x [m]'), ('xc', tr('x / chord (diameter) [–]')))
+                 ('x', 'x [m]'), ('xc', tr('x / chord [–]')))
         wall._xAxis.blockSignals(True)
         wall._xAxis.clear()
         for value, text in order:
@@ -314,6 +315,8 @@ class PlotBuilderMixin:
     def _applySeries(self):
         kind = self.kind()
         series = self._series.series()
+        if kind == 'wall':
+            followField(self._tabs['wall'], (plot_builder.seriesFields(series) or [''])[0])
         if kind in plot_builder.SAMPLED_KINDS:
             self._tabs[kind]._fields.setText(','.join(plot_builder.seriesFields(series)))
         elif kind == 'hist' and series and series[0]:
@@ -399,8 +402,11 @@ class PlotBuilderMixin:
 
     def _xLabelText(self):
         kind = self.kind()
-        if kind == 'scatter':
-            return self._scatter._xField.currentText()
+        if kind == 'scatter':     # F223: the X name of the plotted data carries the unit, as the table does
+            frame = self._lastFrame if getattr(self, '_lastKind', None) == kind else None
+            if frame is not None and frame.index.name:
+                return str(_chartFrame(frame).index.name)
+            return self._scatter.xQuantity()
         if kind == 'hist':
             from su2flow_ui.view.results.plots.plot_p4_panels import _head
             return _head(name) if (name := (self._series.series() or [''])[0]) else ''   # the field and its unit
@@ -597,11 +603,33 @@ class PlotBuilderMixin:
         return copy
 
     def deletePlot(self, uid, caseRoot=None):
+        opened = str(uid) == str(self._uuid)
+        if opened:
+            self._saveTimer.stop()          # an edit still waiting must not bring the plot back
         self._store.remove(uid)
         _FRAME_CACHE.pop(str(uid), None)
-        if str(uid) == str(self._uuid):
+        self._closeChart(uid)
+        if opened:                          # F224: the form goes on to another plot, or is emptied
             self._uuid = None
+            left = list(self._store.plots())
+            if left:
+                self.loadDefinition(left[-1])
+            else:
+                self._name.clear()
+                self._dropFrame()
         self.refreshPlots()
+
+    def _closeChart(self, uid):
+        """The chart of a deleted plot goes with it."""
+        dock = self.__dict__.get('_charts', {}).pop(str(uid), None)
+        window = _pp().app.window
+        if dock is None or dock not in getattr(window, '_plotDocks', ()):
+            return
+        window._shell.viewportTools().plotClosed(dock)
+        window._dockView.removeDockWidget(dock)
+        window._plotDocks.remove(dock)
+        dock.close()
+        dock.deleteLater()
 
     # ------------------------------------------------------------ field lists
     def refreshFieldOptions(self):
@@ -652,7 +680,7 @@ class PlotBuilderMixin:
         self._storeFrame(kind, frame)
         await plot_runtime.renderPreview(self)   # R5-PLOT-04: drawn on a worker thread
         try:   # PLT-02: a chart failure reaches the status line, not the event loop
-            dock = _pp()._showPlot(self._plotTitle(), _chartFrame(frame), logY=self.exportSpec().extra['logY'])
+            dock = self._drawChart(_chartFrame(frame), self.exportSpec().extra['logY'])
             _pp()._linkEditorChart(self, dock); _layout().showLarge(self, dock)   # FA-RR2-1; RG-41: shown large
         except Exception as exc:
             logger.exception('plot chart failed')
@@ -663,6 +691,16 @@ class PlotBuilderMixin:
             self._tabs['time']._dock = dock
             self._tabs['time'].liveFrame = lambda: _liveTimeFrame(self)   # FA-A54-1
         return frame
+
+    def _drawChart(self, data, logY):
+        """The chart of this plot: the one it already has, else a new one (F220)."""
+        charts = self.__dict__.setdefault('_charts', {})
+        dock = charts.get(str(self._uuid))
+        if dock is not None and dock in getattr(_pp().app.window, '_plotDocks', ()) and not dock.isClosed():
+            dock.redraw(data, self._plotTitle(), logY)
+        else:
+            dock = charts[str(self._uuid)] = _pp()._showPlot(self._plotTitle(), data, logY=logY)
+        return dock
 
     def _plotFailed(self, text):
         """PLT-15: a failed plot must not leave the previous result on screen

@@ -1,5 +1,7 @@
 """Read observed SU2 console positions without estimating convergence."""
 import re
+import time
+from collections import deque
 
 _BANNERS = {
     'Computational Fluid Dynamics': 'CFD',
@@ -7,10 +9,27 @@ _BANNERS = {
     'Mesh Deformation': 'Deformation',
 }
 _ITERATIONS = {'Inner_Iter', 'Outer_Iter', 'Time_Iter'}
+SPEED_OVER = 30     # iterations
+
+
+def speed_counter(case):
+    """(column that counts the run, its number of iterations or None) of one direct or adjoint run."""
+    scopes = getattr(case, 'zone_scopes', tuple)()
+    if case.get('TIME_DOMAIN').value:
+        column, names = 'Time_Iter', ('TIME_ITER',)
+    elif scopes or case.get('MULTIZONE').value:
+        column, names = 'Outer_Iter', ('OUTER_ITER',)
+    else:
+        column, names = 'Inner_Iter', ('ITER', 'INNER_ITER')     # CConfig.cpp 4652-4658
+    is_set = getattr(case, 'is_set', lambda name: False)
+    name = next((name for name in names if is_set(name)), None)
+    value = case.get(name).value if name else None
+    return column, value if isinstance(value, int) and value > 0 else None
 
 
 class Progress:
-    def __init__(self, kind=None):
+    def __init__(self, kind=None, counter='Inner_Iter', target=None):
+        self.counter, self.target = counter, target     # see speed_counter
         self.kind = kind            # flow, heat or structure: what the one SU2 solver works on
         self.restart = None         # (name, iteration) of the last restart file that SU2 reported
         self.design = None
@@ -23,6 +42,33 @@ class Progress:
         self.iterations = {}
         self.columns = ()
         self.residual = None
+        self.samples = deque()     # (clock, count) for the speed
+
+    def _sample(self):
+        count = self.iterations.get(self.counter)
+        if count is None:
+            return
+        if self.samples and count < self.samples[-1][1]:
+            self.samples.clear()
+        if not self.samples or count > self.samples[-1][1]:
+            self.samples.append((time.monotonic(), count))
+            while len(self.samples) > 2 and count - self.samples[1][1] >= SPEED_OVER:
+                self.samples.popleft()
+
+    def speed(self):
+        """Iterations per second over about the last 30, or None while there is too little to judge."""
+        if len(self.samples) < 2:
+            return None
+        (start, first), (end, last) = self.samples[0], self.samples[-1]
+        if last - first < (2 if self.counter == 'Time_Iter' else 5) or end - start < .5:
+            return None
+        return (last - first) / (end - start)
+
+    def seconds_left(self):
+        speed = self.speed()
+        if speed is None or self.target is None:
+            return None
+        return max(0, self.target - self.samples[-1][1] - 1) / speed
 
     def feed(self, lines):
         for raw in lines:
@@ -65,6 +111,7 @@ class Progress:
                 elif len(cells) == 2 and 'restart' in cells[0].lower() and cells[1].endswith(('.dat', '.csv')):
                     number = self.iterations.get('Time_Iter', self.iterations.get('Inner_Iter'))
                     self.restart = (cells[1], number)
+        self._sample()
 
     def snapshot(self):
         return dict(design=self.design, stage=self.stage, iterations=dict(self.iterations),

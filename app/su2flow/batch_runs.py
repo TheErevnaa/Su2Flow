@@ -27,7 +27,7 @@ WHOLE = {'int', 'int_array', 'int_list'}
 # These select the grid or the zone files. A batch case runs on the grid that is loaded.
 FIXED = {'CONFIG_LIST', 'MESH_FILENAME', 'MESH_FORMAT', 'MULTIZONE_MESH', 'MESH_OUT_FILENAME'}
 # What a live run may continue or load. A batch must leave it as it was.
-LIVE = ('last', 'last_mesh_hash', 'restart_folder', 'zone_last', 'series_last', 'volume_last', 'checkpoint_problem',
+LIVE = ('last', 'last_mesh_hash', 'restart_folder', 'zone_last', 'time_last', 'series_last', 'volume_last', 'checkpoint_problem',
         'discovery', 'choice')
 
 

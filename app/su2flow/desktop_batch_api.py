@@ -239,7 +239,8 @@ class Commands:
                 _publish(source, target.parent, target.name)
             except FileExistsError as exc:
                 raise ValueError('That file exists. Choose another name.') from exc
-        return dict(dest=target.relative_to(root).as_posix(), cases=result['cases'], size=target.stat().st_size)
+        return dict(dest=target.relative_to(root).as_posix(), path=str(target), cases=result['cases'],
+                    size=target.stat().st_size)
 
 
 def _described(fn, result, **contract):

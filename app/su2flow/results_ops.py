@@ -204,8 +204,8 @@ async def export_report(window, images, format, paper, **text):
         writeReport(doc, format, path, paper)
     if not path.is_file() or not path.stat().st_size:
         raise ValueError('No report was written.')
-    return dict(name=path.name, bytes=path.stat().st_size, sections=len(doc.sections), images=len(doc.images()),
-                not_drawn=missing)
+    return dict(name=path.name, path=str(path), bytes=path.stat().st_size, sections=len(doc.sections),
+                images=len(doc.images()), not_drawn=missing)
 
 
 # ------------------------------------------------------------------ contracts

@@ -25,9 +25,23 @@ def field_choices(dataset, *, cell=False):
     return choices
 
 
+def as_choice(choices, field, component=''):
+    """A plain field name, as a command may give it, as the choice the report form lists."""
+    keys = [row[0] for row in choices]
+    if field not in keys:
+        for category in ('SU2', 'SU2Cell'):
+            key = f'{category}:{quote(field, safe="")}:{component}'
+            if key in keys:
+                return key
+    return field
+
+
 def field_token(options):
     if options.get('field'):
-        return options['field']
+        field, component = options['field'], options.get('fieldComponent') or ''
+        if component and ':' not in field:  # a plain name takes its component from the second option
+            return f'mag({field})' if component == 'MAGNITUDE' else f'{field}_{component.lower()}'
+        return field
     category = options.get('fieldCategory') or 'SU2'
     code = options.get('fieldCodeName')
     if not code:
@@ -192,6 +206,11 @@ def graphics_probe(window, point, field, *, time='latest', region='', rctx=None)
                 or _settings(window, name))
         if case:
             unit = _primitive(case, data, token)
+    from .scaled_results import is_scaled, shown
+    if is_scaled(window, name):     # in the unit of the legend, or the stored number with what it stands for
+        found = shown(window, key, name)
+        unit, value = found.unit, value * found.factor
+        values = [v * found.factor for v in values]
     component = 'magnitude' if axis == 'MAGNITUDE' else None if axis is None else 'xyz'[axis]
     return dict(point=pos, field=dict(name=key, component=component), time=stamp,
                 region=name, cell_id=index, association='cell' if cell else 'point',

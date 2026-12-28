@@ -232,6 +232,9 @@ class ChartViewer(QFrame):
         self._reposition()
         self.show()
         self.raise_()
+        notice = getattr(self.window(), 'su2_finish', None)     # the run message lay over the chart's header
+        if notice is not None:
+            notice.hide()
         self.setFocus(Qt.FocusReason.PopupFocusReason)
         self._render()
         self.opened.emit()

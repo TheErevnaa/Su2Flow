@@ -10,6 +10,7 @@ from .desktop_config import solver_choices,missing_zone_solver
 from .model import zone_there
 from .plain_names import name as plain
 from .setting_combo import SettingCombo
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 
 def zone_steps(filename,choice,there=False):
@@ -43,7 +44,7 @@ class Zones(QDialog):
         self.files.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.files.setSelectionMode(QAbstractItemView.SingleSelection)
         self.files.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        room=window.screen().availableGeometry().size() if window is not None else None
+        room=screenOf(window).availableGeometry().size() if window is not None else None
         self.resize(*((940,560) if room is None else (min(940,room.width()-40),min(560,room.height()-60))))
         layout.addWidget(self.files)
         form=QFormLayout()

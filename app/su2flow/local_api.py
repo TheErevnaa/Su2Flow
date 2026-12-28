@@ -6,6 +6,7 @@ client this build trusts receives for it.
 """
 import asyncio
 import json
+import re
 import secrets
 import select
 import socket
@@ -296,7 +297,7 @@ class Bridge(QObject):
             if old != jid and self.jobs[old]['future'].done():
                 total -= self.jobs.pop(old).get('size',0)
 
-    def enqueue(self,op,params):
+    def enqueue(self,op,params,show_seconds=None):
         commands = self.commands        # read before the root: a stale pair is refused in dispatch
         from .original_aliases import OLD_IDS
         op = OLD_IDS.get(op,op)
@@ -329,7 +330,7 @@ class Bridge(QObject):
                 if not old:
                     raise ValueError(f'{MAX_JOBS} commands are unfinished. Wait for one to end, then send this again.')
                 del self.jobs[old]
-            self.jobs[jid] = dict(operation=op,future=future,commands=commands,step=Step(op),
+            self.jobs[jid] = dict(operation=op,future=future,commands=commands,step=Step(op),show_seconds=show_seconds,
                                   created=time.time())
             if op=='workspace.plot_editor.control.run' and params.get('control')==PLOT:
                 self.jobs[jid]['plot_request']=PlotRequest()
@@ -361,6 +362,9 @@ class Bridge(QObject):
             commands=job.pop('commands',self.commands)
         before=None
         active=ACTIVE.set(step)
+        # The task that a command starts copies this, so each call keeps its own time.
+        from su2flow_ui.view.main_window.show_steps.controller import CALL_SECONDS
+        own_time=CALL_SECONDS.set(job.get('show_seconds'))
         try:
             if op != 'window.project.status' and commands is not self.commands:
                 raise ValueError('The project changed after this command was sent. Send it again.')
@@ -410,6 +414,7 @@ class Bridge(QObject):
             self.finish_success(jid,future,result,size)
         finally:
             ACTIVE.reset(active)
+            CALL_SECONDS.reset(own_time)
 
     def _loading(self):
         """The dialog on screen is the one of a project that is being read. Say that instead."""
@@ -554,6 +559,20 @@ class HeaderLines:
 
     def __getattr__(self,name):
         return getattr(self.stream,name)
+
+
+SHOW_HEADER = 'X-Show-Steps-Seconds'
+
+
+def call_seconds(headers):
+    """The show time that this one call asks for, or None: then the person's setting applies."""
+    given = headers.get_all(SHOW_HEADER) if hasattr(headers,'get_all') else headers.getlist(SHOW_HEADER)
+    if not given:
+        return None
+    text = given[0].strip()
+    if len(given)>1 or not re.fullmatch(r'[0-9]{1,2}(\.[0-9]+)?',text) or float(text)>10:
+        raise ValueError(f'{SHOW_HEADER} takes one number from 0 to 10, in seconds. Nothing was done.')
+    return float(text)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -774,7 +793,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             raise NotFound(f'There is no address {method} {address.path}.')
         self.params = body
-        jid,future = bridge.enqueue(op,body)
+        jid,future = bridge.enqueue(op,body,call_seconds(self.headers))
         self.job_id = jid
         if self.headers.get('Prefer')!='respond-async':
             if self.finished(bridge,jid,future):

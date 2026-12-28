@@ -1,7 +1,9 @@
 """The result of a finished run loads by itself. The view names the run it shows, and offers a newer one.
 
 The Results card "No results found" offers the result of a run that is not loaded yet. The files of a
-run that was stopped are only offered. Continue does not start from them.
+run that was stopped are only offered, and Continue does not start from them. A steady run that wrote its
+files when it was stopped is no such run, nor is a run in time with whole restart files: their results
+count like that of a finished one.
 """
 import asyncio
 from datetime import datetime
@@ -33,8 +35,8 @@ def stopped(job):
         return None
     expected = digest_of(raw)
     for folder, info, _ in run_discovery.attempts(base):
-        if info['state'] == 'Finished':
-            return None
+        if info['state'] == 'Finished' or info.get('saved'):
+            return None         # its result is loaded like that of any run
         if info['state'] != 'Cancelled' or not run_discovery.matching_console(folder, raw, expected):
             continue
         try:
@@ -189,10 +191,12 @@ def ended(job):
             results_notice.tell(f'Run {job.folder.name} did not finish. {older}')
         return
     shown = job.shown()
-    if job.phase != 'Finished' or not shown or shown['folder'] != job.folder.name:
+    saved = getattr(job, 'saved_stop', False)
+    word = 'was stopped' if saved else 'has finished'
+    if not (job.phase == 'Finished' or saved) or not shown or shown['folder'] != job.folder.name:
         return
-    if before is not None and before != job.previous:
-        results_notice.tell(f'Run {job.folder.name} has finished. {older} Results offers the new one.')
+    if before == '' and getattr(window, 'su2_frames', None):       # Job.allow asks before it replaces such a series
+        results_notice.tell(f'Run {job.folder.name} {word}. {older} Results offers the new one.')
         return
     try:
         job.auto = asyncio.get_running_loop().create_task(_first(job))
@@ -204,6 +208,7 @@ async def _first(job):
     """Load the result of the run that has just ended. A first contour is drawn when there is no graphic yet."""
     from su2flow_ui.base.graphic.graphics_db import GraphicsDB
     window, name = job.window, job.folder.name
+    window.su2_first_contour = False    # the offer of an earlier run must not draw while this one loads
     try:
         if await job.import_result() is None:
             return
@@ -258,8 +263,12 @@ def contour(page):
     from su2flow_ui.view.results.workspace import quick_graphic
     app.window.su2_first_contour = False
     first = quick_graphic.firstUserSurface(page) is not None
-    page._startTask(quick_graphic.createOnFirstSurface(page, 'contour') if first else
-                    quick_graphic.createOnMidPlane(page, 'contour'))
+    token = quick_graphic.AUTOMATIC.set(True)     # the task started here keeps it
+    try:
+        page._startTask(quick_graphic.createOnFirstSurface(page, 'contour') if first else
+                        quick_graphic.createOnMidPlane(page, 'contour'))
+    finally:
+        quick_graphic.AUTOMATIC.reset(token)
 
 
 def install():

@@ -1032,7 +1032,12 @@ class ViewportCommandHost:
         return self.camera()
 
     def standardView(self, view) -> dict:
-        self._graphicCanvas()._setStandardView(view)
+        if self._tools._graphicCanvas() is None:       # the mesh alone: the same directions, then fit
+            from su2flow_ui.base.render.scene import SceneManager
+            direction, up = SceneManager._STD_VIEWS[view]
+            self._view().lookAlong(tuple(-v for v in direction), up)
+        else:
+            self._graphicCanvas()._setStandardView(view)
         return self.camera()
 
     def fit(self, what='all') -> dict:
@@ -1124,7 +1129,9 @@ class ViewportCommandHost:
         return self.state()['background']
 
     def setLogColormap(self, on) -> dict:
-        self._graphicCanvas()._toggleLogColormap(bool(on))
+        note = self._graphicCanvas()._toggleLogColormap(bool(on))
+        if note:       # refused: the answer says what is drawn
+            return {'on': False, 'note': str(note)}
         return {'on': bool(on)}
 
     def setLegends(self, visible) -> dict:
@@ -1160,6 +1167,9 @@ class ViewportCommandHost:
 
     def pick(self, x, y, add=False) -> dict:
         view = self._view()
+        tools = getattr(self._tools._canvas(), '_pickTools', None)
+        if tools is not None and tools.mode() == 'probe':      # the same as a click with the probe
+            return {'picked': tools.probeClickAt(x, y) is not None}
         actor = view.pickActor(x, y)
         view.actorPicked.emit(actor, bool(add))
         return {'picked': actor is not None}
@@ -1184,6 +1194,9 @@ class ViewportCommandHost:
             if normal is not None:
                 plane.SetNormal(*normal)
                 rep.SetNormal(*normal)
+            panel = getattr(view, '_clipPanel', None)
+            if panel is not None:
+                panel.read()               # the panel shows the cut that is on
             view.refresh()
         a = self._tools._actions.get('clip')
         clipped = bool(getattr(view, 'isClipped', lambda: False)())

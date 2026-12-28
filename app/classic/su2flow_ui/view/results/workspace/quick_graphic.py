@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import re
+from contextvars import ContextVar
 from typing import Optional, Sequence
 
 from PySide6.QtCore import QCoreApplication
@@ -106,7 +107,14 @@ def midPlane(bounds) -> Optional[tuple[tuple, tuple]]:
 
 
 # ------------------------------------------------------------------ create
+AUTOMATIC = ContextVar('su2_automatic_graphic', default=False)    # nobody asked for this graphic
+
+
 def _warn(page, text: str) -> None:
+    if AUTOMATIC.get():    # a window that opens by itself would block the app
+        from su2flow_ui.view.results.graphics import results_notice
+        results_notice.tell(f'{_tr("The first graphic after the run was not drawn.")} {text}', page)
+        return
     QMessageBox.warning(page, _tr('New graphic'), text)
 
 

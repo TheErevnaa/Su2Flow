@@ -320,28 +320,28 @@ class ConsoleView(QWidget):
     def _visibleLines(self):
         lines = self._lines
         problems = self._filterMode == FILTER_PROBLEMS
+        if problems:                   # folding would hide the very lines that are asked for
+            return [t for t, f in zip(lines, self._flags) if f & _F_PROBLEM]
         if not self._fold:
-            return [t for t, f in zip(lines, self._flags) if f & _F_PROBLEM] if problems else list(lines)
+            return list(lines)
 
         # Fold: every time step but the newest collapses to its header line.
-        steps = []                     # [header, [lines], header is a problem, [problem lines]]
+        steps = []                     # [header, [lines], number of problems]
         for t, f in zip(lines, self._flags):
             if f & _F_STEP or not steps:
-                steps.append([t, [], f & _F_PROBLEM, []])
+                steps.append([t, [], 0])
             else:
                 steps[-1][1].append(t)
                 if f & _F_PROBLEM:
-                    steps[-1][3].append(t)
+                    steps[-1][2] += 1
         out = []
         last = len(steps) - 1
-        for i, (head, body, headProblem, hits) in enumerate(steps):
-            if problems and not hits and not headProblem:
-                continue
+        for i, (head, body, hits) in enumerate(steps):
             if i == last:
                 out.append(head)
-                out.extend(hits if problems else body)
+                out.extend(body)
             else:
-                mark = '  [!%d]' % len(hits) if hits else ''
+                mark = '  [!%d]' % hits if hits else ''
                 out.append('▸ %s  (%d lines)%s' % (head, len(body), mark))
         return out
 

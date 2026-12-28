@@ -4,7 +4,7 @@ from functools import wraps
 from pathlib import Path
 
 from .boundary_names import shown
-from . import quantity_times
+from . import quantity_times, surface_units
 
 
 def _faces(window, ids):
@@ -162,7 +162,8 @@ def install(cls, kinds):
             for stamp, blocks in frames:
                 target = sx.seriesPath(path, stamp) if every else path
                 data = await build(_mesh(blocks, zone, kind, draft))
-                written.extend(sx.writeDataSet(_export_data(data, fmt), target, fmt, stamp))
+                data = surface_units.export_data(_export_data(data, fmt), fmt, zone)
+                written.extend(sx.writeDataSet(data, target, fmt, stamp))
         except Exception as exc:
             prefix = f'Wrote {len(written)} file(s) before export stopped. ' if written else ''
             editor._exportStatus.setText(shown(prefix + str(exc)))

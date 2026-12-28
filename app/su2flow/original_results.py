@@ -668,7 +668,7 @@ def save_text(window, name, text, suffixes):
             target = _publish(source, folder, name)
         except FileExistsError as exc:
             raise ValueError('That file exists. Choose another name.') from exc
-    return dict(file=name, size=target.stat().st_size)
+    return dict(file=name, size=target.stat().st_size, path=str(target))
 
 
 def snapshot_options(spec):
@@ -1111,8 +1111,10 @@ def commands(window, execute=None):
             await call('workspace.plot_editor.export_image', path=name)
             rows.append(dict(caption=held['name'], plot=item, file=name))
         from .desktop_case_report import D, _image_entries
-        ids = {Path(ref.path).name: key for key, ref in _image_entries(D.defaultCaseDir()).items()}
-        return [dict(row, image=ids.get(row['file'])) for row in rows]
+        refs = _image_entries(D.defaultCaseDir())
+        found = {Path(ref.path).name: (key, str(ref.path)) for key, ref in refs.items()}
+        return [dict(row, image=found.get(row['file'], (None, None))[0], path=found.get(row['file'], (None, None))[1])
+                for row in rows]
 
     def report_path(format='pdf'):
         if format not in ('pdf', 'docx', 'md'):
@@ -1129,7 +1131,7 @@ def commands(window, execute=None):
         times=NAMES, unavailable=dict(type='object'), unavailable_report_types=dict(type='object'), preview=TEXT,
         runs_solver=FLAG), alias=True, kind=about_kind, options=about_options)
     add('results.reports.export', report_export, result('The new file in the project media folder.', file=TEXT,
-                                                        size=COUNT), alias=True, kind=about_kind,
+                                                        size=COUNT, path=TEXT), alias=True, kind=about_kind,
         options=about_options, path=file(TABLE), over_time=dict(
             type='boolean', nullable=True, description='One row for each loaded time. Omit it to follow the options.'))
     add('results.reports.case_report_figures', figures, listing(
@@ -1172,20 +1174,21 @@ def commands(window, execute=None):
             frame_end=frame_end))
         if not found.get('path'):
             raise ValueError('A recording is already running. Stop it first.')
-        return dict(recording=bool(found['recording']), file=name)
+        return dict(recording=bool(found['recording']), file=name, path=str(folder / name))
 
     picture = dict(type='object', nullable=False, description='Picture settings: ' + ', '.join(SNAPSHOT) + '.')
     add('results.media.validate_screenshot', check_picture, result('Nothing is written.', valid=FLAG, error=NOTE),
         spec=picture)
     add('results.media.screenshot', screenshot, result(
-        'A new PNG of the current view in the project media folder.', name=TEXT, id=TEXT, bytes=COUNT,
+        'A new PNG of the current view in the project media folder; path is the file.', name=TEXT, path=TEXT,
+        id=TEXT, bytes=COUNT,
         dimensions=dict(type=['array', 'string', 'null']), readable=FLAG, reason=TEXT, sha256=TEXT), alias=True, spec=picture)
     yes = lambda text: dict(type='boolean', nullable=False, description=text)  # noqa: E731
     size = lambda text, high: dict(type='integer', nullable=False, description=text,  # noqa: E731
                                    schema=dict(minimum=1, maximum=high))
     add('results.graphic_view.video_record', video, result(
         'Whether the view is being recorded. The file is complete after the recording is stopped.', recording=FLAG,
-        file=TEXT), on=yes('Start with true, stop with false.'),
+        file=TEXT, path=TEXT), on=yes('Start with true, stop with false.'),
         path=dict(file(VIDEO), nullable=True), graphic=opt('Shown graphic UUID. Omit it for the current view.'),
         fps=dict(type='number', nullable=False, schema=dict(minimum=1, maximum=120), description='Frames per second.'),
         scale=size('Resolution multiplier.', 8), quality=size('Encoder quality.', 100), loop=yes('Repeat a GIF.'),

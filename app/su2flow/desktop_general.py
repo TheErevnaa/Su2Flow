@@ -23,6 +23,15 @@ def mesh_hint(message, window):
     return message if su2_results.active(window) else message+'\n'+LOAD_MESH
 
 
+def mesh_loaded(window):
+    """The open page keeps its text while a mesh loads, so the first step is taken off here."""
+    from su2flow_ui.view.setup.general.general_page import GeneralPage
+    for page in window.findChildren(GeneralPage) if hasattr(window,'findChildren') else ():
+        text=page._solverPreviewSummary.text()
+        if text.endswith('\n'+LOAD_MESH):
+            page._solverPreviewSummary.setText(mesh_hint(text[:-len(LOAD_MESH)-1],window))
+
+
 def document():
     from su2flow_ui.app import app
     return getattr(app.window,'su2_document',None)

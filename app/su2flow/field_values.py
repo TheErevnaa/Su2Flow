@@ -13,6 +13,7 @@ from core.su2model.codecs._common import (
     Objective,
     WallSpeciesRecord,
 )
+from core.su2model.codecs.scalar import PYTHON_SCALAR_TYPES
 
 _RECORDS = {
     "FFD_DEFINITION": FFDBox,
@@ -49,8 +50,23 @@ def _record(spec, cls, item):
     return result
 
 
+# SU2's own files write YES and NO.
+_YES_NO = {"YES": True, "NO": False, "TRUE": True, "FALSE": False}
+
+
+def _yes_no(case, key, text):
+    """The boolean for a yes/no option written as text. Anything else is returned unchanged and checked as before."""
+    name = key.upper()
+    if not case.table.has(name) or (case.table.get(name).value_type != "bool"
+                                    and PYTHON_SCALAR_TYPES.get(name) != "yesno"):
+        return text
+    return _YES_NO.get(text.strip().upper(), text)
+
+
 def field_value(case, key, value):
     """Accept fields.get JSON output and leave native typed inputs unchanged."""
+    if isinstance(value, str):
+        return _yes_no(case, key, value)
     if not isinstance(value, (dict, list, tuple)):
         return value
     name = key.upper()

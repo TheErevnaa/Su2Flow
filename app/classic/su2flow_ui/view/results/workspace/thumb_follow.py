@@ -802,14 +802,16 @@ def follow(page) -> None:
     """Give an Images page its follower; a page without a Results workspace has nothing to follow."""
     if getattr(page._provider, '_workspace', None) is not None and not hasattr(page, '_thumbFollower'):
         page._thumbFollower = ThumbFollower(page)
-        page.preview.canvas.timeText = lambda: _timeText(page._provider)
+        page.preview.canvas.timeText = lambda: _timeText(page._provider, page.preview.canvas._item)
         from su2flow_ui.view.results.workspace import preview_export
         preview_export.install(page)
         page._realPreview.follower = page._thumbFollower
 
 
-def _timeText(provider) -> str:
-    now = provider.currentTime()
+def _timeText(provider, item=None) -> str:
+    own = getattr(provider, 'sceneTime', None)        # a saved scene shows the time it was saved at
+    saved = own(item) if own and item is not None and item.id.startswith('scene:') else None
+    now = provider.currentTime() if saved is None else saved
     return '' if now is None else f't = {now} s'
 
 

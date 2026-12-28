@@ -131,11 +131,14 @@ class ClipPanel(QFrame):
 
 
 def attach(view, bounds, plane, move, off):
-    """Show the panel at the top right of ``view``."""
+    """Show the panel at the top left of the part of ``view`` that no panel covers
+    (the Display button and the side bar are at the top right)."""
+    from su2flow_ui.view.results.graphics.view_corners import freeArea
     panel = ClipPanel(view.parentWidget() or view, bounds, plane, move, off)
     panel.adjustSize()
-    host = panel.parentWidget()
-    panel.move(max(0, host.width() - panel.width() - 12), 48)
+    origin = view.mapTo(panel.parentWidget(), view.rect().topLeft())
+    left, _bottom, _right, top = freeArea()
+    panel.move(origin.x() + round(left*view.width()) + 12, origin.y() + max(48, round((1 - top)*view.height()) + 8))
     panel.show()
     panel.raise_()
     return panel

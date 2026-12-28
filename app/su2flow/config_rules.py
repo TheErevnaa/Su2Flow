@@ -269,6 +269,11 @@ def audit(case,scope='master',mode='direct',gradient='DISCRETE_ADJOINT'):
             add('SOLVER','No discrete adjoint exists for this solver.','5820-5860')
         from .motion_inputs import audit as audit_motion
         audit_motion(get,add,note,mode,single=not case.zone_scopes())
+        from .motion_inputs import still_beside_moving
+        if still_beside_moving(case,scope):
+            note('GRID_MOVEMENT','A neighbouring zone moves, but this one has NONE. The solver then never renews its interface weights here, '
+                 'so the flow through the interface is less exact, and a continued run differs a little from one without a stop. '
+                 'Set RIGID_MOTION and leave its rates at zero.','102-123, 281','CMultizoneDriver.cpp')
     from .value_ranges import audit as audit_ranges
     range_errors,range_notes=audit_ranges(case,scope,mode,gradient)
     from .setting_support import audit as audit_support

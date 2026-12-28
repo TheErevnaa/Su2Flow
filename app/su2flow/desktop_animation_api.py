@@ -16,9 +16,13 @@ def _safe_output(page, folder):
         raise ValueError("Select an animation recipe.")
     _stem(recipe.fileStem(page._fieldName()))
     path = page.outputPath(recipe)
-    if (path is None or path.parent.resolve() != folder.resolve() or path.is_symlink()
-            or path.exists() or path.with_suffix('').exists() or path.with_suffix('').is_symlink()):
-        raise ValueError("Select the project's media folder and a new animation filename.")
+    if path is None or path.parent.resolve() != folder.resolve():
+        raise ValueError("Select the project's media folder for the animation.")
+    # A picture sequence is a folder of frames. The other formats are one file.
+    target = path.with_suffix('') if recipe.fmt == 'png' else path
+    if target.exists() or target.is_symlink():
+        raise ValueError(f"{target.name} already exists in the media folder. Give the animation another name, "
+                         "or remove it.")
     return path
 
 
@@ -46,6 +50,9 @@ def _action(window, op, **args):
         raise ValueError("Wait for the current animation or cancel it.")
     if op in ('set','duplicate','rename','preview','render') and page.currentRecipe() is None:
         raise ValueError("Select an animation recipe.")
+    if op == 'recipes':     # the list of the page, with the first one that is not saved yet
+        field = page._fieldName()
+        return _public(dict(recipes=[dict(r.toDict(), file_stem=r.fileStem(field)) for r in page.recipes()]))
     if op == 'select' and args['item'] not in [r.id for r in page.recipes()]:
         raise ValueError("Choose a recipe ID from the current Animations page.")
     if op == 'set':
@@ -61,7 +68,11 @@ def _action(window, op, **args):
         if not args['id'] or args['id'] not in [r.id for r in page.recipes()]:
             raise ValueError("Choose a recipe ID from the current Animations page.")
     if op in ('preview','render'):
-        if not page.framePlan(page.recipeFromForm()):
+        recipe = page.recipeFromForm()
+        if recipe.type == 'sweep' and not page._sectionSweepReady():
+            from su2flow_ui.view.results.workspace.animations_page import SWEEP_NEEDS_SECTION
+            raise ValueError(SWEEP_NEEDS_SECTION)
+        if not page.framePlan(recipe):
             raise ValueError("Choose an available frame range.")
         if op == 'render':
             _safe_output(page,media_folder(window))

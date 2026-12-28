@@ -8,11 +8,17 @@ from su2flow_ui.commands import default_registry, execute
 from su2flow_ui.services.results_api import scaffolds as sc
 from . import quantity_times
 from .pressure_level import blank
+from . import surface_units
 from su2flow_ui.services.results_api.errors import ResultsApiError
 
 PREFIX = 'results.scaffolds.'
 OPERATIONS = ('kinds', 'list', 'get', 'validate', 'construct_plane_from', 'create',
               'set', 'rename', 'duplicate', 'references', 'remove')
+
+
+def message_of(error):
+    """The words of a refused command, without its code and details."""
+    return str(error.get('message') or error) if isinstance(error, dict) else str(error)
 
 
 def _active(window):
@@ -21,16 +27,26 @@ def _active(window):
         raise ValueError('Open a mesh in the current project first.')
 
 
+def _stored(op_id, kwargs):
+    """A command takes field values in the units of the legend. The surface keeps the stored numbers."""
+    key = {'create': 'params', 'validate': 'params', 'set': 'params_patch'}.get(op_id.removeprefix(PREFIX))
+    if not key or not isinstance(kwargs.get(key), dict):
+        return kwargs
+    found = sc._store().findScaffold(kwargs['id']) if kwargs.get('id') else None
+    kind = sc._kind_of(found) if found is not None else kwargs.get('kind')
+    return dict(kwargs, **{key: surface_units.params(kind, kwargs[key], found, stored=True)})
+
+
 def _route(window, op):
     def invoke(**kwargs):
         _active(window)
         if op.id in (PREFIX + 'remove','results.cell_selections.remove') and (kwargs.get('policy', 'refuse') != 'refuse'
                                            or not kwargs.get('if_match')):
             raise ValueError('Supply the current surface etag as if_match. Removal refuses references.')
-        response = execute(op.id, kwargs)
+        response = execute(op.id, _stored(op.id, kwargs))
         if not response['ok']:
-            raise ValueError(str(response['error']))
-        return response['result']
+            raise ValueError(message_of(response['error']))
+        return surface_units.results(response['result'])
 
     params = [Parameter(p.name, Parameter.KEYWORD_ONLY,
         default=Parameter.empty if p.required else p.default) for p in op.params]
@@ -127,7 +143,7 @@ async def export_surface(window, id, format='csv', region='', time='current'):
         if time == 'all':
             path = sx.seriesPath(path, stamp)
         with ZipFile(archive, 'a', compression=ZIP_DEFLATED) as output:
-            for file in sx.writeDataSet(_export_data(data, format), path, format, stamp):
+            for file in sx.writeDataSet(surface_units.export_data(_export_data(data, format), format, zone), path, format, stamp):
                 if file.parent != root or file.name in members or file == archive:
                     raise ValueError('Unexpected surface export member.')
                 output.write(file, file.name)
@@ -226,6 +242,11 @@ async def sample(window, id, time='latest', region='', fields=()):
     if ds is None:
         raise ValueError('The surface produced no geometry.')
     found = await work(window, _numbers, ds, refs, current=time == 'current')
+    for ref, row in zip(refs, found['values']):
+        factor, row['unit'] = surface_units.of(ref.name, name)
+        if factor != 1.0:
+            row['values'] = [None if v is None else v * factor if isinstance(v, (int, float)) else [c * factor for c in v]
+                             for v in row['values']]
     points, cells, empty, valid = ds.GetNumberOfPoints(), ds.GetNumberOfCells(), found['empty'], found['valid']
     reason = ''
     if empty:

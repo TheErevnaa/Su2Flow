@@ -309,7 +309,7 @@ def _pointed(job):
     names = {p.name for p in (job.folder, job.restart_folder) if p is not None}
     if job.last is not None:
         names.add(job.last.parent.name)
-    names.update(row[0].name for row in (job.series_last, job.volume_last, job.zone_last) if row)
+    names.update(row[0].name for row in (job.series_last, job.volume_last, job.zone_last, getattr(job, 'time_last', None)) if row)
     # Continue gets this checkpoint as soon as its files are verified.
     names.update(row['folder'] for row in getattr(job, 'discovery', ()) if row.get('state') == 'Checking')
     return names

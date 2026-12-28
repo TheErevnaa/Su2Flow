@@ -102,7 +102,7 @@ class Graphic:
     maxLength: str = stream_scale.MODEL_DEFAULTS['maxLength']
     accuracyControl: bool = False
     tolerance: str = '1.0e-6'
-    streamlineType: StreamlineType = StreamlineType.RIBBON
+    streamlineType: StreamlineType = StreamlineType.LINE     # thin; a ribbon is 0.1 % of the whole domain
     lineWidth: str = stream_scale.MODEL_DEFAULTS['lineWidth']
 
     # Results overhaul (schema v24): scene-level render options
@@ -290,6 +290,12 @@ class Graphic:
 
             rMin = min(rMin, valueRange[0])
             rMax = max(rMax, valueRange[1])
+
+            # The streamlines run through the volume: their values are on the colour bar too.
+            traced = getattr(item, 'tracedRange', None)
+            if traced and item.streamlinesOn and traced[0] == (self.field.codeName, self.fieldComponent):
+                rMin = min(rMin, traced[1][0])
+                rMax = max(rMax, traced[1][1])
 
         if rMin == float('inf') or rMax == float('-inf'):
             return 0, 1

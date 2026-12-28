@@ -8,6 +8,7 @@ from su2flow_ui.commands.shell.ops import operations as shell_operations
 from su2flow_ui.commands.docks.ops import operations as dock_operations
 from . import covered_walls, moving_edges, view_detail
 from .probes import nearest
+from .desktop_surfaces import message_of
 
 ROUTES = frozenset("""
 state camera.set camera.look_along camera.standard_view camera.fit camera.snap_axis camera.roll
@@ -48,7 +49,7 @@ def _dock_call(window, command, params):
             raise ValueError('No output area attached to the active document.')
     reply = execute(command, params)
     if not reply['ok']:
-        raise ValueError(str(reply['error']))
+        raise ValueError(message_of(reply['error']))
     return reply['result']
 
 
@@ -68,7 +69,7 @@ def _shell_call(window, command, params):
             raise ValueError('The selected viewport control is unavailable.')
     reply=execute(command,params)
     if not reply['ok']:
-        raise ValueError(str(reply['error']))
+        raise ValueError(message_of(reply['error']))
     # The shell operations record a click after its widget has already changed.
     # HTTP has no preceding click, so apply the validated state to that widget.
     result=reply['result']
@@ -220,7 +221,7 @@ def route(window, command):
                 return {'on': bool(tools.cursor.enabled())}
         reply=execute(command.id,params)
         if not reply['ok']:
-            raise ValueError(str(reply['error']))
+            raise ValueError(message_of(reply['error']))
         if command.id == 'viewport.state':
             state = dict(reply['result'], rendering_mode=_active_mode(window))
             lut = _live_table(window)
@@ -260,7 +261,7 @@ def _style_command(window):
             _require_owned_graphic(graphics, window, graphic)
             reply = execute('results.graphic_view.rendering_mode_set', dict(mode=mode, graphic=graphic))
             if not reply['ok']:
-                raise ValueError(str(reply['error']))
+                raise ValueError(message_of(reply['error']))
             return reply['result']
         combo = window.renderingView()._ui.renderingMode
         index = next((i for i in range(combo.count()) if _modeName(i) == mode), None)
@@ -693,8 +694,10 @@ def install():
     format_text=viewport_geometry.measurementText
     def label(kind,points):
         text=format_text(kind,points)
-        if kind=='distance' and su2_results.active(app.window):
-            return text.replace(' m',' mesh units')
+        document=getattr(app.window,'su2_document',None)
+        if kind=='distance':       # the unit of the coordinates on the canvas, as the clip panel and the axes use it
+            from . import mesh_scale
+            return text.replace(' m',' '+mesh_scale.unit(app.window,getattr(getattr(document,'session',None),'case',None)))
         return text
     viewport_geometry.measurementText=label
     from su2flow_ui.view.results.graphics import viewport_layers
@@ -854,7 +857,41 @@ def annotate(window,points,kind='distance'):
     return dict(**data,label=text)
 
 
-def snapshot(window,options):
+def copy_target(window,copy_to,suffix):
+    """Where a copy of a written file may go: a new file inside the saved project folder.
+
+    Called before anything is written. A relative ``copy_to`` starts at the project folder."""
+    from pathlib import Path
+    project=getattr(window,'_project',None)
+    if project is None or getattr(project,'isTempProject',False) or not project.path:
+        raise ValueError('copy_to needs a saved project. Save the project first.')
+    if not isinstance(copy_to,str) or not copy_to.strip() or not copy_to.isprintable():
+        raise ValueError('copy_to is a file path inside the project folder.')
+    root=Path(project.path).resolve(strict=True)
+    target=(root/copy_to).resolve()            # follows links and ".."
+    if not target.is_relative_to(root) or target==root:
+        raise ValueError('copy_to must lie inside the project folder.')
+    if target.relative_to(root).parts[0].casefold()=='su2runs':
+        raise ValueError('copy_to: run folders are not changed. Choose another folder.')
+    if target.suffix.lower()!=suffix:
+        raise ValueError(f'copy_to must be a {suffix} file.')
+    if target.exists():
+        raise ValueError(f'copy_to: {target.name} exists. Choose another name.')
+    return target
+
+
+def keep_copy(source,target):
+    """Copy ``source`` to the ``copy_target`` path. An existing file is never replaced."""
+    target.parent.mkdir(parents=True,exist_ok=True)
+    try:
+        with open(target,'xb') as out:
+            out.write(source.read_bytes())
+    except FileExistsError:
+        raise ValueError(f'copy_to: {target.name} exists. Choose another name.') from None
+    return str(target)
+
+
+def snapshot(window,options,copy_to=None):
     from pathlib import Path
     from uuid import uuid4
     from su2flow_ui.services.results.media_service import MediaService
@@ -865,6 +902,7 @@ def snapshot(window,options):
     if (folder is None or folder.resolve()!=root/'results'/'media'
             or not root.is_relative_to(Path(window._project.path).resolve(strict=True))):
         raise ValueError('Select a project with a local Results media directory.')
+    target=None if copy_to is None else copy_target(window,copy_to,'.png')
     folder.mkdir(parents=True,exist_ok=True)
     path=folder/('SU2Flow_'+uuid4().hex+'.png')
     command=next(c for c in operations() if c.id=='viewport.snapshot')
@@ -874,8 +912,9 @@ def snapshot(window,options):
     if not entry or not entry.valid:
         raise ValueError('The viewport export did not create a valid media entry.')
     from .desktop_snapshot import remember
-    return dict(name=entry.name,dimensions=entry.dimensions,bytes=entry.size,id=str(entry.uid),
-                **remember(window,entry,root/'results'/'media'))
+    copied={} if target is None else dict(copy=keep_copy(path,target))
+    return dict(name=entry.name,path=str(path),dimensions=entry.dimensions,bytes=entry.size,id=str(entry.uid),
+                **remember(window,entry,root/'results'/'media'),**copied)
 
 
 def inspect_id(window,kind,index,highlight=False,centre=False):

@@ -127,6 +127,7 @@ def wall2d(poly,start,direction,axis,fields):
     if len(lookup)!=len(set(ids)):
         raise ValueError('Coincident boundary points have ambiguous samples.')
     ordered,axes=plot_paths.wallPath(coords,2,start,direction)
+    plot_paths.checkWallAxis(axes,axis)
     indices=[lookup[tuple(p)] for p in ordered]
     data={}
     for name in fields:

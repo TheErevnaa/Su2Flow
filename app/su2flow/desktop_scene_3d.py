@@ -149,7 +149,8 @@ def _run(window, fmt):
 
         raw = scene_export3d.export3d.__wrapped__
         path = _export(raw, view._view.renderer().GetRenderWindow(), target, fmt, guard)
-        result = dict(format=fmt, id=str(uid), name=target.name, kind=KINDS[suffix], bytes=path.stat().st_size)
+        result = dict(format=fmt, id=str(uid), name=target.name, path=str(path), kind=KINDS[suffix],
+                      bytes=path.stat().st_size)
         page._export3dFormat.setCurrentIndex(page._export3dFormat.findData(fmt))
         page._export3dResult.setText(path.as_posix())
         if page._macroRecorder.isRecording():

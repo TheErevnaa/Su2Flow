@@ -122,6 +122,29 @@ def mesh_id(w):
     return 'su2:mesh:'+digest_of(w.su2_raw_mesh)+('' if zone==DEFAULT_REGION_NAME else ':'+zone)
 
 
+def keep_times(provider,left):
+    """Remember the time each graphic had before the first saved scene of an export moved it."""
+    if left:
+        kept=provider.__dict__.setdefault('_su2_graphic_times',{})
+        for graphic,time in left:
+            kept.setdefault(graphic.uuid,(graphic,time))
+
+
+def own_view(provider,item):
+    """Whether the picture has a camera of its own choice: a saved scene's, or "The current view for all"."""
+    if getattr(provider,'cameraMode','own')=='current':
+        return True
+    return item.kind==images.KIND_SCENE and bool(getattr(getattr(item.ref,'payload',None),'cameraJson',None))
+
+
+def as_drawn(provider,spec):
+    """``spec`` as the picture is drawn: "Fit the model" would replace the camera the user chose."""
+    from dataclasses import replace
+    if not getattr(provider,'_su2_own_view',False):
+        return spec
+    return replace(spec,asSeen=True,extra={**spec.extra,'fit':False})
+
+
 def install():
     from dataclasses import replace
     from . import gallery_vectors
@@ -138,6 +161,7 @@ def install():
             late=gallery_scene.unsettled(page._provider)
             if late is not None:
                 raise ValueError(f'Show the time {late} s first, or save this scene as a file.')
+            spec=as_drawn(page._provider,spec)
             if not hasattr(page._provider,'_su2_before'):
                 return original(spec,src)
             # The generic resetForExport calls ResetCamera, which fits the far field.
@@ -158,7 +182,8 @@ def install():
 
     def begin(p,item):
         w=app.window
-        gallery_scene.leave(w,p)
+        p._su2_own_view=False
+        keep_times(p,gallery_scene.leave(w,p))
         if (su2_results.active(w) and not getattr(w,'su2_surface_view',None)
                 and not hasattr(p,'_su2_batch')):
             p._su2_batch=snapshot(w)
@@ -179,6 +204,7 @@ def install():
                 # A preceding scene may have tilted the shared camera.
                 position(w,batch[-1])
             prepare(p,item)
+            p._su2_own_view=own_view(p,item)
             if scene:
                 gallery_scene.show(w,p)
             return
@@ -191,12 +217,13 @@ def install():
         position(w,p._su2_before[-1])
 
     def end(p):
+        p._su2_own_view=False
         before=p.__dict__.pop('_su2_before',None)
         batch=p.__dict__.pop('_su2_batch',None)
-        graphics=None
         try:
-            graphics=gallery_scene.leave(app.window,p)
+            keep_times(p,gallery_scene.leave(app.window,p))
         finally:
+            graphics=list(p.__dict__.pop('_su2_graphic_times',{}).values())
             try:
                 finish(p)
             finally:
@@ -238,6 +265,9 @@ def install():
         scene=getattr(p,'_su2_scene',None)
         if scene:
             await gallery_scene.graphics_time(p,scene['state']['time'])
+        elif '_su2_graphic_times' in p.__dict__:
+            # A scene before this picture left its graphics at the time of the scene.
+            await gallery_scene.times_back(list(p._su2_graphic_times.values()))
         await settle(p,*args,**kwargs)
         if scene:
             await _finish_features(app.window)
@@ -247,6 +277,13 @@ def install():
             await _finish_features(app.window)
             position(app.window,p._su2_before[-1])
 
+    def scene_time(p,item):
+        from su2flow_ui.view.results.graphics import scene_tools as st
+        saved=getattr(getattr(item.ref,'payload',None),'cameraJson',None)
+        state=gallery_scene.look_state(st.splitSceneCamera(saved)[1]) if saved else None
+        return state and state['time']
+
+    provider.sceneTime=scene_time
     provider.settle=ready
     provider._su2_step=step
 
@@ -352,7 +389,7 @@ def install_recipes():
         if getattr(page,'_su2_pdf_staging',None)==Path(spec.path).parent:
             return  # Individual pages are transient, not replayable gallery files.
         if not item.id.startswith('su2:'):
-            record(page,item,result,stamp,spec)
+            record(page,item,result,stamp,as_drawn(page._provider,spec))
             if item.kind==images.KIND_SCENE and su2_results.active(app.window):
                 gallery_scene.record(page,item,result.paths)
             return
@@ -583,7 +620,7 @@ async def export(w,ids,width=960,height=640,frames='current',fmt='png',preset=No
                 warnings.append('PDF saved but unavailable for gallery preview (32 MiB limit).')
             files=[target.name]
             page._status(f'Exported one PDF to {folder}.')
-        result=dict(files=files,warnings=warnings)
+        result=dict(files=files,paths=[str(folder/name) for name in files],warnings=warnings)
     finally:
         if plots:
             page.recipeBusy=False
@@ -793,7 +830,7 @@ async def replay(w,item,field=None,time=None,colour=None):
         if not target.is_file():
             raise ValueError('Unable to render the saved image.')
         page._afterWrite([target],recipe)
-        return dict(name=target.name,warnings=list(result.warnings),recipe=recipe.toDict())
+        return dict(name=target.name,path=str(target),warnings=list(result.warnings),recipe=recipe.toDict())
     finally:
         page.recipeBusy=False
 

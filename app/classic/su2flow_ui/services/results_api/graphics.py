@@ -1044,6 +1044,7 @@ class GraphicsAPI(SubAPI):
         return out
 
     def _add_live(self, tx, g) -> None:
+        from su2flow_ui.base.graphic.graphics_db import JUST_MADE
         db = _graphics_db()
         uid = g.uuid
 
@@ -1051,6 +1052,7 @@ class GraphicsAPI(SubAPI):
             db._reports.pop(uid, None)
         tx.compensate(undo)
         db._reports[uid] = g
+        JUST_MADE.add(uid)
         g.instanceUpdated.asyncConnect(db._reportUpdated)
 
         running = _loop_running()          # decided by the CALLER's loop, not the private one
@@ -1374,7 +1376,12 @@ class GraphicsAPI(SubAPI):
                                     id=str(suid))
             self._item_patch(item, patch, errors, '')
 
-        return self._mutate('GFX-11', graphic_id, if_match, change)
+        receipt = self._mutate('GFX-11', graphic_id, if_match, change)
+        live = _live(_uuid(graphic_id))
+        item = live.displayItems.get(suid) if live is not None else None
+        if item is not None:
+            _announce(item.markUpdated)      # the drawn part takes its new look at once
+        return receipt
 
     def remove_display_item(self, graphic_id, scaffold_id, *, if_match: Optional[str] = None) -> OpReceipt:
         suid = _uuid(scaffold_id, 'scaffold_id')

@@ -444,7 +444,7 @@ def commands(window):
         return result
 
     def export(title='Case report',author='',organisation='',notes='',sections=None,images=None,
-               format='pdf',paper='A4'):
+               format='pdf',paper='A4',copy_to=None):
         if format not in FORMATS or paper not in PAPERS:
             raise ValueError('Choose PDF, DOCX or Markdown and A4 or Letter paper.')
         doc = document(title,author,organisation,notes,sections,images)
@@ -452,12 +452,16 @@ def commands(window):
         folder = root/'SU2Reports'
         if folder.resolve()!=folder:
             raise ValueError('Reports must remain inside the current project.')
+        from .desktop_viewport import copy_target, keep_copy
+        target = None if copy_to is None else copy_target(window,copy_to,'.'+format)
         folder.mkdir(exist_ok=True)
         path = folder/f'SU2Flow_{uuid4().hex}.{format}'
         writeReport(doc,format,path,paper)
         if not path.is_file() or path.stat().st_size==0:
             raise ValueError('No report was written.')
-        return dict(name=path.name,bytes=path.stat().st_size,sections=len(doc.sections),images=len(doc.images()))
+        copied = {} if target is None else dict(copy=keep_copy(path,target))
+        return dict(name=path.name,path=str(path),bytes=path.stat().st_size,sections=len(doc.sections),
+                    images=len(doc.images()),**copied)
 
     return {'reports.case.schema':schema,'reports.case.preview':preview,'reports.case.export':export}
 

@@ -28,6 +28,7 @@ import logging
 import sys
 import time
 import weakref
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
@@ -36,6 +37,8 @@ from . import entry as _entry
 logger = logging.getLogger(__name__)
 
 NEVER_SHOWN = frozenset({'window.show_steps'})
+# One API call can choose its own time (header X-Show-Steps-Seconds). The person's setting is not written.
+CALL_SECONDS: ContextVar = ContextVar('show_steps_call_seconds', default=None)
 ONE_BY_ONE = 10                 # a long list: the first 10 one by one, the rest together
 OPEN_SECONDS = 0.5              # the time limit allowed per shown field for opening its place
 MARGIN_SECONDS = 2.0
@@ -194,7 +197,10 @@ class ShowStepsController:
         return _entry._alive(self._window())
 
     def seconds(self) -> float:
-        """The hold, read live from the settings file; 0 = off."""
+        """The hold, read live from the settings file; 0 = off. A call's own number goes before it."""
+        own = CALL_SECONDS.get()
+        if own is not None:
+            return own
         try:
             value = float(self._seconds())
         except Exception:                   # noqa: BLE001 - an unreadable setting shows nothing
@@ -232,9 +238,11 @@ class ShowStepsController:
         if sys.platform == 'win32':
             try:
                 import ctypes
-                SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_NOOWNERZORDER = 0x1, 0x2, 0x10, 0x200
+                # Without SWP_NOOWNERZORDER: with it the main window went above its own windows, so each
+                # step put the Output panel (console, residuals) and open dialogs behind it.
+                SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = 0x1, 0x2, 0x10
                 ok = ctypes.windll.user32.SetWindowPos(
-                    int(w.winId()), 0, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)
+                    int(w.winId()), 0, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE)
                 if ok:
                     return
             except Exception:               # noqa: BLE001

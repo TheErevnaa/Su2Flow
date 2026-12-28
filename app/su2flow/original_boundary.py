@@ -10,7 +10,7 @@ from math import hypot, isfinite, tau
 import re
 
 from core.su2model.objects import boundary as tables
-from core.su2model.objects.boundary import (COMPANIONS, KIND_BY_KEY, KIND_BY_NAME, MOVING, MOVING_UNITS, NOT_USED,
+from core.su2model.objects.boundary import (ALIGNED, COMPANIONS, KIND_BY_KEY, KIND_BY_NAME, MOVING, MOVING_UNITS, NOT_USED,
                                             PAIR_ROLES, WEAK_KINDS)
 from . import boundary_form as form, contact_pairs, formula_links, motion_inputs
 from .config_rules import several_zones
@@ -451,6 +451,8 @@ def change_type(window, view, scope, marker, kind, values=None, partner=None, pa
                                  'Remove that pair first.')
             replaced.append(dict(marker=partner, condition=form.caption(session, place, partner)))
             lost += [f'{title} on {partner}' for title in form.consequences(session, place, partner, kind)]
+    if kind:
+        values = take_early_type(session, home, scope, kind, values)
     record_values = condition_values(session, home, scope, marker, kind, values, partner) if kind else None
     if kind is None and (values or options):
         raise ValueError('none takes no values.')
@@ -493,6 +495,22 @@ def change_type(window, view, scope, marker, kind, values=None, partner=None, pa
     return dict(marker=marker, scope=scope, previous=caption, condition=form.caption(session, scope, marker),
                 condition_scope=home if kind else None, partner=partner if joins else None, released_partner=drops,
                 replaced=replaced, also_removes=list(dict.fromkeys(lost)))
+
+
+def take_early_type(session, home, scope, kind, values):
+    """An inlet or outlet type set before any marker had a condition goes to the first marker that gets one."""
+    found = form.aligned(session, scope, kind)
+    if not found or not isinstance(values, (dict, type(None))):
+        return values
+    field, case = found[0], session.case
+    key, primary = ALIGNED[field]
+    if any(case.get(primary, place).value for place in ('master', *case.zone_scopes())):
+        return values
+    for place in dict.fromkeys((home, scope)):
+        if key in case.keys(place):
+            values = {field: case.get(key, place).value[0], **(values or {})}
+            case.unset(key, place)
+    return values
 
 
 def type_set(window, marker, kind, values, partner, partner_type, partner_values, options, scope, confirm, outputs=None):

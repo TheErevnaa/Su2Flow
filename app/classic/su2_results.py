@@ -97,6 +97,8 @@ def publish(window,blocks):
     window.su2_blocks=blocks
     window.su2_snapshot=Snapshot(blocks)
     CaseReader()._needsSetup=True
+    from su2flow.desktop_general import mesh_loaded
+    mesh_loaded(window)
 
 async def load(window,path):
     """Copy and hash off the window thread, then publish. Cancel returns None and changes nothing."""

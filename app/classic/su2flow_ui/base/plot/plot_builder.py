@@ -449,6 +449,18 @@ def _numericTable(path) -> np.ndarray:
 
 def readXYFile(path) -> pd.DataFrame:
     """Experiment data: the first two numeric columns as (x, y)."""
+    numbers = []        # F249: a second table in the file would be drawn as part of the first
+    for line in Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
+        parts = [p for p in re.split(r'[\s,;()]+', line.strip()) if p]
+        if not parts or parts[0][0] in '#/%':
+            continue
+        try:
+            numbers.append(bool([float(p) for p in parts]))
+        except ValueError:
+            numbers.append(False)
+    if sum(now and not before for before, now in zip([False] + numbers, numbers)) > 1:
+        raise ValueError(f'{Path(path).name} holds more than one table. Save the x and y columns you want '
+                         'in a file of their own.')
     table = _numericTable(path)
     if table.shape[1] < 2:
         raise ValueError(f'{Path(path).name}: needs two columns (x, y)')

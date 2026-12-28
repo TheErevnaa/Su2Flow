@@ -482,6 +482,10 @@ class WorkspaceBackend:
         scene = self._scene()
         if scene is not None and hasattr(scene, 'setTimeStamp'):
             scene.setTimeStamp(self.stampText() if recipe.stamp else None)
+            stamp = getattr(scene, '_timeStamp', None)
+            if recipe.stamp and stamp is not None:     # a film keeps only the part no panel covers
+                from su2flow_ui.view.results.graphics import scene_tools
+                scene_tools.placeInCorner(stamp, 'bottom-left')
 
     def stampText(self) -> str:
         controller = self._controller()
@@ -896,6 +900,9 @@ class _FirstFrame(QSpinBox):
                 else QValidator.State.Invalid), text, position
 
 
+SWEEP_NEEDS_SECTION = 'Turn on the section tool on a plane (Section button) to sweep it.'
+
+
 class AnimationsPage(QWidget):
     """Animations: gallery (recipes + recordings found in the case) and the
     selected item's settings, laid out as the mockup's ``animsHTML``."""
@@ -1135,6 +1142,7 @@ class AnimationsPage(QWidget):
         lay.addRow(self.tr('Type'), self._type)
         lay.addRow(self.tr('Graphics'), self._chips)
         lay.addRow(self.tr('Camera'), camera)
+        self._cameraRow = lay.labelForField(camera)
         self._type.currentIndexChanged.connect(self._formChanged)
         self._turns.valueChanged.connect(self._formChanged)
         self._sweepSteps.valueChanged.connect(self._formChanged)
@@ -1483,7 +1491,7 @@ class AnimationsPage(QWidget):
 
     def _rowText(self, recipe) -> str:
         ext = 'png…' if recipe.fmt == 'png' else recipe.fmt
-        return (f'{recipe.id}.{ext}\n'
+        return (f'{recipe.fileStem(self._fieldName())}.{ext}\n'
                 f'{self.tr(TYPE_LABELS[recipe.type])} · {recipe.fps:g} fps\n'
                 + (self.tr('made here') if self._film(recipe) else self.tr('Not rendered yet')))
 
@@ -1546,6 +1554,12 @@ class AnimationsPage(QWidget):
             progress = self._progress.value() / max(1, self._progress.maximum())
         path = recipe.outputPath(self._fieldName())
         image = self._savedPicture(path) if path is not None and path.is_file() else None
+        if recipe.fmt == 'png' and path is not None:        # a picture sequence shows its first frame
+            first = next(iter(sorted(path.with_suffix('').glob('*.png'))), None)
+            if first is not None:
+                from su2flow_ui.view.results.workspace import saved_thumbs
+                picture = saved_thumbs.decodeScaled(first)
+                image = None if picture is None else QPixmap.fromImage(picture)
         film = self._film(recipe)
         return self._thumb(self._seconds(recipe) if film else None, progress, image, film)
 
@@ -1827,6 +1841,7 @@ class AnimationsPage(QWidget):
         self._keyframes.setVisible(kind == 'camera')
         self._editPath.setVisible(kind == 'camera')
         self._camera.setVisible(isTime)
+        self._cameraRow.setText(self.tr({'sweep': 'Steps', 'orbit': 'Turns'}.get(kind, 'Camera')))
         if kind == 'camera':
             self._keyframes.setText(self.tr('{0} key frames ·').format(
                 len(self._keyViews())))
@@ -1934,7 +1949,7 @@ class AnimationsPage(QWidget):
 
     def _syncSummary(self, recipe) -> None:
         from .animations_render import playedFps
-        self._title.setText(f'{recipe.id} · {self.tr(TYPE_LABELS[recipe.type])}')
+        self._title.setText(f'{recipe.fileStem(self._fieldName())} · {self.tr(TYPE_LABELS[recipe.type])}')
         path = self.outputPath(recipe)
         if path is not None and recipe.fmt == 'png':
             stem = path.stem
@@ -1959,6 +1974,10 @@ class AnimationsPage(QWidget):
         mb = self.estimateMB(recipe)
         self._estimate.setText(self.tr('{0} frames · {1:.2f} s · ≈ {2} MB').format(
             frames, frames / fps, f'{mb:.1f}' if mb < 10 else f'{mb:.0f}'))
+        size = _writtenBytes(recipe, path)
+        if size:            # the film is there: its real size, not the guess
+            self._estimate.setText(self.tr('{0} frames · {1:.2f} s · {2} MB written').format(
+                frames, frames / fps, f'{size / 1e6:.2f}'))
         hint = ''
         if recipe.type == 'time' and not self._times:
             hint = self.tr('The case has no written times yet.') if _caseIsTransient() else self.tr(
@@ -1966,8 +1985,7 @@ class AnimationsPage(QWidget):
         elif recipe.type == 'camera' and total == 0:
             hint = self.tr('Save at least two named views first.')
         elif recipe.type == 'sweep' and not self._sectionSweepReady():
-            hint = self.tr('Turn on the section tool on a plane '
-                           '(Section button) to sweep it.')
+            hint = self.tr(SWEEP_NEEDS_SECTION)
         else:
             hint = limitText(self.tr, recipe.fmt, len(self.framePlan(recipe)))
             if fps < recipe.fps:
@@ -2082,6 +2100,9 @@ class AnimationsPage(QWidget):
             if reason:
                 self._showNote(self.tr('Render failed: {0}').format(reason))
                 return None
+        if recipe.type == 'sweep' and not self._sectionSweepReady():
+            self._showNote(self.tr(SWEEP_NEEDS_SECTION))
+            return None
         plan = self.framePlan(recipe)
         job = RenderJob(recipe, plan, self._backend, self._recorderFactory, self,
                         path=self.outputPath(recipe),
@@ -2256,6 +2277,15 @@ class AnimationsPage(QWidget):
         elif recipe.type == 'orbit' and total == 0:
             return self.tr('No frames: set the number of turns.')
         return self.tr('No frames: the Frames start-to-end window is empty.')
+
+
+def _writtenBytes(recipe, path) -> int:
+    """Size on disk of the rendered film, 0 before the render."""
+    if path is None:
+        return 0
+    if recipe.fmt != 'png':
+        return path.stat().st_size if path.is_file() else 0
+    return sum(f.stat().st_size for f in path.with_suffix('').glob('*.png'))
 
 
 def recorderParameterNames() -> set:

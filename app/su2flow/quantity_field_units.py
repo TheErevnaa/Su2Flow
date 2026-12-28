@@ -285,15 +285,17 @@ def surface(qc, window, result, grid, token, operation, label, region=None, tota
         return
     unit = source
     if operation == "Integral":
-        if source not in ("Pa", "psf"):
+        over_area = {"Pa": ("N", "N/m"), "psf": ("lbf", "lbf/ft"), "W/m²": ("W", "W/m")}
+        if source not in over_area:
             return
         from .quantity_flux import _zone
         planar = _zone(window, region).ndime == 2 and not case.get("AXISYMMETRIC").value
-        unit = _like({"Pa": ("N", "N/m"), "psf": ("lbf", "lbf/ft")}[source][planar], source)
+        unit = _like(over_area[source][planar], source)
         from .field_names import integral
         array = resolve_field(grid, token)[0].GetName()
         label = "Scalar " + integral(array, getattr(case, "case", case)).replace("Integral of ", "area integral of ")
-        result.notes.append("This scalar integral includes no normal projection or viscous traction.")
+        if source != "W/m²":
+            result.notes.append("This scalar integral includes no normal projection or viscous traction.")
     elif operation == "stdDev":
         label = "Standard deviation of " + label
     last = len(result.rows) - 1

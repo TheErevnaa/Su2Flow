@@ -24,7 +24,7 @@ An empty box uses the environment variable, then the default. You can set these 
 | Windows | `SU2FLOW_WSL_RUN` | Linux folder that holds `SU2_CFD` |
 | Linux | `SU2_RUN` | Folder that holds `SU2_CFD` |
 
-Without a saved folder or variable SU2Flow looks for `SU2_CFD` on the Linux path and then in `~/su2_v8.6.0/install/bin`. Another SU2 version is refused.
+Without a saved folder or variable SU2Flow looks for `SU2_CFD` on the Linux path and then in `~/su2_v8.6.0/install/bin`. Runs with several processes use `~/su2_v8.6.0/install-mpi/bin` when that build exists and the first one has no MPI. Another SU2 version is refused.
 
 ### First tutorial: flow over a bump in a channel
 
@@ -37,8 +37,8 @@ This is the SU2 tutorial *Inviscid Bump in a Channel*. It is small and needs one
 3. If the 3D view does not show the channel, choose **File → Load mesh → SU2 mesh (\*.su2)…** and select `mesh_channel_256x128.su2`.
 4. Open **Run Conditions**. Under **Time Control** set the number of iterations (`ITER`) to `300` and press Enter. Choose **Apply** at the bottom of the page. The file asks for 999999, which means: run until the residual is small enough. 300 steps are enough for a first look.
 5. Open **Run**. Choose **Validate** under **Configuration tools** to check the case.
-6. Choose **Generate & Run**. SU2Flow saves the project first. The console and the residual chart show the progress. When the run ends, a message over the view says how it ended. Choose **Show Results**.
-7. The result loads by itself, with a first contour. For a run of an older session, choose **File → Load latest run result**.
+6. Choose **Generate & Run**. SU2Flow saves the project first. The console and the residual chart show the progress. When the run ends, a message over the view says how it ended. It goes with a click in the view.
+7. The result loads by itself. Open **Results** to see it, with a first contour. For a run of an older session, choose **File → Load latest run result**.
 8. Choose **View → Point field → Pressure**. The colors show the pressure in the channel. **Clear field** in the same menu takes them away.
 9. Choose **File → Save**.
 
@@ -115,7 +115,7 @@ You can change the arrangement in the View menu. See section 3. In a small windo
 
 SU2 writes short restart files by default. They hold only the solution variables. SU2Flow opens the volume file when the values that the restart and the volume file both hold agree, and adds the fields that only the restart has. Otherwise it opens the restart. A notification gives the reason and names the output to switch on. **Continue From Latest Time** always uses the restart.
 
-**Load latest run result** also shows the last finished design of an optimization and the result of an adjoint run. The times and zones that a stopped run has saved can be loaded. **Continue From Latest Time** does not use the files of a stopped run.
+**Load latest run result** also shows the last finished design of an optimization and the result of an adjoint run. The times and zones that a stopped run has saved can be loaded. **Continue** also uses the files of a stopped run.
 
 **Time series.** Choose the files and give the time of each one. For a run of this project the times are filled from the run settings. **Fill times** makes a regular interval. **Join restarted runs…** puts several runs on one time axis. A later run replaces the frames of the earlier one. **Add index files…** reads .vtm, .pvd and .series files when you load several zones. With several zones, **Choose index…** does the same for one time.
 
@@ -353,7 +353,7 @@ Choose the motion under **Motion Type**. The page then shows the settings of tha
 
 The groups are **Zone Motion**, **Frame Velocity Ramp**, **Moving Boundaries**, **Mesh Deformation**, **External Surface Positions**, **Aeroelastic Section** and **Wind Gust**.
 
-SU2 does not make new cells during a run. SU2Flow refuses AEROELASTIC_RIGID_MOTION, EXTERNAL_ROTATION, and RIGID_MOTION with a DG solver, because SU2 8.6.0 does not apply their settings.
+SU2 does not make new cells during a run. SU2Flow refuses AEROELASTIC_RIGID_MOTION with a motion that is not zero, EXTERNAL_ROTATION, and RIGID_MOTION with a DG solver, because SU2 8.6.0 does not apply their settings. Without such a motion AEROELASTIC_RIGID_MOTION is the same as AEROELASTIC. It also refuses an AEROELASTIC surface together with RIGID_MOTION, and DEFORM_MESH= YES together with an AEROELASTIC or EXTERNAL surface. SU2 8.6.0 runs these, but the mesh or the wall then moves wrongly.
 
 ### Reference Values
 
@@ -482,15 +482,24 @@ To see pressure and Mach number later, keep a volume file such as `PARAVIEW` in 
 |---|---|
 | **Generate & Run** | Write the configuration, check it and start SU2 |
 | **Run Solver Only** | Run a saved .cfg file as it is. The project does not change |
-| **Continue From Last Result** (**Continue From Latest Time** in a time-dependent case) | Go on from the last restart |
-| **Stop now** | End the run. A steady run first ends its iteration and writes its restart file. Save the project with **File → Save** |
+| **Continue From Last Result** (**Continue From Latest Time** in a time-dependent case) | Go on from the last restart, also after a stop and with several zones |
+| **Stop now** | End the run. A steady run first ends its iteration, a run in time its time step. SU2 then writes the restart file. Save the project with **File → Save** |
 | **Generate**, **Show**, **Validate** | Under **Configuration tools**: write, show or check the configuration |
 
-A run saves its project first. A new project asks once where to keep it before the first run. SU2Flow checks the case before the start. It stops when a file is missing or when settings do not fit together. The message names the setting. When the run ends, a message over the view says whether it finished, stopped or failed, with the last iteration and the time taken. **Show Results** or **Show Run** opens the page. The message stays until you close it or start the next run, and it is also under Notifications. A batch gives one message for all its cases.
+A run saves its project first. A new project asks once where to keep it before the first run. SU2Flow checks the case before the start. It stops when a file is missing or when settings do not fit together. The message names the setting. When the run ends, a message over the view says whether it finished, stopped or failed, with the last iteration and the time taken. The result loads by itself. After a failed or stopped run **Show Run** opens the page. The message goes with a click in the view, with **Close** or when the next run starts. It is also under Notifications. A batch gives one message for all its cases.
 
 A restart file from a run with another turbulence model starts with wrong turbulence values. SU2Flow then asks before the start. SU2Flow remembers the folder of extra input files with the project, but it does not copy these files into the project.
 
-**Force Stop.** After you stop a run, a window waits until SU2 has ended its iteration and written its files. This can take minutes on a large mesh. A time-dependent run ends at once, and so does a run with a fixed lift (`FIXED_CL_MODE`). These two keep only the restart files that are already saved. SU2Flow names the saving interval of a fixed-lift run before the start. If SU2 does not react, choose **Force Stop**. It asks first and names the last restart file. You lose the steps after that file. If SU2 is writing its restart file at that moment, the file is damaged. If a run still goes on when you open its project again, SU2Flow follows it and offers **Stop now** and **Force Stop** again.
+**Continue with several zones.** A steady run starts each zone from its own file. The mesh, the solver, the turbulence model and the energy setting of each zone must be the same. A run in time needs a fixed time step.
+
+**Continue with moving meshes and structures.** A run in time also goes on with rigid motion, moving walls, deforming meshes, structures and fluid-structure cases, in one zone or several. SU2Flow moves the centres of the motion and of the moments to the place that they had at the stop. SU2 does not save them. Leave these centres in the project as you entered them at first.
+
+- A fluid-structure run with the second-order time scheme can differ slightly after Continue. In our test the difference was about 0.002 %. The first-order scheme had no such difference.
+- If a zone at rest touches a zone with `RIGID_MOTION`, give the zone at rest `RIGID_MOTION` too, with zero rates. Otherwise SU2 keeps the first contact between them. The check before the run names it.
+- An aeroelastic run (`AEROELASTIC`) goes on with the pitch and plunge that it had at the stop. SU2 does not save them. SU2Flow calculates them from the last four saved time steps and writes them into the memory of SU2 before the first iteration. The Console then says "The pitch and plunge of the last run are restored." If this does not succeed, SU2Flow stops the run and says why.
+- `AEROELASTIC_RIGID_MOTION` goes on in the same way. With `RIGID_MOTION` or `DEFORM_MESH= YES`, SU2 8.6.0 calculates an aeroelastic surface wrongly, so SU2Flow refuses such a case before the run. An old run of this kind cannot go on. SU2 also cannot run `AEROELASTIC` in a case with several zones. The check before the run says so.
+
+**Force Stop.** After you stop a run, a window waits until SU2 has ended its iteration and written its files. This can take minutes on a large mesh. A time-dependent run with dual time stepping first ends the time step that it computes, so no finished step is lost. If you save only every few steps, SU2Flow lets SU2 write the restart file in every step and removes the extra ones again, except the newest. The other result files keep your interval. An explicit run in time and a run with a fixed lift (`FIXED_CL_MODE`) end at once and keep only the restart files that are already saved. SU2Flow names the saving interval of a fixed-lift run before the start. If SU2 does not react, choose **Force Stop**. It asks first and names the last restart file. You lose the steps after that file. If SU2 is writing its restart file at that moment, the file is damaged. If a run still goes on when you open its project again, SU2Flow follows it and offers **Stop now** and **Force Stop** again.
 
 **Batch.**
 

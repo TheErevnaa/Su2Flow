@@ -178,6 +178,9 @@ def keepClear(view, obstacles: Optional[Iterable[PxRect]] = None) -> bool:
             bar.setXY(nx, ny)
             moved = True
         memo[bar.key()] = (home, (nx, ny))
+    # the texts in the corners keep clear of where the legends are now, not of where they were laid out (F230)
+    from su2flow_ui.view.results.graphics import view_corners
+    view_corners.setLegendBoxes([(x, y, x + w, y + h) for x, y, w, h in (bar.get() for bar, *_ in bars)])
     return moved
 
 

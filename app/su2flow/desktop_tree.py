@@ -4,6 +4,7 @@ from inspect import Parameter, Signature
 from su2flow_ui.commands import execute
 from su2flow_ui.commands.shell import host
 from su2flow_ui.commands.workspace import tree_ops, window_ops
+from .desktop_surfaces import message_of
 
 ROUTES = frozenset("""
 workspace.page.state workspace.refresh workspace.object.open
@@ -19,6 +20,8 @@ def _page(window):
         page = provider._page
         if window.isAncestorOf(page) and page.isVisibleTo(window):
             return page
+        raise ValueError('The Results panel is closed or folded. Open it first, for example with the Results '
+                         'layout (shell.layout.preset.set, preset results).')
     raise ValueError('Load a mesh and open the Results workspace in this window.')
 
 
@@ -66,7 +69,7 @@ def _route(window, command):
             raise ValueError('Specify graphics and mesh for a new mesh display.')
         reply = execute(command.id, params)
         if not reply['ok']:
-            raise ValueError(str(reply['error']))
+            raise ValueError(message_of(reply['error']))
         return reply['result']
 
     invoke._su2_provider_id = command.id

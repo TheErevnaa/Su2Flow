@@ -79,17 +79,29 @@ def store_count(window, np):
     return environment()
 
 
+async def ready_for(count):
+    """Refuse a process count that SU2 or mpirun cannot start here. Returns what was found."""
+    from .solver_build import preflight
+    problem, found = await asyncio.to_thread(preflight, count)
+    if problem:
+        raise ValueError(problem)
+    return found
+
+
 async def apply_dialog(window):
     """Parallel > Environment > Apply."""
     dialog = window._dialog
     try:
-        count = store_count(window, dialog.processCount())['np']
+        count = checked_count(dialog.processCount())
+        dialog.showMessage('Checking SU2 and mpirun…')
+        found = await ready_for(count)
+        count = store_count(window, count)['np']
     except ValueError as exc:
         from PySide6.QtWidgets import QMessageBox
         dialog.showMessage(shown(exc))
         QMessageBox.warning(dialog, 'Parallel environment', shown(exc))
         return
-    dialog.showMessage(f"Stored. The solver runs use {count} {'process' if count == 1 else 'MPI processes'}.")
+    dialog.showMessage(f"Stored. The solver runs use {count} {'process' if count == 1 else 'MPI processes'}. {found}".strip())
 
 
 # ------------------------------------------------------------------ runs of the open project
@@ -270,7 +282,16 @@ def restart_facts(window):
     """What Continue would use, from the records that Continue itself checks again."""
     job = window.su2_job
     checkpoint, problem = transient_restart.checkpoint_hint(job.series_last)
-    transient = bool(window.su2_document.session.case.get('TIME_DOMAIN').value)
+    case = window.su2_document.session.case
+    transient = bool(case.get('TIME_DOMAIN').value)
+    from .zone_restart import last_run, time_hint
+    if case.zone_scopes():
+        from .zone_restart import hint
+        saved, problem = time_hint(case, last_run(job, case)) if transient else hint(case, job.zone_last)
+        return bool(saved), dict(steps=saved) if transient and saved else None, problem
+    if transient and last_run(job, case):
+        steps, problem = time_hint(case, last_run(job, case))
+        return bool(steps), dict(steps=steps) if steps else None, problem
     if transient:
         problem = job.checkpoint_problem or problem
         return bool(checkpoint) and not problem, checkpoint, problem
@@ -297,8 +318,12 @@ def continue_plan(window):
                pending_edits=bool(window.su2_document.pending), ranks=project_ranks(), source=None,
                completed_steps=None, time_iter=None, increase_time_iter=False, api_can_continue=False)
     if available:
-        folder = job.series_last[0] if transient else (job.restart_folder or job.last.parent)
+        from .zone_restart import last_run
+        folder = ((transient and last_run(job, case)) or (job.zone_last if case.zone_scopes() else job.series_last))[0] if (
+            transient or case.zone_scopes()) else (
+            job.restart_folder or job.last.parent)
         out['source'] = folder.name
+        out['api_can_continue'] = not (transient or job.active or out['pending_edits'])
     if transient:
         out['time_iter'] = int(case.get('TIME_ITER').value)
         if checkpoint:
@@ -344,7 +369,8 @@ def commands(window):
         return dict(np=count, mode='serial' if count == 1 else 'local_mpi')
 
     @described('object', 'The stored settings.', np=np)
-    def set_(np):
+    async def set_(np):
+        await ready_for(checked_count(np))
         return store_count(window, np)
 
     @described('array', 'Requests of this API session with id, operation and status.')

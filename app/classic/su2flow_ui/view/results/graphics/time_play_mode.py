@@ -5,6 +5,7 @@ Time dialog (forward / reverse / bounce)."""
 from PySide6.QtCore import QCoreApplication, QPoint, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QComboBox
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 
 def _tr(text):
@@ -28,7 +29,7 @@ class FitPopupCombo(QComboBox):
         popup = view.window()
         if popup is None or popup is self.window():
             return
-        screen = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+        screen = (screenOf(self) or QGuiApplication.primaryScreen()).availableGeometry()
         frame = popup.geometry()
         if frame.bottom() > screen.bottom():
             frame.moveBottom(self.mapToGlobal(QPoint(0, 0)).y() - 1)

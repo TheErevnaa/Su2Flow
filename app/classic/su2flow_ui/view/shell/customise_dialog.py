@@ -373,7 +373,7 @@ def _gw6Build(self) -> None:
     # Even tile heights; the caption sits under the schematic (a blank icon of the schematic's size holds its
     # place, so the text is no longer drawn over it).
     from PySide6.QtCore import QSize
-    from PySide6.QtGui import QIcon, QPixmap
+    from PySide6.QtGui import QFont, QFontMetrics, QIcon, QPixmap
     blank = QPixmap(80, 34)
     blank.fill(Qt.GlobalColor.transparent)
     for card in self._cards.values():
@@ -410,8 +410,12 @@ def _gw6Build(self) -> None:
                 behaviourLayout.addWidget(cb)
         host.addWidget(behaviour)
     # A segment never narrower than its caption (the stylesheet's padding is 10 px a side, plus the border).
+    # The chosen one is bold, so every segment is measured in bold.
     for b in self._segButtons:
-        b.setMinimumWidth(b.fontMetrics().horizontalAdvance(b.text()) + 26)
+        b.ensurePolished()
+        bold = QFont(b.font())
+        bold.setBold(True)
+        b.setMinimumWidth(QFontMetrics(bold).horizontalAdvance(b.text()) + 26)
 
 
 CustomiseDialog._build = _gw6Build

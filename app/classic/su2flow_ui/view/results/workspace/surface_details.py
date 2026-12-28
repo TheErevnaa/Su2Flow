@@ -12,6 +12,7 @@ Installed at the end of results_workspace_page.py, so no line of that module mov
 from __future__ import annotations
 
 import logging
+from html import escape
 
 from PySide6.QtCore import QCoreApplication
 
@@ -143,7 +144,11 @@ def rowsOf(scaffold):
         else:
             key = {'expr': 'expression', 'czone': 'zoneName', 'set': 'setName'}.get(scaffold.method)
             if key:
-                rows.append((_tr('Cells'), getattr(scaffold, key) or '-'))
+                text = getattr(scaffold, key) or '-'
+                if key == 'expression':
+                    from su2flow import surface_units
+                    text = surface_units.with_unit(text)
+                rows.append((_tr('Cells'), escape(text, quote=False)))      # shown as rich text
         return rows
     if kind == 'CurveScaffold':
         rows = [(_tr('Made from'), _tr(_METHODS.get(scaffold.method, scaffold.method)))]
@@ -191,6 +196,8 @@ def install(page) -> None:
     plainRows = page.SurfacePanel._surfaceRows
 
     def _surfaceRows(self, scaffold):
+        from su2flow import surface_units
+        scaffold = surface_units.record(scaffold)      # field numbers in the units of the legend
         try:
             rows = rowsOf(scaffold)
         except Exception:       # noqa: BLE001 - half-stored inputs: the lines as stored

@@ -575,14 +575,33 @@ def _coefficients(qc, run, selected, axes, center, projected, coeff, parts, seri
     rows = [[label, *(row.tolist() if parts else [float(row[0]), 'unavailable', 'unavailable'])]
             for label, row in zip(labels, [*projected.T, *coeff.T])]
     summary = ' · '.join(f'{name} {qc.fmt(value, 4)}' for name, value in zip(names, projected[0]))
+    notes = [*_notes(run, selected, axes, center, walls, missing), why + '.']
+    at_rest = _at_rest(run)
+    if at_rest:
+        summary = f'No meaning: free-stream Mach {at_rest:g}'
+        notes.insert(0, f'The free-stream Mach number is {at_rest:g}, so there is practically no flow to refer to: Cd, Cl '
+                        'and Cm below have no meaning. Set a real free-stream condition to get coefficients.')
     result = qc.QuantityResult('force', ['', 'Total', 'Pressure', 'Viscous'], ['']*4, rows, time=time, lastValue=summary,
-                               summary=summary, notes=[*_notes(run, selected, axes, center, walls, missing), why + '.'],
+                               summary=summary, notes=notes,
                                prefixRows=[[key, float(val), '', ''] for key, val in zip(names, projected[0])])
     result.computedOverTime = len(series) > 1
     if series and (over_time or result.computedOverTime):
         result.seriesHeaders, result.seriesUnits = ['Time', *names], ['s', '-', '-', '-']
         result.series = series
     return result
+
+
+def _at_rest(run):
+    """The free-stream Mach number of a compressible case when it stands for no flow (F250), else None."""
+    try:
+        if str(run.case.get('SOLVER').value).startswith('INC_'):
+            return None
+        if float(run.case.get('MACH_MOTION').value or 0) > 0:
+            return None         # the motion gives the reference flow
+        mach = float(run.case.get('MACH_NUMBER').value)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return mach if 0 < mach < 1e-6 else None
 
 
 def _center_note(run, selected, center):

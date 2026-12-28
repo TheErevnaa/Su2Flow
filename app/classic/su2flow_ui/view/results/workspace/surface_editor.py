@@ -404,6 +404,9 @@ class SurfaceEditor(QWidget):
         self._useIt = QToolButton()
         self._useIt.setObjectName(PREFIX + 'useIt')
         self._useIt.setText(self.tr('Use it ▾'))
+        # F213: the text has the arrow; the style's own arrow was drawn as a second one over the edge
+        from su2flow.own_style import setOwnStyle
+        setOwnStyle(self._useIt, 'QToolButton::menu-indicator { image: none; width: 0px; }')
         self._useIt.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._useMenu = QMenu(self._useIt)
         self._useMenu.setObjectName(PREFIX + 'useIt.menu')
@@ -1239,7 +1242,7 @@ class SurfaceEditor(QWidget):
             from su2flow_ui.view.widgets.xyz_boxes import xyzBoxes
             edit.setObjectName(PREFIX + key)
             layout = QHBoxLayout(row)
-            layout.addWidget(xyzBoxes(edit, unit=None if extra.get('axes') else 'm'), 1)
+            layout.addWidget(xyzBoxes(edit, unit=None if extra.get('axes') else 'm', labels=True), 1)
             layout.setContentsMargins(0, 0, 0, 0)
             if extra.get('axes'):
                 for name, vec in (('px', (1, 0, 0)), ('py', (0, 1, 0)), ('pz', (0, 0, 1))):

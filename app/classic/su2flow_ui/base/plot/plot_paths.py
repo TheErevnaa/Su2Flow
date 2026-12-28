@@ -143,6 +143,13 @@ def wallPath(pts: np.ndarray, normalAxis: int = 2, start='front',
     return ordered, cols
 
 
+def checkWallAxis(cols, xAxis):
+    """F222: a wall square to the x axis has one x; say so instead of drawing a vertical line."""
+    if xAxis in ('x', 'xc') and np.ptp(cols['x']) <= 1e-6 * cols['s'][-1]:
+        raise ValueError('This wall is square to the x axis, so all its points have the same x. '
+                         'Set "X axis" to "Wetted length s".')
+
+
 def particleHistogram(values, name: str, bins: int) -> pd.DataFrame:
     """Particle-count histogram frame (column ``particle count(<name>)``)."""
     values = np.asarray(values, dtype=float)

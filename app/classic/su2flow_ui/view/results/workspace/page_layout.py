@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
                                QWidget)
 
 from su2flow_ui.view.widgets import quiet_events
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +51,7 @@ def placedRect(wanted: QRect, panel: QRect, screen: QRect) -> QRect:
 
 
 def _screenRoom(page):
-    screen = (page.screen() if page.isVisible() else None) or QApplication.primaryScreen()
+    screen = (screenOf(page) if page.isVisible() else None) or QApplication.primaryScreen()
     return None if screen is None else screen.availableGeometry()
 
 

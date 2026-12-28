@@ -11,6 +11,8 @@ from inspect import signature
 
 from PySide6.QtWidgets import QAbstractItemView,QApplication,QCheckBox,QLineEdit,QWidget
 
+from . import show_steps_more as more
+from .argument_types import check_steps
 from .job_steps import ACTIVE
 
 FIELD_OPS={'fields.set','fields.apply','fields.unset'}
@@ -111,14 +113,15 @@ class Shown:
         control=self.controller()
         seconds=control.seconds() if control is not None else 0
         shown=seconds>0 and control.windowRule()!='skip'
-        if shown and op in FIELD_OPS:
-            signature(self._commands.ops[op]).bind(**params)
+        check=op=='plan.apply' and params.get('check') is True      # writes nothing, shows nothing
+        kind=None if check or not shown else self._kind(op,params)
+        if kind:
             if self._commands.doc.pending:
                 return run(op,**params)          # the operation refuses with its own reason
-            return self._in_order(lambda:self._fields(control,seconds,op,params))
+            return self._in_order(lambda:kind(control,op,params))
         if self._waiting:
             return self._in_order(lambda:self._plain(op,params))
-        if not shown:
+        if not shown or check:
             return run(op,**params)
         before=self._commands.session.case
         result=run(op,**params)
@@ -127,6 +130,23 @@ class Shown:
         if changes(op) or self._commands.session.case is not before:
             return self._in_order(lambda:self._hold(control,seconds,result),ran=True)
         return result
+
+    def _kind(self,op,params):
+        """The show of an operation that shows more than its result, or None."""
+        if op in FIELD_OPS:
+            signature(self._commands.ops[op]).bind(**params)
+            return self._fields
+        if op=='plan.apply':
+            signature(self._commands.ops[op]).bind(**params)
+            try:
+                check_steps(params['steps'])
+            except ValueError:
+                return None                      # the operation refuses it at once
+            return self._plan
+        if op=='boundary.type.set':
+            signature(self._commands.ops[op]).bind(**params)
+            return self._boundary
+        return self._new_thing if more.creates(op) else None
 
     def _in_order(self,step,ran=False):
         """Calls that arrive during a show run after it, in the order they came."""
@@ -145,10 +165,7 @@ class Shown:
         return turn()
 
     async def _plain(self,op,params):
-        self._ready()
-        self._begin()
-        result=self._commands.execute(op,**params)
-        return await result if asyncio.iscoroutine(result) else result
+        return await self._run(op,params)
 
     async def _hold(self,control,seconds,result):
         self._forward(control)
@@ -174,7 +191,61 @@ class Shown:
         if control.windowRule()=='raise':
             control.bringForward()
 
-    async def _fields(self,control,seconds,op,params):
+    async def _run(self,op,params):
+        """The operation itself, after or before its show."""
+        self._ready()
+        self._begin()
+        result=self._commands.execute(op,**params)
+        return await result if asyncio.iscoroutine(result) else result
+
+    async def _plan(self,control,op,params):
+        from su2flow_ui.view.main_window.show_steps import entry
+        self._ready()
+        self._forward(control)
+        touched=[]
+        before=settings_windows()
+        try:
+            await more.plan(self,control,entry,params,touched)
+            return await self._run(op,params)
+        finally:
+            for panel in touched:
+                if entry._alive(panel):
+                    panel.reload()
+            close_new(before)
+
+    async def _boundary(self,control,op,params):
+        from su2flow_ui.view.main_window.show_steps import entry
+        self._ready()
+        self._forward(control)
+        await more.boundary(self,control,entry,params)
+        return await self._run(op,params)
+
+    async def _new_thing(self,control,op,params):
+        from su2flow_ui.view.main_window.show_steps import entry
+        result=await self._run(op,params)
+        await more.new_thing(self,control,entry,op,params,result)
+        return result
+
+    async def _setting(self,control,entry,row,typing,frames):
+        """One setting: its box, or a card when no box of it is on screen. Returns its panel."""
+        from su2flow_ui.view.main_window.show_steps import controller as base
+        before=len(frames)
+        try:
+            panel=await self._show(control,entry,row,typing,frames)
+        except Exception:                # The show must never stop the operation.
+            base.logger.exception('show steps: %s was not shown',row[1])
+            panel=None
+        if len(frames)==before:
+            scope,key,value=row
+            try:
+                label=self._commands.session.nav.item(key).label or more.label_of(key)
+            except KeyError:
+                label=more.label_of(key)
+            text=more.text_of(value) if value!='' else 'back to the default'
+            frames.append(more.card(more.window_of(control),[f'{label}: {text}']))
+        return panel
+
+    async def _fields(self,control,op,params):
         from su2flow_ui.view.main_window.show_steps import controller as base
         from su2flow_ui.view.main_window.show_steps import entry
         self._ready()
@@ -182,29 +253,21 @@ class Shown:
         rows=field_rows(op,params)
         touched=[]
         frames=[]
+        before=settings_windows()
         try:
             for index,row in enumerate(rows):
-                if control.seconds()<=0:         # turned off meanwhile
+                seconds=control.seconds()
+                if seconds<=0:                   # turned off meanwhile
                     break
-                single=index<base.ONE_BY_ONE
-                try:
-                    found=await self._show(control,entry,row,control.typing if single else 0.0,frames)
-                except Exception:                # The show must never stop the operation.
-                    base.logger.exception('show steps: %s was not shown',row[1])
-                    found=None
+                first=index<base.ONE_BY_ONE      # then each one still alone, but short
+                found=await self._setting(control,entry,row,control.typing if first else 0.0,frames)
                 if found is not None and found not in touched:
                     touched.append(found)
-                if single or index==len(rows)-1:
-                    await control.hold(seconds)
-                    for frame in frames:
-                        entry.unflash(frame)
-                    frames.clear()
-            self._ready()
-            self._begin()
-            result=self._commands.execute(op,**params)
-            if asyncio.iscoroutine(result):
-                result=await result
-            return result
+                await control.hold(seconds if first else min(more.FAST,seconds))
+                for frame in frames:
+                    entry.unflash(frame)
+                frames.clear()
+            return await self._run(op,params)
         finally:
             for frame in frames:
                 entry.unflash(frame)
@@ -212,6 +275,7 @@ class Shown:
             for panel in touched:
                 if entry._alive(panel):
                     panel.reload()
+            close_new(before)
 
     async def _show(self,control,entry,row,typing,frames):
         """Open the place of one setting, outline it and type the value. Returns its panel."""
@@ -229,12 +293,26 @@ class Shown:
         await control._sleep(SETTLE)
         if not entry._alive(widget):
             return panel
+        if not more.on_screen(widget):
+            return panel
         entry.reveal(widget)
         frame=entry.flash(widget)
         if frame is not None:
             frames.append(frame)
         await type_value(entry,widget,value,typing,control._sleep)
         return panel
+
+
+def settings_windows():
+    """The open settings windows (Linear Solvers, Advanced, ...)."""
+    from .settings_window import SettingsWindow
+    return {top for top in QApplication.topLevelWidgets() if isinstance(top,SettingsWindow) and top.isVisible()}
+
+
+def close_new(before):
+    """Close the settings windows that a show opened. A window that was open before stays."""
+    for window in settings_windows()-before:
+        window.reject()
 
 
 def find(page,scope,key):

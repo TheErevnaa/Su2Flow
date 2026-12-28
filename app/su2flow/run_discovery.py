@@ -3,7 +3,7 @@ import json
 
 from .job_files import digest
 from .run_status import successful_status, time_reports
-from .transient_restart import _inside, checkpoint_files
+from .transient_restart import _inside, checkpoint_files, stopped_after
 
 
 def interrupted(record):
@@ -11,6 +11,26 @@ def interrupted(record):
     from .run_fate import CODE
     note=record.get('diagnostic')
     return isinstance(note,dict) and note.get('code')==CODE
+
+
+def saved_on_stop(folder):
+    """True when SU2 wrote its files for the iteration in which it was stopped, and then ended by itself.
+
+    A steady run answers a stop with a line, ends its iteration, lists the files it writes and ends with
+    'Exit Success' (COutput.cpp 55 and 1041). SU2Flow reads this from the end of console.log."""
+    from .run_status import ordinary_run_file
+    log=ordinary_run_file(folder/'console.log')
+    if log is None:
+        return False
+    try:
+        with (folder/'console.log').open('rb') as stream:
+            stream.seek(max(0,log.st_size-256*1024))
+            text=stream.read().decode('utf8','replace')
+    except OSError:
+        return False
+    asked=text.rfind('received, saving files and exiting.')
+    files=text.rfind('File Writing Summary')
+    return 0<=asked<files<text.rfind('Exit Success (SU2_CFD')
 
 
 def attempts(base):
@@ -42,6 +62,18 @@ def attempts(base):
             elif run.get('cancelled') or run.get('exit_code')==130 or (
                     not completed and (folder/'cancel.request').exists()):
                 info['state']='Cancelled'
+                kept=stopped_after(folder)      # a run in time keeps the steps that it had written
+                report=None
+                if run.get('versions')==['8.6.0']:
+                    from .zone_restart import stopped_whole
+                    report=json.loads(_inside(folder,'manifest.json').read_text(encoding='utf8'))
+                    kept=kept or stopped_whole(folder,report)
+                    report=report if kept or saved_on_stop(folder) else None
+                if (isinstance(report,dict) and report.get('mode')=='direct'
+                        and (kept is not None or not report.get('time_domain'))):
+                    info['saved']=True      # its result counts like that of a finished run
+                    yield folder,info,report
+                    continue
             elif type(run.get('exit_code')) is not int:
                 info['state']='Unreadable'
             elif run['exit_code']!=0:

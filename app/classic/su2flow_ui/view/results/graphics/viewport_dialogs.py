@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
 from su2flow_ui.base.render import camera_lens
 from su2flow_ui.view.results.workspace.input_feedback import ExactSpinBox
 from su2flow.unit_label import with_unit
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 def _spin(lo=-1.0e12, hi=1.0e12, decimals=6):
     spin = ExactSpinBox(decimals=decimals, shown=7)
@@ -331,7 +332,7 @@ class FieldValuesDialog(QDialog):
         height = (table.horizontalHeader().sizeHint().height() + table.verticalHeader().length()
                   + 2 * table.frameWidth())
         other = self.layout().totalSizeHint().height() - table.sizeHint().height()
-        screen = self.screen().availableGeometry()
+        screen = screenOf(self).availableGeometry()
         width = max(width, self.layout().totalMinimumSize().width(), self.header.sizeHint().width()
                     + margins.left() + margins.right())
         height += other

@@ -109,19 +109,66 @@ def commands(window):
         lift = dict(liftX='0', liftY='1', liftZ='0') if record.kind == 'force' else {}
         return {**lift, **record.options}
 
+    def keep(record, options, data):
+        """Store the value as Compute in the window does, so that the list and the scene text show it."""
+        if not isinstance(data, dict) or not data.get('lastValue'):
+            return
+        from su2flow_ui.view.results.graphics import report_annotation
+        from su2flow_ui.view.results.reports.report_runner import formatValue
+        from .quantity_provenance import stamp
+        values = dict(options)
+        stamp(window, record.kind, values)
+        values = {k: v for k, v in values.items() if k in ('su2Source', 'su2Run')}
+        values['lastValue'] = str(data['lastValue'])
+        if data.get('time') is not None:
+            values['lastTime'] = formatValue(data['time'])
+        obj = reports._find(record.id)
+        with reports.transaction():
+            if record.store == 'functionObject':
+                from .quantity_function_store import extras
+                obj.lastValue = values.pop('lastValue')
+                obj._su2flow_options = {**extras(obj), **values}
+                reports._manager().updateFunctionObjectReport(obj)
+            else:
+                obj.options = {**obj.options, **values}
+                reports._manager().updateReportDefinition(obj)
+        refresh(record.name, invalidate=False)
+        report_annotation.notify(record.name, str(data['lastValue']))
+
     @operation
     def compute_saved(id, if_match=None, over_time=None):
         record = saved(id, if_match)
-        return calculate['reports.quantity.compute'](record.kind, options_of(record), over_time)
+        options = options_of(record)
+        data = calculate['reports.quantity.compute'](record.kind, options, over_time)
+        keep(record, options, data)
+        return data
 
     @operation
     def export_saved(id, if_match=None, over_time=None, format=None):
         record = saved(id, if_match)
         return calculate['reports.quantity.export'](record.kind, options_of(record), over_time, format)
 
+    def listed(kind, options):
+        """Store field names the way the form lists them, so that it shows them."""
+        if kind == 'functionObject' or not (options.get('field') or options.get('fields')):
+            return options
+        from .desktop_quantities import options_for
+        from .quantity_point import as_choice
+        try:
+            choices = options_for(window, kind, 'field', options)
+        except ValueError:
+            return options
+        out = dict(options)
+        if out.get('field'):
+            out['field'] = as_choice(choices, out['field'], out.get('fieldComponent') or '')
+        if isinstance(out.get('fields'), str):
+            out['fields'] = ' '.join(as_choice(choices, word) for word in qc.words(out['fields']))
+        return out
+
     @operation
     def create(kind, options, name=None):
         check(kind, options)
+        options = listed(kind, options)
         defaults = {'fields': ''} if kind == 'functionObject' else forms.defaults(kind)
         if kind == 'force':
             defaults.update(backend(kind).defaults(window, options))
@@ -134,6 +181,7 @@ def commands(window):
         store = Store(results())
         previous = get(store, id)
         check(previous.kind, options, patch=True)
+        options = listed(previous.kind, options)
         presentation = {'title', 'includeInCaseReport', 'preview', 'exportPrecision',
                         'exportHeader', 'exportUnits', 'exportFormat'}
         invalidate = not set(options).issubset(presentation)

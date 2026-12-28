@@ -2,6 +2,8 @@
 import asyncio
 import math
 
+from . import surface_units
+
 COMPONENTS = {'magnitude': 1, 'x': 2, 'y': 4, 'z': 8}
 KIND = 'surfaceThreshold'
 
@@ -203,10 +205,11 @@ def compute_range(editor, window):
             mesh = _mesh(window.su2_blocks, su2_results.region(window), KIND, None)
             data = await parent.getDataSet(mesh)
             raw = valid_values(data, field, component)
-            limits = float(raw.min()), float(raw.max())
+            factor, unit = surface_units.of(field.name)
+            limits = float(raw.min()) * factor, float(raw.max()) * factor
             if not all(map(math.isfinite, limits)):
                 raise ValueError('The parent contains nonfinite values.')
-            text = ' … '.join(map(str, limits))
+            text = f"{' … '.join(map(str, limits))} {unit}".rstrip()
         except Exception as exc:
             text, limits = str(exc), None
         if isValid(label) and generation == editor._threshold_generation and editor._kind == KIND:

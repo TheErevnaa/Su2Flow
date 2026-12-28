@@ -12,7 +12,7 @@ from functools import wraps
 import math
 import weakref
 
-from . import graphic_units, graphic_vectors, vortex
+from . import graphic_units, graphic_vectors, surface_units, vortex
 from .held_volume import complete_block, on_worker
 from .prepared_volume import SAME, prepare, with_cell_means
 
@@ -309,7 +309,8 @@ async def vortex_iso(graphic, name, value=None):
         await graphic.updatePolyMesh()  # read before the field was asked for
     label = vortex.TEXT.get(name, name)
     number = vortex_fields.default_iso(*limits, label) if number is None else number
-    vortex_fields.check_iso(*limits, number, label)
+    factor = surface_units.of(name)[0]     # a refusal names the numbers of the legend
+    vortex_fields.check_iso(limits[0] * factor, limits[1] * factor, number * factor, label)
     return text or repr(number)
 
 

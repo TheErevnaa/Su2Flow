@@ -2,6 +2,7 @@
 
 import asyncio
 import math
+from uuid import UUID
 import re
 
 FLAGS = {
@@ -87,13 +88,13 @@ def _option(key, value):
     raise ValueError(f"Invalid value for {key}.")
 
 
+PATCH = (*FLAGS, "max_sample_points", "properties")
+
+
 def _patch(item, patch, start, end):
-    if (
-        not isinstance(patch, dict)
-        or not patch
-        or patch.keys() - FLAGS.keys() - {"max_sample_points", "properties"}
-    ):
+    if not isinstance(patch, dict) or not patch:
         raise ValueError("Provide a supported flow item patch.")
+    known_keys(patch, PATCH)
     for key in FLAGS.keys() & patch.keys():
         if type(patch[key]) is not bool:
             raise ValueError(f"{key} requires a boolean.")
@@ -177,6 +178,46 @@ def _graphic(window):
     return view, graphic
 
 
+def known_keys(given, allowed):
+    """Name the first key that is not a setting."""
+    unknown = sorted(str(key) for key in set(given) - set(allowed))
+    if unknown:
+        raise ValueError(f"{unknown[0]} is not a setting that can be changed here. Use {', '.join(allowed)}.")
+
+
+async def opened(window, graphic_id, controls=True):
+    """Show the graphic named by ``graphic_id`` before it is changed, as a click on its row does.
+
+    Opening another graphic leaves an open graphic editor and its unsaved entries as they are."""
+    from su2flow_ui.commands import execute
+    from su2flow_ui.services.results_api.graphics import _live
+    from .desktop_surfaces import message_of
+    from .desktop_tree import _page
+
+    page = _page(window)
+    view = page._viewport.currentView()
+    shown = getattr(view, "_graphic", None)
+    if shown is not None and str(shown.uuid) == graphic_id and _live(shown.uuid) is shown:
+        return
+    try:
+        wanted = _live(UUID(str(graphic_id)))
+    except ValueError:
+        wanted = None
+    if wanted is None:
+        raise ValueError(f"No graphic has the ID {graphic_id}. Use results.graphics.list.")
+    if getattr(view, "_su2_flow_busy", False):
+        raise ValueError("The view is busy with a graphic change. Try again when it has finished.")
+    reply = execute("workspace.object.open", {"category": "graphics", "id": graphic_id})
+    if not reply["ok"]:
+        raise ValueError(message_of(reply["error"]))
+    for _ in range(150):
+        view = page._viewport.currentView()
+        if getattr(view, "_graphic", None) is wanted and (not controls or getattr(view, "_controls", None)):
+            return
+        await asyncio.sleep(0.1)
+    raise ValueError(f"{wanted.name} could not be shown. Open it in Results to see why.")
+
+
 def _active(window):
     from su2flow_ui.case_io.solver_field import getSolverFieldName
     view, graphic = _graphic(window)
@@ -223,9 +264,10 @@ def commands(window):
         )
 
     async def set_flow(graphic_id, scaffold_id, patch, if_match=None):
+        if isinstance(patch, dict):
+            known_keys(patch, PATCH)
+        await opened(window, graphic_id)
         view, graphic = _active(window)
-        if graphic_id != str(graphic.uuid):
-            raise ValueError("Choose the active graphic.")
         if getattr(view, "_su2_flow_busy", False):
             raise ValueError("Wait for the previous flow change.")
         control = next(

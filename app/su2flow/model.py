@@ -417,7 +417,12 @@ class Session:
         self.edit('thermal formulas',lambda case:updated(case,rows))
         return self.thermal_formulas()
 
-    def apply_plan(self,steps):
+    def apply_plan(self,steps,check=False):
+        if not isinstance(check,bool):
+            raise ValueError('check takes true or false.')
+        if check:
+            from .plan_check import check_plan
+            return check_plan(self,steps)
         check_steps(steps)
         def change(draft):
             i=0

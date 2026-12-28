@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
+import time
 import os
 import sys
 from PySide6.QtCore import Qt,QTimer
@@ -23,11 +24,11 @@ from su2flow_ui.view.solution.run.process_information_page import ProcessInforma
 from su2flow_ui.coredb.project import SolverStatus
 from .boundary_names import shown as plain_text
 from .motion_frames import steady_volume,volume_only
-from .job_files import freeze,result_file,zone_results,fixed_frames,input_hashes,is_mesh_of
+from .job_files import freeze,result_file,zone_results,fixed_frames,input_hashes,is_mesh_of,matching_zones
 from . import input_files, input_folder, transient_restart, run_discovery, run_fate, run_volumes, run_results
 from .local_runtime import launch
 from .mesh_choice import MeshDiffers,ask as ask_mesh
-from .run_progress import Progress
+from .run_progress import Progress,speed_counter
 from .run_status import time_reports,time_summary
 from .model import Session
 import su2_results
@@ -66,14 +67,17 @@ class Job:
         self.code=None
         self.limits=[]
         self._time_reports={}
+        self.saved_stop=False
         self.wall_reports={}
         self.started=''
+        self.clock=self.clock_end=None     # time.monotonic at the start and end of the run
         self.last=None
         self.last_mesh_hash=None
         self.restart_folder=None
         self.zone_last=None
         self.series_last=None
         self.volume_last=None
+        self.time_last=None     # the newest run in time that zone_restart.py can continue, also without a result to show
         self.other_last=None    # (folder, manifest, file, name) of a newer adjoint or optimization result
         self.recovered_console=None
         self.discovery=[]
@@ -82,7 +86,6 @@ class Job:
         self.ask=False          # a start from the window may ask about the restart file
         self.choice=None        # (restart files, what Load latest shows for them)
         self.auto=None          # the task that loads the result of a finished run by itself
-        self.previous=None      # the run that Load latest showed before the active one
 
     def discover(self):
         if self.active:
@@ -93,6 +96,7 @@ class Job:
         self.zone_last=None
         self.series_last=None
         self.volume_last=None
+        self.time_last=None
         self.other_last=None
         self.recovered_console=None
         self.discovery=[]
@@ -114,6 +118,9 @@ class Job:
         for folder,info,data in run_discovery.attempts(base):
             if data is not None and data.get('batch'):
                 continue  # A batch case is loaded from the batch list.
+            if (data is not None and info['state']=='Cancelled' and self.recovered_console is None
+                    and run_discovery.matching_console(folder,raw,expected)):
+                self.recovered_console=folder
             if data is None:
                 if len(self.discovery)<20:
                     if (self.recovered_console is None and info['state'] in ('Failed','Interrupted','Cancelled')
@@ -121,6 +128,9 @@ class Job:
                         self.recovered_console=folder
                     self.discovery.append(info)
                 continue
+            if self.time_last is None and data.get('zone_steps') and (
+                    matching_zones(data,raw) if data.get('boundary_check',{}).get('zones') else is_mesh_of(data,expected)):
+                self.time_last=(folder,data,None)
             try:
                 if data.get('zone_restarts') or data.get('zone_multiblock') or data.get('boundary_check',{}).get('zones'):
                     paths=zone_results(folder,data,raw)
@@ -129,7 +139,6 @@ class Job:
                         self.discovery.append(info)
                         break
                     if data.get('zone_multiblock'):
-                        from .job_files import matching_zones
                         if matching_zones(data,raw):
                             info.update(state='Incomplete',reason='Missing or changed multizone VTM outputs.')
                             self.discovery.append(info)
@@ -257,6 +266,29 @@ class Job:
         return next((info.get('time_reports',{}) for info in self.discovery
                      if info['state']=='Finished'),{})
 
+    def pace(self):
+        """Elapsed time, speed and time left of the run that this window started or follows."""
+        progress=self.progress
+        going=self.active and self.phase in ('Preparing','Running')
+        elapsed=None if self.clock is None else (self.clock_end or time.monotonic())-self.clock
+        speed=None if self.clock is None else progress.speed()
+        left=progress.seconds_left() if going and speed else None
+        return dict(elapsed_seconds=None if elapsed is None else round(elapsed,1),
+                    iterations_per_second=None if speed is None else round(speed,3),
+                    speed_unit='time steps' if progress.counter=='Time_Iter' else 'iterations',
+                    seconds_left=None if left is None else round(left),
+                    speed_note='not enough iterations yet' if going and speed is None else None)
+
+    def why_not_stopped(self):
+        """Why a stop request was not taken."""
+        if self.active and self.cancel:
+            return 'A stop was already requested. Follow the run with run.status.'
+        if self.code is not None:
+            return f'The run already finished (exit code {self.code}).'
+        if self.active:
+            return 'The solver has already ended. SU2Flow is finishing the run.'
+        return 'No run is active.'
+
     def status(self):
         checkpoint,problem=transient_restart.checkpoint_hint(self.series_last)
         frames={}
@@ -270,7 +302,7 @@ class Job:
             restart=self.last.relative_to(self.restart_folder).as_posix()
         volume=self.volume_last[2].relative_to(self.volume_last[0]).as_posix() if self.volume_last else None
         output=None
-        if self.phase=='Finished' and self.files:
+        if (self.phase=='Finished' or self.saved_stop) and self.files:
             if self.files.report.get('mesh_output'):
                 output=self.files.report['mesh_output']
             elif self.last and (self.restart_folder or self.last.parent)==self.folder:
@@ -290,6 +322,7 @@ class Job:
                     zone_outputs=zone_outputs,zone_frames=zone_frames,time_reports=dict(self.time_reports),
                     state=self.phase,wall_reports=dict(self.wall_reports),limits=list(self.limits),active=self.active,can_stop=self.can_stop,exit_code=self.code,
                     platform=PLATFORM,started=self.started,progress=self.progress.snapshot(),optimizer=dict(self.optimizer),
+                    **self.pace(),
                     folder=str(self.folder) if self.folder else None,
                     mode=self.files.report['mode'] if self.files else None,
                     boundary_check=self.files.report.get('boundary_check') if self.files and self.folder else None,
@@ -356,6 +389,7 @@ class Job:
 
     def _ended(self,_):
         from . import run_result_card
+        self.clock_end=time.monotonic()
         if self.folder is None or self.result_folder()!=self.folder:
             self.find_other()       # a check or a failed run leaves the results as they were
         self.refresh()
@@ -389,15 +423,20 @@ class Job:
             raw=for_run(w,case,source,resume)
         restart=None
         files=prepared
-        if resume and case.get('TIME_DOMAIN').value:
+        from . import zone_restart
+        steps=zone_restart.last_run(self,case) if resume and case.get('TIME_DOMAIN').value else None
+        if steps or resume and case.zone_scopes() and case.get('TIME_DOMAIN').value:
+            files=zone_restart.time_continuation(session,Project.instance().path,raw,steps,source,params)
+        elif resume and case.get('TIME_DOMAIN').value:
             if self.checkpoint_problem:
                 raise ValueError(self.checkpoint_problem)
             files=transient_restart.continuation(session,Project.instance().path,raw,self.series_last,params)
+        elif resume and case.zone_scopes():
+            session,restart=zone_restart.continuation(session,Project.instance().path,raw,self.zone_last)
+            w.appendConsole(f'Continue from {self.zone_last[0].name} · {len(restart)} zones\n')
         elif resume:
             if not self.last or not self.last.is_file():
                 raise ValueError('No completed steady restart in this project session.')
-            if case.zone_scopes() or case.get('TIME_DOMAIN').value:
-                raise ValueError('For time-dependent or multizone restarts, specify exact filenames in Solver package.')
             import hashlib
             if raw is None or self.last_mesh_hash!=digest_of(raw):
                 raise ValueError('Continue requires the same loaded mesh.')
@@ -421,10 +460,8 @@ class Job:
             if document:
                 input_folder.note(w,case)
             files=freeze(session,Project.instance().path,source,raw,restart,**params)
-        before=dict(zone_last=self.zone_last,series_last=self.series_last,volume_last=self.volume_last,
+        before=dict(zone_last=self.zone_last,series_last=self.series_last,volume_last=self.volume_last,time_last=self.time_last,
                     checkpoint_problem=self.checkpoint_problem),self._review and self._unreviewed
-        from . import run_result_card
-        self.previous=run_result_card.latest(self)
         self.other_last=None
         self._review=None
         self.recovered_console=None
@@ -444,16 +481,22 @@ class Job:
         self.zone_last=None
         self.series_last=None
         self.volume_last=None
+        self.time_last=None
         self.folder=None
         self.limits=[]
         self._time_reports={}
+        self.saved_stop=False
         self.wall_reports={}
         self.started=datetime.now().isoformat(timespec='seconds')
+        self.clock,self.clock_end=time.monotonic(),None
         self.cancel=False
         self.code=None
         self.tail.clear()
         from .run_page import kind
-        self.progress=Progress(kind(case))
+        counter,target=speed_counter(case)
+        if files.report['mode'] not in ('direct','adjoint'):
+            target=None                     # a check or an optimization has no one iteration count
+        self.progress=Progress(kind(case),counter,target)
         self.optimizer={}
         from . import desktop_residuals
         desktop_residuals.clear(self.window)
@@ -564,6 +607,12 @@ class Job:
             if 'continuation' in files.report:
                 info=files.report['continuation']
                 self.log(f"Continue at RESTART_ITER={info['restart_iter']} from {info['source']}.")
+            if 'zone_continuation' in files.report:
+                info=files.report['zone_continuation']
+                self.log(f"Continue at RESTART_ITER={info['restart_iter']} from {info['source']}.")
+            if files.report.get('step_save'):
+                from .step_save import note
+                self.log(note(files.report))
             if files.report.get('added_outputs'):
                 self.log('Force coefficients of the monitored boundaries are written to the history of this run.')
             for warning in files.report['warnings']:
@@ -655,14 +704,34 @@ class Job:
                 self.log('Optimizer · '+self.optimizer['termination'])
             if self.limits:
                 self.log('Iteration limit reached · '+', '.join(self.limits)+'. Convergence was not established.')
+            # A steady run writes its files when it is stopped. They hold the last iteration, so they are its result.
+            self.saved_stop=bool(stopped and files.report.get('mode')=='direct' and not files.report.get('time_domain')
+                                 and record.get('versions')==['8.6.0']
+                                 and await asyncio.to_thread(run_discovery.saved_on_stop,self.folder))
+            # A run in time goes on from the last steps that SU2 had written.
+            steps=None
+            if (stopped and files.report.get('mode')=='direct' and files.report.get('time_domain')
+                    and 'checkpoint_spec' in files.report):
+                try:
+                    steps=await asyncio.to_thread(transient_restart.seal,self.folder,files.report,True)
+                    self.saved_stop=True
+                except (ValueError,OSError) as exc:
+                    self.log(f'This run cannot be continued. {exc}')
+            elif stopped and files.report.get('zone_steps'):
+                from .zone_restart import stopped_whole
+                steps=await asyncio.to_thread(stopped_whole,self.folder,files.report)
+                self.saved_stop=steps is not None
             if stopped:
                 self.phase='Cancelled'
                 from .run_page import stopped_by_you
-                self.log(stopped_by_you(self))
-            elif self.code or record.get('exit_code')!=0:
+                self.log(stopped_by_you(self,steps))
+            if stopped and not self.saved_stop:
+                pass
+            elif not stopped and (self.code or record.get('exit_code')!=0):
                 self.phase='Interrupted' if run_discovery.interrupted(record) else 'Failed'
             else:
-                self.phase='Finished'
+                if not stopped:
+                    self.phase='Finished'
                 if '8.6.0' not in record.get('versions',[]):
                     self.log('The solver did not report a verified version.')
                 if files.report.get('mesh_output'):
@@ -671,6 +740,8 @@ class Job:
                         if (self.folder/name).is_file()]
                 if tables:
                     self.log('Available sensitivity tables · '+', '.join(tables)+'. Open them in Run tables.')
+                if files.report.get('mode')=='direct' and files.report.get('zone_steps'):
+                    self.time_last=(self.folder,files.report,None)
                 result=result_file(self.folder,files.report)
                 if 'restart_output' in files.report or 'motion_series' in files.report:
                     self.last=None
@@ -690,7 +761,7 @@ class Job:
                         self.series_last=(self.folder,files.report,frames)
                         self.log(f'Available time series · {len(frames)} frames')
                         self._announce(files.report,frames)
-                        if 'checkpoint_spec' in files.report:
+                        if 'checkpoint_spec' in files.report and not stopped:
                             try:
                                 await asyncio.to_thread(transient_restart.seal,self.folder,files.report)
                                 self.log('Verified transient checkpoint. Increase TIME_ITER to continue.')
@@ -753,7 +824,7 @@ class Job:
                     self.code=await asyncio.to_thread(self.process.wait)
                     self.process=None
         finally:
-            if before and (self.phase!='Finished' or (self.files.report['mode']!='direct'
+            if before and ((self.phase!='Finished' and not self.saved_stop) or (self.files.report['mode']!='direct'
                                                       and not (self.zone_last or self.series_last or self.volume_last))):
                 results,unreviewed=before               # a check, a deformation or a failed run brings no new result
                 vars(self).update(results)
@@ -1300,6 +1371,10 @@ def install(cls):
     update=page._updateStatus
     def status(self,value):
         job=getattr(app.window,'su2_job',None)
+        document=getattr(app.window,'su2_document',None)
+        transient=bool(document and document.session.case.get('TIME_DOMAIN').value)
+        # A steady run has iterations and no time.
+        self._ui.continueFromLatest.setText('Continue From Latest Time' if transient else 'Continue From Last Result')
         if not job:
             return update(self,value)
         update(self,SolverStatus.RUNNING if job.active else value)
@@ -1319,21 +1394,29 @@ def install(cls):
                 from . import check_list
                 self._ui.generateAndRun.setToolTip(check_list.first_error(job.window) or self._ui.generateAndRun.toolTip())
             checkpoint,problem=transient_restart.checkpoint_hint(job.series_last)
-            document=getattr(job.window,'su2_document',None)
-            transient=bool(document and document.session.case.get('TIME_DOMAIN').value)
-            # A steady run has iterations and no time.
-            self._ui.continueFromLatest.setText('Continue From Latest Time' if transient else 'Continue From Last Result')
-            if job.last and not transient:
+            zones=bool(document and document.session.case.zone_scopes())
+            saved=None
+            from . import zone_restart
+            steps=zone_restart.last_run(job,document.session.case) if document and transient else None
+            if steps:
+                saved,problem=zone_restart.time_hint(document.session.case,steps)
+            elif zones:
+                saved,problem=(None,'') if transient else zone_restart.hint(document.session.case,job.zone_last)
+            elif job.last and not transient:
                 problem=''
-            if transient and job.series_last and 'motion_series' in job.series_last[1]:
-                problem='Moving volumes are for Results. Continue requires a verified fixed-mesh checkpoint.'
-            if job.volume_last or (job.series_last and volume_only(job.series_last[1])):
+            if not (zones or steps) and job.volume_last or (not steps and job.series_last and volume_only(job.series_last[1])):
                 problem='Visualization files contain Results. Continue requires a solver restart.'
-            self._ui.continueFromLatest.setEnabled(bool(checkpoint if transient else job.last) and not problem)
-            if transient:
+            self._ui.continueFromLatest.setEnabled(bool(saved if zones or steps else checkpoint if transient else job.last) and not problem)
+            if steps or zones and transient:
+                text=problem or (f'Increase TIME_ITER above {saved} to continue'+(' every zone.' if zones else '.') if saved
+                                 else 'No saved run in time with zones is available.')
+            elif transient:
                 text=job.checkpoint_problem or problem or (
                     f"Increase TIME_ITER above {checkpoint['steps']} to continue the verified flow run."
                     if checkpoint else 'No verified checkpoint of a time-dependent run is available.')
+            elif zones:
+                text=problem or ('Continue every zone from its last saved file.' if saved
+                                 else 'No saved run with zones in this session.')
             else:
                 text=problem or ('Continue from the last steady restart in this session.' if job.last
                                  else 'No completed steady restart in this session.')

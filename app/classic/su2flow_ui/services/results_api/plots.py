@@ -137,7 +137,7 @@ X_AXES = {
     ('wall', 'theta'): ('theta', 'Angle from the start point [°]', _ONE),
     ('wall', 's'): ('s', 'Wetted length s [m]', _M),
     ('wall', 'sL'): ('sL', 's / wetted length L [–]', _ONE),
-    ('wall', 'x'): ('x', 'x [m]', _M), ('wall', 'xc'): ('xc', 'x / chord (diameter) [–]', _ONE),
+    ('wall', 'x'): ('x', 'x [m]', _M), ('wall', 'xc'): ('xc', 'x / chord [–]', _ONE),
     ('time', ''): ('Time', 'Time [s]', _S),
     ('fft', 'hz'): ('f (Hz)', 'Frequency [Hz]', (0, 0, -1, 0, 0, 0, 0)),
     ('fft', 'period'): ('T (s)', 'Period [s]', _S),

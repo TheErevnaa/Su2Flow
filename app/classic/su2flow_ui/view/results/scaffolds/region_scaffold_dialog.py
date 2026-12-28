@@ -11,6 +11,7 @@ from PySide6.QtGui import QDoubleValidator, QRegularExpressionValidator
 from PySide6.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QLineEdit, QPushButton,
                                QWidget)
 
+from su2flow import surface_units
 from widgets.async_message_box import AsyncMessageBox
 
 from su2flow_ui.base.scaffold.region_scaffold import RegionScaffold
@@ -39,7 +40,7 @@ class RegionScaffoldDialog(QDialog):
         self._method.setCurrentIndex(max(0, self._method.findData(region.method)))
         form.addRow(self.tr('Method'), self._method)
 
-        self._expression = QLineEdit(region.expression)
+        self._expression = QLineEdit(surface_units.expression(region.expression))
         self._expression.setObjectName('results.regionExpression')
         self._expression.setPlaceholderText('mag(Velocity) < 0.5')
         self._zone = QLineEdit(region.zoneName)
@@ -125,7 +126,8 @@ class RegionScaffoldDialog(QDialog):
     def _draft(self, name):
         return dataclasses.replace(
             self._region, name=name, method=self._method.currentData(),
-            expression=self._expression.text().strip(), zoneName=self._zone.text().strip(),
+            expression=surface_units.expression(self._expression.text().strip(), stored=True,
+                                                kept=self._region.expression), zoneName=self._zone.text().strip(),
             boxMinX=self._boxMin[0].text(), boxMinY=self._boxMin[1].text(), boxMinZ=self._boxMin[2].text(),
             boxMaxX=self._boxMax[0].text(), boxMaxY=self._boxMax[1].text(), boxMaxZ=self._boxMax[2].text())
 

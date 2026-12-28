@@ -70,9 +70,21 @@ def spanNormal(bounds) -> int:
     return 1 if dy > 1.001 * dz else 2
 
 
+def isPressure(field) -> bool:
+    """Whether a wall plot of ``field`` is drawn with negative values at the top (F221); no field: all of them."""
+    return not field or 'pressure' in field.lower()
+
+
+def followField(tab, field):
+    """Set "Negative values at the top" when the user goes from a pressure to another quantity, or back."""
+    old = tab._fields.text().split(',')[0].strip()
+    if isPressure(old) != isPressure(field):
+        tab._negativeUp.setChecked(isPressure(field))
+
+
 def startWall(tab, bounds):
     """The usual form of a pressure plot along a wing, for a new plot."""
     if bounds is not None:
         tab._normal.setCurrentIndex(tab._normal.findData(spanNormal(bounds)))
     tab._xAxis.setCurrentIndex(max(0, tab._xAxis.findData('xc')))
-    tab._negativeUp.setChecked(True)
+    tab._negativeUp.setChecked(isPressure(tab._fields.text().split(',')[0].strip()))

@@ -68,6 +68,15 @@ def themeColours(theme: str = 'light') -> dict:
     return {key: colours.get(key, value) for key, value in fallback.items()}
 
 
+def gridLines(ax, on: bool) -> None:
+    """The grid of ``ax``. A log axis shorter than a decade has no major tick (F225), so it gets
+    the grid at its minor ticks too."""
+    ax.grid(on)
+    for axis, scale in (('x', ax.get_xscale()), ('y', ax.get_yscale())):
+        if on and scale == 'log':
+            ax.grid(True, which='minor', axis=axis)
+
+
 def styleMplAxes(ax, theme: str = 'light') -> None:
     """Axis, tick, grid and legend colours of a matplotlib ``ax`` from ``theme``'s
     chart tokens (figures are drawn on white paper, hence the light default)."""

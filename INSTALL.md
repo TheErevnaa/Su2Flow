@@ -35,13 +35,21 @@ Setup checks the package files, creates the private folder `.venv`, installs the
 
 ## 3. Prepare SU2
 
-SU2Flow accepts SU2 8.6.0 only. The SU2 project offers source code and Linux programs on https://su2code.github.io/download.html. That page says that its ready-made programs cannot run the discrete adjoint. For adjoint and optimization build SU2 yourself with `-Denable-autodiff=true`. Formulas at boundaries and other Python drivers need the Python module of SU2, option `-Denable-pywrapper=true`. For several processes you need a build with MPI.
+SU2Flow accepts SU2 8.6.0 only. The SU2 project offers source code and Linux programs on https://su2code.github.io/download.html. That page says that its ready-made programs cannot run the discrete adjoint. For adjoint and optimization build SU2 yourself with `-Denable-autodiff=true`. Formulas at boundaries and other Python drivers need the Python module of SU2, option `-Denable-pywrapper=true`. For several processes you need a build with MPI (see **Several processes** below).
 
 SU2Flow looks for `SU2_CFD` in this order:
 
 1. The folder in the variable `SU2FLOW_WSL_RUN` on Windows or `SU2_RUN` on Linux.
 2. The Linux path. WSL starts the solver directly, so changes in `.bashrc` may not count.
 3. `~/su2_v8.6.0/install/bin`.
+
+**Several processes.** A build without MPI runs on one core only. Keep it for runs on one core and put a build with MPI beside it. Runs with two or more processes then use `~/su2_v8.6.0/install-mpi/bin`, while no folder is chosen and `install` has no MPI. In the Linux system you need Open MPI (`mpirun`) and a compiler. In the folder with the SU2 8.6.0 sources:
+
+    cd ~/su2_v8.6.0/src
+    python3 ./meson.py setup build-mpi --buildtype=release --prefix=$HOME/su2_v8.6.0/install-mpi -Dwith-mpi=enabled -Dwith-omp=false -Denable-autodiff=true
+    ./ninja -C build-mpi install
+
+Set the number of processes under **Parallel, Environment**. **Apply** checks that SU2 has MPI, that `mpirun` is there and that the processor has enough cores.
 
 **Windows.** Set the distribution name and the Linux folder with `SU2_CFD`. The first command lists the names. The default is `Ubuntu-22.04`.
 

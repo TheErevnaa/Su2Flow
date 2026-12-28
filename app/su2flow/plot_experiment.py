@@ -131,8 +131,12 @@ def _run_table(window, name):
     if not run or Path(run).resolve().parent != base or base.resolve() != base:
         raise ValueError("Select a saved run from the open project.")
     if not isinstance(name, str) or name not in csv_tables(run):
-        raise ValueError("Select a CSV listed in the current run.")
-    return read(run, name)
+        raise ValueError("Select a CSV listed in the current run. Load a data file of your own in the window: "
+                         "Results > Plots, Compare with, Experiment.")
+    try:
+        return read(run, name)
+    except ValueError as exc:
+        raise ValueError(f"{name}: {exc}") from exc
 
 
 def commands(window):

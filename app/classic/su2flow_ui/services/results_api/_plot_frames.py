@@ -265,6 +265,7 @@ def wall_frame(poly, patch, normalAxis, origin, start, direction, xAxis, wanted=
         best = chains[0]
     pts = vtk_to_numpy(out.GetPoints().GetData())[best]
     ordered, cols = plot_paths.wallPath(pts, normalAxis, start, direction)
+    plot_paths.checkWallAxis(cols, xAxis)
     src = vtk_to_numpy(out.GetPoints().GetData())[best]
     nearest = [int(np.argmin(np.linalg.norm(src - p, axis=1))) for p in ordered]
     pd_ = out.GetPointData()
@@ -472,7 +473,7 @@ def build_figure(data: pd.DataFrame, spec):
         ax.set_ylabel(_pc.autoYLabel(data, extra))   # R5-PLOT-03: never an untitled Y axis
     if extra.get('logY'):
         ax.set_yscale('log')
-    ax.grid(bool(extra.get('grid', True)))
+    chart_palette.gridLines(ax, bool(extra.get('grid', True)))
     where = _pc.legendWhere(extra.get('legendLoc', 'inside'), len(data.columns))
     if spec.legend and where != 'off' and (len(data.columns) or extra.get('overlays')):
         if where == 'outside':

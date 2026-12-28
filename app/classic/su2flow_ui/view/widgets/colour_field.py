@@ -27,6 +27,7 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QColorDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPushButton, QToolButton, QVBoxLayout, QWidget)
 import logging
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 logger = logging.getLogger(__name__)
 
@@ -337,7 +338,7 @@ def openPalette(anchor: QWidget, current, callback: Callable[[QColor], None],
     popup.adjustSize()
     below = anchor.mapToGlobal(QPoint(0, anchor.height()))
     try:
-        screen = anchor.screen().availableGeometry()
+        screen = screenOf(anchor).availableGeometry()
         x = max(screen.left(), min(below.x(), screen.right() - popup.width()))
         y = below.y()
         if y + popup.height() > screen.bottom():

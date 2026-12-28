@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""The CPU and RAM meters at the right end of the title bar (ported from
+"""The CPU, core and RAM meters at the right end of the title bar (ported from
 FoamMesh's ``view/main_window/resource_meters.py``, 2026-12-19).
 
-One small widget draws both. What they measure is
+One small widget draws them. "Cores 8/32" is the processor load as whole cores. What they measure is
 :mod:`su2flow_core.resource_meter`'s: WSL or this computer, whichever the
 solver runs in (Settings > Solver Environment), never both. They read every
 two seconds on a worker thread, and not at all while they are hidden or the
@@ -37,6 +37,18 @@ HEIGHT = 24
 GAP = 6
 GAP_SECTION = 12
 _WIDEST = '100 %'
+
+
+def busy_cores(held) -> 'int | None':
+    """The processor load as a number of cores that work."""
+    if held is None or held.cpu is None or not held.cores:
+        return None
+    return round(held.cpu * held.cores / 100.0)
+
+
+def _cores(held) -> str:
+    busy = busy_cores(held)
+    return '–' if busy is None else '{0}/{1}'.format(busy, held.cores)
 
 
 def _gib(value: int) -> str:
@@ -118,7 +130,7 @@ class ResourceMeters(QWidget):
             return self.tr('WSL not running')
         cpu = held.cpu if held is not None else None
         ram = held.ram if held is not None else None
-        return self.tr('CPU {0}  RAM {1}').format(_share(cpu), _share(ram))
+        return self.tr('CPU {0}  Cores {1}  RAM {2}').format(_share(cpu), _cores(held), _share(ram))
 
     def setLevel(self, level: int) -> None:
         """0: figures and bars. 1: the figures alone. 2: no room at all."""
@@ -169,6 +181,9 @@ class ResourceMeters(QWidget):
                                  'back is counted.').format(held.distribution)]
             lines.append(self.tr('CPU: {0} of {1} cores').format(
                 _share(held.cpu), held.cores))
+            busy = busy_cores(held)
+            if busy is not None:
+                lines.append(self.tr('Cores at work: {0} of {1}').format(busy, held.cores))
             lines.append(self.tr('RAM: {0} of {1}').format(
                 _gib(held.ram_used), _gib(held.ram_total)))
         lines.append(self.tr('SU2Flow itself: {0}').format(_gib(held.process)))
@@ -226,8 +241,11 @@ class ResourceMeters(QWidget):
 
     def show_reading(self, reading: Reading) -> None:
         self.refreshes += 1
+        width = self.sizeHint().width()
         self._reading = reading
         self._describe()
+        if self.sizeHint().width() != width:
+            self.updateGeometry()
         self.update()
 
     def timerActive(self) -> bool:
@@ -257,7 +275,12 @@ class ResourceMeters(QWidget):
     def widthAt(self, level: int) -> int:
         if level == 2:
             return 0
-        return 2 * self._cell(level == 0)[1] + GAP_SECTION
+        return 2 * self._cell(level == 0)[1] + self._coresWidth() + 2 * GAP_SECTION
+
+    def _coresWidth(self) -> int:
+        metrics = QFontMetrics(self.font())
+        digits = len(str(getattr(self._reading, 'cores', None) or 32))
+        return metrics.horizontalAdvance(self.tr('Cores')) + GAP + metrics.horizontalAdvance('0' * digits + '/' + '0' * digits)
 
     def sizeHint(self) -> QSize:
         return QSize(self.widthAt(self._level), HEIGHT)
@@ -280,9 +303,13 @@ class ResourceMeters(QWidget):
         height = self.height()
         ram = {'normal': None, 'amber': self._amber,
                'red': self._red}[self.state()]
+        painter.setPen(self._text)
+        cores = QRect(cell + GAP_SECTION, 0, self._coresWidth(), height)
+        painter.drawText(cores, middle | Qt.AlignmentFlag.AlignLeft, self.tr('Cores'))
+        painter.drawText(cores, middle | Qt.AlignmentFlag.AlignRight, _cores(held))
         for left, name, value, colour in (
                 (0, 'CPU', held.cpu if held else None, None),
-                (cell + GAP_SECTION, 'RAM', held.ram if held else None, ram)):
+                (cell + self._coresWidth() + 2 * GAP_SECTION, 'RAM', held.ram if held else None, ram)):
             painter.setPen(self._text)
             painter.drawText(QRect(left, 0, label, height), middle, name)
             x = left + label + GAP

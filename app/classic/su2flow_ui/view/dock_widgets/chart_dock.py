@@ -607,6 +607,11 @@ class _ResidualTable(QFrame):
 
     BACK = 20
 
+    def hasHeightForWidth(self):
+        """Its foot line wraps. The pane's scroll area then gave the whole chart view its preferred height,
+        taller than the pane, and cut off the iteration axis (F211)."""
+        return False
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName('shell.residuals.table')

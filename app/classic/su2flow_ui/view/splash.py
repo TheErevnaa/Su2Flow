@@ -24,6 +24,7 @@ from typing import Optional
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QRect, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication, QSplashScreen, QWidget
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 logger = logging.getLogger(__name__)
 
@@ -269,7 +270,7 @@ class _SplashScreen(QSplashScreen):
             if found is None:
                 return False
             area, screen = found
-            if screen is not None and self.screen() is not screen:
+            if screen is not None and screenOf(self) is not screen:
                 self.setScreen(screen)
             x, y = centredTopLeft((area.x(), area.y(), area.width(), area.height()),
                                   (self.width(), self.height()))

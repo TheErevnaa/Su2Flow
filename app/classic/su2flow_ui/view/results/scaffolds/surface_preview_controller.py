@@ -22,7 +22,9 @@ from vtkmodules.vtkInteractionWidgets import (
 from widgets.rendering.sphere_handles import SphereHandles
 from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper
 
+from su2flow import surface_units
 from su2flow_ui.services.results.viewport_service import ResultsViewportService
+from su2flow_ui.volume_ops._section import thickened
 from su2flow_ui.view.results.workspace.plane_manipulator import PlaneManipulator
 
 logger = logging.getLogger(__name__)
@@ -48,6 +50,8 @@ def boundedPlanePolygon(origin, normal, box) -> vtkPolyData:
     """The plane (origin, normal) clipped to the axis-aligned ``box``
     (xmin, xmax, ymin, ymax, zmin, zmax): what PlaneScaffold.getDataSet keeps
     of a bounded cut.  Cutting the box as one voxel yields that polygon."""
+    lo, hi = thickened(box[::2], box[1::2], max(b - a for a, b in zip(box[::2], box[1::2])))
+    box = [v for pair in zip(lo, hi) for v in pair]
     voxel = vtkImageData()
     voxel.SetDimensions(2, 2, 2)
     voxel.SetOrigin(box[0], box[2], box[4])
@@ -256,7 +260,7 @@ class SurfacePreviewController(QObject):
 
     def _planeBox(self):
         """(xmin, xmax, ymin, ymax, zmin, zmax) when the dialog's plane is
-        bounded and its box parses with min < max on every axis, else None."""
+        bounded and its box parses with min <= max on every axis, else None."""
         bounded = getattr(self._dialog, '_bounded', None)
         if bounded is None or not bounded.isChecked():
             return None
@@ -266,7 +270,7 @@ class SurfacePreviewController(QObject):
         except (AttributeError, ValueError):
             return None
         if len(lo) != 3 or len(hi) != 3 or not all(
-                math.isfinite(a) and math.isfinite(b) and a < b for a, b in zip(lo, hi)):
+                math.isfinite(a) and math.isfinite(b) and a <= b for a, b in zip(lo, hi)):
             return None
         return (lo[0], hi[0], lo[1], hi[1], lo[2], hi[2])
 
@@ -489,6 +493,7 @@ class SurfacePreviewController(QObject):
                     return
             except ValueError:
                 return
+        draft = surface_units.record(draft, stored=True, kept=self._scaffold)   # typed in the legend's units
         self._generation += 1
         generation = self._generation
         if self._task is not None and not self._task.done():

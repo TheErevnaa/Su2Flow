@@ -1124,7 +1124,9 @@ class VisualReportView(RenderingView):
         drawn = effectiveRange(self._graphic) if on else None
         if drawn is not None and drawn[0] <= 0:
             from su2flow_ui.view.results.graphics import results_notice
-            results_notice.tell(self.tr('Log scale needs a range above 0. The legend stays linear.'))
+            note = self.tr('Log scale needs a range above 0. The legend stays linear.')
+            results_notice.tell(note)
+            return note
 
     def _openLightsDialog(self):
         """Lights dialog (P4 GFX-17/18 scene lights); defined here, not rebound at the module tail."""
@@ -1538,11 +1540,16 @@ class VisualReportView(RenderingView):
         reads on the background behind it (light or dark theme, or a BG
         preset).  A few property sets per legend; nothing scales with the mesh."""
         try:
-            from su2flow_ui.base.render.colormap_options import TEXT_COLOR
-            colour = legend_layout.textColourFor(self._view.renderer().GetBackground())
+            from su2flow_ui.base.render.colormap_options import BACKGROUND, TEXT_COLOR
+            paper = self._view.renderer().GetBackground()
+            colour = legend_layout.textColourFor(paper)
             if colour is None:
                 return
             for actor, options in self._legendBars():
+                # F255: the plate under a legend on the model keeps the colour of the background;
+                # a new background otherwise left the old plate, and the end numbers reach past it
+                if BACKGROUND not in options and actor.GetDrawBackground():
+                    actor.GetBackgroundProperty().SetColor(*paper)
                 if TEXT_COLOR in options:
                     continue
                 for prop in (actor.GetTitleTextProperty(), actor.GetLabelTextProperty()):
@@ -3089,10 +3096,27 @@ VisualReportView.restoreSceneItems = _p4RestoreAnySync
 # position; the view itself shows only the mesh and a 0 .. 1 legend for it. Checked after
 # the controls are built, a scaffold is updated, the report is updated and an item is added.
 # Appended so no register-cited line moves.
+def _dropMeshField(view, window, graphic) -> None:
+    """A field drawn on the mesh (results.show_field) goes, with its legend, once a new graphic is drawn over it.
+
+    Only the first drawing of a graphic that was just made counts. Scenes, pictures and a changed time draw the
+    graphics again and keep the field."""
+    from su2flow_ui.base.graphic import graphics_db
+    if not view._controls or graphic.uuid not in graphics_db.JUST_MADE:
+        return
+    graphics_db.JUST_MADE.discard(graphic.uuid)
+    field = getattr(window, 'su2_props', None)
+    if field and view._view.renderer().HasViewProp(field[0]):
+        import su2_results
+        su2_results.show_field(window)
+
+
 def _tellEmptyPlaneCuts(self) -> None:
     graphic = getattr(self, '_graphic', None)
     if graphic is None:
         return
+    from su2flow_ui.app import app
+    _dropMeshField(self, app.window, graphic)
     from su2flow_ui.view.results.graphics import finite_notice
     finite_notice.tell(self)
     try:

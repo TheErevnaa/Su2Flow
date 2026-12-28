@@ -31,7 +31,9 @@ from su2flow_ui.base.render import unsteady_pathlines
 from su2flow_ui.base.render import vector_projection, vector_volume
 from su2flow_ui.volume_ops import flow_ops
 from su2flow_ui.base.render.animation import PulseAnimator
+from su2flow_ui.base.constants import FieldType
 from su2flow_ui.base.field import Field
+from su2flow_ui.core_utils import util
 from su2flow_ui.core_utils import tasks
 from su2flow_ui.base.graphic.display_item import DisplayItem
 from su2flow_ui.base.scaffold.scaffolds_db import ScaffoldsDB
@@ -1084,6 +1086,7 @@ class DisplayControl(QTreeWidgetItem):
                 self._streamMapper.SetScalarModeToUsePointFieldData()
                 self._useGraphicLutForStream(self._streamMapper)
                 self._streamMapper.SelectColorArray(getSolverFieldName(self._graphic.field))
+            self._takeStreamRange(lines if traced is not None else None)
 
             if self._streamMapper.GetNumberOfInputConnections(0):   # unsteady: none yet
                 self._streamMapper.Update()
@@ -2049,6 +2052,21 @@ class DisplayControl(QTreeWidgetItem):
         self._syncVectorLutWithGraphicLut()
         mapper.SetLookupTable(lut)
         mapper.UseLookupTableScalarRangeOff()
+
+    def _takeStreamRange(self, lines):
+        """Keep the range of the field along the traced lines and fit the automatic colour range to it."""
+        graphic, item = self._graphic, self._displayItem
+        if lines is not None and lines.GetNumberOfPoints():
+            field, component = graphic.field, graphic.fieldComponent
+            found = (util.getVectorRange(lines, field, component, True) if field.type == FieldType.VECTOR
+                     else util.getScalarRange(lines, field, True))
+            item.tracedRange = ((field.codeName, component), found) if found[0] <= found[1] else None
+        if graphic.useCustomRange or getattr(item, 'tracedRange', None) is None:
+            return
+        graphic.rangeMin, graphic.rangeMax = graphic.getValueRange(graphic.useNodeValues,
+                                                                   graphic.relevantScaffoldsOnly)
+        if self._lookupTable is not None:
+            self._lookupTable.SetTableRange(graphic.rangeMin, graphic.rangeMax)
 
     def _useGraphicLutForStream(self, mapper):
         """GFX-FU-036: field mode colours through the shared graphic LUT."""

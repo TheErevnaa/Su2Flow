@@ -231,8 +231,9 @@ def _experiment(ctx, values):
 # ------------------------------------------------------------------ the table
 _TEXT = dict(type='string')
 _CANCELLED = dict(type='object', required=['requested', 'status'], description=(
-    'requested is true when the stop was requested. status is the answer of run.status.'),
-    properties=dict(requested=dict(type='boolean'), status=dict(type='object')))
+    'requested is true when the stop was requested. Else reason says why not. status is the answer of run.status.'),
+    properties=dict(requested=dict(type='boolean'), reason=dict(type=['string', 'null']),
+                    status=dict(type='object')))
 _CONFIRM_STOP = ('confirm', 'Set true to stop the active SU2 job. Files already written are kept.')
 _ID = ('report_id', 'Report UUID from results.reports.list.')
 _PLOT_TABLE = ('path', 'Name of a two-column CSV listed by run.tables for the current SU2 run. '
@@ -409,7 +410,8 @@ REASONS = {
     ('docks.viewer.export', 'path'): RETURNED,
     ('results.cell_selections.export_cells', 'path'): RETURNED,
     ('results.cell_selections.export_quantities', 'path'): RETURNED,
-    ('viewport.snapshot', 'path'): RETURNED,
+    ('viewport.snapshot', 'path'): 'SU2Flow names the file itself and returns its path. Omit path; copy_to '
+                                   'copies the picture inside the project.',
     ('fields.set', 'values'): 'Set one option with key and value, or several with fields.apply.',
     ('workspace.plot_editor.new', 'kind'): 'Create the plot, then set its type with workspace.plot_editor.control.trigger.',
     ('workspace.plot_editor.duplicate_current', 'kind'):

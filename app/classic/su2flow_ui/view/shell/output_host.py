@@ -28,10 +28,12 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, QTimer
 from PySide6.QtWidgets import QLayout, QPushButton, QSplitter, QWidget
 from PySide6QtAds import CDockWidget, DockWidgetArea
 
+from su2flow_ui.view.shell import chart_pop_out
 from su2flow_ui.view.shell.interfaces import (
     DOCK_CARDS, DOCK_CONSOLE, DOCK_MESH, OUT_MODES, OUT_PLACES,
     OUTPUT_DOCK_NAMES, Regions,
 )
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 logger = logging.getLogger(__name__)
 
@@ -807,6 +809,7 @@ class OutputHostImpl(QObject):
                                          cards=self._cards,
                                          closeOthers=self._closeOthers)
             self._adoptFloating((self._lastBuilt or {}).get('floating'))
+            self._retireFloating((self._lastBuilt or {}).get('floating'))
             self._watchFloating()
             self._watchPaneSplitter()
         finally:
@@ -875,6 +878,8 @@ class OutputHostImpl(QObject):
 
     def _inspectFloating(self, container: Any) -> None:
         try:
+            if container.property(chart_pop_out.PROPERTY):
+                return                      # one chart in its own window
             mine = set(map(id, self.docks()))
             if any(id(d) in mine for d in container.dockWidgets()):
                 self._adoptFloating(container)
@@ -897,8 +902,32 @@ class OutputHostImpl(QObject):
                 closer = _FloatCloser(self, container)
                 container._outputCloser = closer
                 container.installEventFilter(closer)
+                self.__dict__.setdefault('_floats', []).append(container)
         except Exception:  # noqa: BLE001
             logger.debug('floating Output not adopted', exc_info=True)
+
+    def _retireFloating(self, current: Any) -> None:
+        """A rebuild moves the docks out of the previous floating Output. ADS
+        left that window open and empty: it stayed where it was, over the
+        second column once the outline was opened again. Hide it."""
+        keep = []
+        for fl in self.__dict__.get('_floats', ()):
+            if fl is current:
+                keep.append(fl)
+                continue
+            try:
+                if any(not d.isClosed() for d in fl.dockWidgets()):
+                    keep.append(fl)      # a dock the user dragged out by hand
+                else:
+                    fl.hide()
+            except RuntimeError:         # ADS deleted it
+                pass
+        self._floats = keep
+
+    def rearrange(self) -> None:
+        """Place the docks again (a chart's own window was closed)."""
+        if not self._minimised and self._arrangement != 'classic':
+            self._rebuild()
 
     def _rebuild(self) -> None:
         self._pinned = None   # re-pinned by the next applyRegions
@@ -956,12 +985,38 @@ class OutputHostImpl(QObject):
             self._placePinned()
             if frame is not None:
                 frame.watchTitleBars()
-            if not fl.isVisible() and not all(d.isClosed() for d in fl.dockWidgets()):
-                fl.show()
+            self._showPinned()
+            QTimer.singleShot(0, self._showPinned)   # the layout change lifts the main window once more
         except RuntimeError:   # the container is gone
             self._pinned = None
         except Exception:  # noqa: BLE001
             logger.debug('floating Output not pinned', exc_info=True)
+
+    def _showPinned(self) -> None:
+        """Show the pinned Output just above the main window. A new window kind
+        gives it a new native window, which Windows put BEHIND its owner (the
+        console and the residuals were hidden until the next click). While the
+        main window is minimised it stays hidden, or it lay alone on the desktop."""
+        pinned = getattr(self, '_pinned', None)
+        if not pinned or self._minimised:
+            return
+        fl, host, _con = pinned
+        try:
+            win = host.window()
+            if win.isMinimized() or not win.isVisible():
+                if fl.isVisible():
+                    # hiding it closes its docks (ADS): keep which were open
+                    fl._openWhenShown = [d for d in fl.dockWidgets() if not d.isClosed()]
+                    fl.hide()
+                return
+            for d in fl.__dict__.pop('_openWhenShown', ()):
+                _toggleView(d, True)
+            if not fl.isVisible() and not all(d.isClosed() for d in fl.dockWidgets()):
+                fl.show()
+            if fl.isVisible():
+                _stackAbove(fl, win)
+        except RuntimeError:   # the container is gone
+            self._pinned = None
 
     def _placePinned(self) -> None:
         pinned = getattr(self, '_pinned', None)
@@ -969,6 +1024,8 @@ class OutputHostImpl(QObject):
             return
         fl, host, con = pinned
         try:
+            if host.window().isMinimized():
+                return                   # its place on the desktop means nothing now
             # a chart's minimum size must not push the panel out of a small window
             if fl.layout() is not None:
                 fl.layout().setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
@@ -1426,7 +1483,7 @@ class _FloatFrame(QObject):
     def _bounds(self) -> QRect:
         bounds = self._host._floatBounds()
         if bounds is None:
-            screen = self._window.screen()
+            screen = screenOf(self._window)
             bounds = screen.availableGeometry() if screen is not None else QRect(0, 0, 1 << 15, 1 << 15)
         return bounds
 
@@ -1525,6 +1582,10 @@ class _PinWatch(QObject):
         try:
             if event.type() in (QEvent.Type.Move, QEvent.Type.WindowStateChange):
                 self._host._placePinned()
+            if event.type() in (QEvent.Type.WindowStateChange, QEvent.Type.Show):
+                # after Windows gave the restored main window its place back
+                QTimer.singleShot(0, self._host._placePinned)
+                QTimer.singleShot(0, self._host._showPinned)
         except Exception:  # noqa: BLE001  a Qt virtual must not raise
             logger.debug('pinned Output not moved', exc_info=True)
         return False
@@ -1543,6 +1604,29 @@ def _roundWindowCorners(window: QWidget, rounded: bool = True) -> None:
             int(window.winId()), 33, ctypes.byref(pref), ctypes.sizeof(pref))  # DWMWA_WINDOW_CORNER_PREFERENCE
     except Exception:  # noqa: BLE001  older Windows: square corners
         logger.debug('window corners not rounded', exc_info=True)
+
+
+def _stackAbove(window: QWidget, owner: QWidget) -> None:
+    """Put `window` directly above `owner`, without the focus and without
+    lifting either over the windows of other programs."""
+    import sys
+    from PySide6.QtGui import QGuiApplication
+    if sys.platform != 'win32' or QGuiApplication.platformName() != 'windows':
+        window.raise_()
+        return
+    try:
+        import ctypes
+        user = ctypes.windll.user32
+        user.GetWindow.restype = ctypes.c_void_p
+        user.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        user.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_uint]
+        me = int(window.winId())
+        above = user.GetWindow(int(owner.winId()), 3)          # GW_HWNDPREV; None: the owner is the top one
+        if above != me:
+            # SWP_NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER
+            user.SetWindowPos(me, above, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200)
+    except Exception:  # noqa: BLE001
+        logger.debug('Output not stacked above the main window', exc_info=True)
 
 
 def _toggleView(dock: Any, visible: bool) -> None:

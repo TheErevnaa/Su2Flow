@@ -192,6 +192,10 @@ def preflight(window,mode='check',ranks=1,gradient=None,optimizer='SLSQP',extras
     from .desktop_transform import solver_mesh
     session=window.su2_document.session
     report=session.preflight(mode,ranks,gradient,optimizer,extras)
+    if isinstance(ranks,int) and ranks>1:
+        from . import solver_build
+        if solver_build.one_rank_only():       # the run would be refused at its start
+            report['errors'].append(solver_build.ONE_RANK)
     if su2_results.active(window) and combined(window.su2_raw_mesh):
         try:
             raw=solver_mesh(window,session.case)

@@ -59,7 +59,7 @@ def _inserted(old: str, new: str) -> str:
 class XyzBoxes(QWidget):
     """The three boxes of one "x, y, z" field (``carrier``)."""
 
-    def __init__(self, carrier: QLineEdit, unit=None, separator: str = ', '):
+    def __init__(self, carrier: QLineEdit, unit=None, separator: str = ', ', labels: bool = False):
         super().__init__(carrier.parentWidget())
         self.carrier, self._separator = carrier, separator
         self._busy, self._partner = False, None
@@ -73,6 +73,8 @@ class XyzBoxes(QWidget):
             box = QLineEdit(self)
             box.setPlaceholderText(axis)
             box.setMinimumWidth(44)
+            if labels:          # F261: the name of a box stays after a number is in it
+                layout.addWidget(QLabel(axis, self))
             layout.addWidget(box, 1)
             self.boxes.append(box)
             box.textChanged.connect(self._toCarrier)
@@ -438,9 +440,9 @@ class PointsTable(QWidget):
         self._toCarrier()
 
 
-def xyzBoxes(carrier: QLineEdit, unit=None, separator: str = ', ') -> XyzBoxes:
+def xyzBoxes(carrier: QLineEdit, unit=None, separator: str = ', ', labels: bool = False) -> XyzBoxes:
     """The boxes for ``carrier``; put the returned row where the field would be."""
-    return XyzBoxes(carrier, unit, separator)
+    return XyzBoxes(carrier, unit, separator, labels)
 
 
 def replaceField(carrier: QLineEdit, unit=None, separator: str = ', ', make=XyzBoxes, **options):

@@ -115,7 +115,7 @@ class Runner:
             if not any(inside(path, root) for root in (resolve(core.root), *self.allow_roots.roots())):
                 raise PathNotAllowed(name, value, 'the path is outside the folders the local API may use')
 
-    async def submit(self, bridge, op, params, timeout):
+    async def submit(self, bridge, op, params, timeout, show_seconds=None):
         """(envelope, accepted). A command that outlasts the wait goes on as a job."""
         core, refusal = await bridge.call(self._ready, op, timeout=timeout)
         if refusal:
@@ -123,7 +123,7 @@ class Runner:
         params = dict(params or {})
         try:
             self.check_paths(core, params)
-            jid, future = core.enqueue(op, params)
+            jid, future = core.enqueue(op, params, show_seconds)
         except Exception as exc:
             return failure(op, exc, params), False
         done, loop = asyncio.Event(), asyncio.get_running_loop()

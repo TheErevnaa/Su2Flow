@@ -135,8 +135,18 @@ def _single(folder, report, restart, case):
         if found and len(found) != len(rows):
             raise ValueError(f'{len(rows)-len(found)} of {len(rows)} saved times have no volume file.')
         if found:
-            return found if isinstance(restart, list) else found[0][1]
+            return _every_time(folder, report, ext, found) if isinstance(restart, list) else found[0][1]
     return None
+
+
+def _every_time(folder, report, ext, paired):
+    """Add the saved times that have a volume file and no restart file. SU2 saves them on their own schedule."""
+    from .motion_frames import discover
+    from .series import timeline
+    have = dict(paired)
+    more = [(time, path) for time, path in (discover(folder, report) if 'fixed_volumes' in report else [])
+            if time not in have and (path.name == 'Internal.vtu' if ext == '.vtm' else path.suffix == ext)]
+    return timeline(paired+more) if more else paired
 
 
 def _zones(folder, report, restart, case):
@@ -272,8 +282,12 @@ def _parts(window, restart, volume):
             name = f'zone{zone.zone_id}'
             yield name, mesh_tools.grid(mesh, zone.zone_id), zone, restart[name], volume[name]
         return
-    rows = zip(restart, volume) if isinstance(restart, list) else [((None, restart), (None, volume))]
-    for (time, a), (_, b) in rows:
+    if isinstance(restart, list):
+        saved = dict(volume)
+        rows = [(time, a, saved[time]) for time, a in restart]
+    else:
+        rows = [(None, restart, volume)]
+    for time, a, b in rows:
         yield '' if time is None else f'time {time} s', window.su2_base, mesh.zones[0], a, b
 
 
@@ -290,7 +304,8 @@ def choose(window, folder, report, restart, cancelled=None, say=None):
         receipts = getattr(volume, 'digests', None)
         if receipts is None:
             receipts = multiblock.checks(folder, report, flat(volume))
-        points, more, joined = 0, False, {}
+        points, more, joined, left = 0, False, {}, set()
+        extra = len(flat(volume)) - len(flat(restart))     # saved times without a restart file
         keep = TemporaryDirectory(prefix='su2flow-convert-', ignore_cleanup_errors=True)
         for place, base, zone, a, b in _parts(window, restart, volume):
             source_store.check_cancel(cancelled)
@@ -309,18 +324,22 @@ def choose(window, folder, report, restart, cancelled=None, say=None):
                 lacking = [k for k in _columns(first) if k not in _columns(data)]
                 if not problem and lacking and getattr(volume, 'digests', None) is not None:
                     problem = 'it does not hold ' + ', '.join(lacking) + '. Add SOLUTION to VOLUME_OUTPUT'
+                elif not problem and extra:     # every time shows the same fields
+                    left.update(lacking)
                 elif not problem and (copy := join(first, data, b, keep.name)):
                     joined[b] = copy
             if problem:
                 out.reason = f'{label(b)} is not shown{" for "+place if place else ""}: {problem}.'
                 return out
             points += base.GetNumberOfPoints()
-        if not more:
+        if not more and not extra:
             return out          # the restart shows the same fields
         if not out.current():
             out.reason = f'{label(volume)} is not shown: a file changed while the two were compared.'
             return out
-        return Choice(volume, True, points=points, marks=out.marks, joined=joined, keep=keep)
+        reason = (f'{", ".join(sorted(left))} is only in the restart files and is not shown. '
+                  'Add SOLUTION to VOLUME_OUTPUT.') if left else ''
+        return Choice(volume, True, reason=reason, points=points, marks=out.marks, joined=joined, keep=keep)
     except source_store.Cancelled:
         raise
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as exc:
@@ -336,6 +355,11 @@ def _solver(window, zone):
 def told(choice, folder, restart):
     """The console line after loading, or ''."""
     if choice.volume:
+        times, compared = len(flat(choice.files)), len(flat(restart))
+        if times > compared:
+            return (f'Showing {times} saved times of {folder.name} from the volume files. The values at the '
+                    f'{compared} times with a restart file equal these files. Continue still uses the restart. '
+                    f'{choice.reason}').rstrip()
         return (f'Showing {label(choice.files)} from {folder.name}. Its values at {choice.points:,} points equal '
                 f'{label(restart)}. Continue still uses the restart.')
     return f'Showing {label(restart)} from {folder.name}. {choice.reason}' if choice.reason else ''

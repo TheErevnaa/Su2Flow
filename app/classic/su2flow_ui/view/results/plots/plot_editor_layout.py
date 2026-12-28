@@ -200,6 +200,7 @@ def fillDefaults(editor) -> None:
         wall._patch.setCurrentIndex(-1)
         wall._patch.setEditText(names[0])
         wall._patch.blockSignals(False)
+        wall._also.refresh()        # the signals were off: "Also cut" must not offer the chosen boundary
     box = _patchBounds(wall._patch.currentText().strip()) or bounds
     if box is not None:
         centre = plot_builder.pointText([0.5 * (box[2 * i] + box[2 * i + 1]) for i in range(3)])
@@ -482,8 +483,11 @@ def clearMark(editor) -> None:
         label.setParent(None)
     if held is not None:
         try:
-            held[0].setStyleSheet(held[1])
             held[0].setProperty('invalid', False)
+            held[0].setStyleSheet(held[1])
+            held[0].style().unpolish(held[0])      # F223: without this the window went on drawing the red frame
+            held[0].style().polish(held[0])
+            held[0].update()
         except RuntimeError:        # a series row that was rebuilt
             pass
 

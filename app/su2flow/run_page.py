@@ -41,7 +41,7 @@ def kept(job):
     number = (job.progress.restart or (None, None))[1]
     if number is None:
         return f'Files that the solver has written stay. The last restart file is {saved[0]}.'
-    step = 'time step' if report.get('time_domain') else 'iteration'
+    step = 'time step' if report.get('time_domain') or report.get('zone_steps') else 'iteration'
     return f'Files that the solver has written stay. The last is from {step} {number}.'
 
 
@@ -60,10 +60,21 @@ def stop_said(job):
     return 'Stop requested. ' + stop_hint(job).removeprefix('Stops now. ')
 
 
-def stopped_by_you(job):
-    """The line after a wanted stop."""
+def stopped_by_you(job, steps=None):
+    """The line after a wanted stop. ``steps``: the time steps that a run in time keeps for Continue."""
+    if steps is not None:
+        refused = _report(job).get('zone_steps', {}).get('refused')
+        if refused:
+            return f'Stopped by you. SU2 has written its files up to time step {steps - 1}. The result can be shown. {refused}'
+        return (f'Stopped by you. SU2 has written its files up to time step {steps - 1}. The result can be shown, '
+                f'and Continue goes on with time step {steps}.')
     if _report(job).get('mode') != 'optimization':
-        return 'Stopped by you.'
+        if not getattr(job, 'saved_stop', False):
+            return 'Stopped by you.'
+        number = next(reversed(list(job.progress.iterations.values())), None)
+        return ('Stopped by you. SU2 saved its files at the last iteration'
+                + ('' if number is None else f' ({number})') + ('. The result can be shown.' if _report(job).get('time_domain')
+                   else '. The result can be shown and continued.'))
     try:
         lines = (Path(job.folder)/'history_project.csv').read_text(encoding='utf8', errors='replace').splitlines()
     except (OSError, TypeError):

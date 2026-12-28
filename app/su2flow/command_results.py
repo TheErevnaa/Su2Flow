@@ -126,7 +126,8 @@ _STATUS = ("{state:s, active:b, can_stop:b, exit_code:i|0, platform:s, started:*
            " mode:*, output:*, volume_output:*, available_restart:*, load_latest:*, continuation:*, discovery:[*],"
            " limits:*, wall_reports:*, boundary_check:*, console_attempt:*, transient_checkpoint:*,"
            " transient_checkpoint_problem:*, surface_output:*, heat_outputs:*, inlet_outputs:*, flow_outputs:*,"
-           " moving_geometry:b, zone_outputs:*, zone_frames:*, time_reports:*}")
+           " moving_geometry:b, zone_outputs:*, zone_frames:*, time_reports:*, elapsed_seconds:n|0,"
+           " iterations_per_second:n|0, speed_unit:s, seconds_left:n|0, speed_note:s|0}")
 
 FORMS = {
     # settings
@@ -141,7 +142,7 @@ FORMS = {
     "fields.set": _FIELD,
     "fields.unset": "0",
     "fields.apply": "i",
-    "plan.apply": "i",
+    "plan.apply": "i|{check:b, ok:b, steps:[{step:i, do:s|0, ok:b, error:s|0}], failed:[i], error:s|0}",
     "fields.components": "{key:s, scope:s, applicable:b, read_only:b, codec:s, editor?:s,"
                          " operation?:s, kind?:s, rows?:[*], components?:[*]}",
     "zones.list": "{*:*}",
@@ -167,7 +168,7 @@ FORMS = {
     "expressions.check": "{key:s, errors:[*], warnings:[*], outputs:[*]}",
     "monitors.pressure": "{changes:{*:*}, previous:{*:*}, warnings:[*]}",
     # runs
-    "run.cancel": "{requested:b, status:%s}" % _STATUS,
+    "run.cancel": "{requested:b, reason:s|0, status:%s}" % _STATUS,
     "run.tables": "[*]",
     "run.table": "{name:s, rows:i, offset:i, columns:{*:[*]}, *:*}",
     "run.stations": "{name:s, rows:i, columns:{*:[*]}, baseline?:s}",
@@ -239,7 +240,7 @@ FORMS = {
     "reports.case.schema": "{sections:[{key:s, title:s, group:s, description:s}], images:[{id:s, name:s}],"
                            " formats:[s], papers:[s]}",
     "reports.case.preview": "{title:s, subtitle:s, notes:s, sections:[{*:*}]}",
-    "reports.case.export": "{name:s, bytes:i, sections:i, images:i}",
+    "reports.case.export": "{name:s, path:s, bytes:i, sections:i, images:i, copy?:s}",
     "reports.quantity.catalogue": "[{kind:s, label:s, supported:b, reason:s}]",
     "reports.quantity.compute": _QUANTITY,
     "reports.quantity.compute_saved": _QUANTITY,
@@ -270,7 +271,7 @@ FORMS = {
     "images.settings": "{preset:s, values:{*:*}, schema:{*:*}, visible:[s]}",
     "images.recipe": "{*:*}",
     "images.replay": "{name:s, warnings:[*], recipe:{*:*}}",
-    "images.export": "{files:[s], warnings:[*]}",
+    "images.export": "{files:[s], paths:[s], warnings:[*]}",
     "workspace.animations.new": "{id:s, recipe:%s}" % _RECIPE,
     "workspace.animations.set": "{recipe:%s}" % _RECIPE,
     "workspace.animations.rename": "{name:s}",
@@ -294,7 +295,7 @@ FORMS = {
     "results.scenes.repeats.set": "{graphic_id:s, etag:s, settings:*}",
     "results.scenes.shot": "{action:s, id?:s, name?:s, dimensions?:[i], bytes?:i}",
     "results.scenes.montage": "{action:s, tiles:i, id?:s, name?:s, dimensions?:[i], bytes?:i}",
-    "results.scenes.export3d": "{format:s, id:s, name:s, kind:s, bytes:i}",
+    "results.scenes.export3d": "{format:s, id:s, name:s, path:s, kind:s, bytes:i}",
     "results.graphics.contour.select_snapshot": _SNAPSHOT,
     "results.graphics.flow.select_snapshot": _SNAPSHOT,
     "results.graphics.contour.snapshot_status": "{mode:s, source:s, eligible:b, reason:s|0, fields:[s],"
@@ -312,7 +313,7 @@ FORMS = {
     "results.scaffolds.sample": "{scaffold_id:s, kind:s, time:*, time_value:n|0, source:s, region:s, n_points:i,"
                                 " n_cells:i, n_polys:i, n_lines:i, n_verts:i, points:[[n]], valid_points:i|0,"
                                 " valid_mask:[b]|0, bounds:[n]|0, normals:[[n]]|0, area:n|0, length:n|0,"
-                                " fields:[{field:*, association:s, values:[*], dimensions:*}], empty:b, reason:s}",
+                                " fields:[{field:*, association:s, values:[*], dimensions:*, unit:s}], empty:b, reason:s}",
     "results.cell_selections.evaluate": "{id:s, time:s, time_value:n|0, region:s, status:s, reason:s,"
         " selected_count:i|0, scoped_count:i|0, selected_volume:n|0, scoped_volume:n|0, fraction:n|0,"
         " fraction_percent:n|0, mesh_signature:s, notes:[s], text:s, units:{*:*}, cell_ids:[i]|0}",
@@ -326,7 +327,7 @@ FORMS = {
     "workspace.tree.list": "{tree_visible:b, rows:[{category:s, key:s, parent:s|0, label:s, eye:s|0, selected:b,"
                            " hidden:b, expanded:b}]}",
     "workspace.tree.select": "{category:s, key:s}",
-    "viewport.snapshot": "{name:s, dimensions:[i], bytes:i, id:s, readable:b, sha256:s}",
+    "viewport.snapshot": "{name:s, path:s, dimensions:[i], bytes:i, id:s, readable:b, sha256:s, copy?:s}",
     "viewport.snapshot.read": _DATA % ", id:s, mime:s",
     "viewport.inspect": "{kind:s, index:i, coordinates:[n], fields:[{name:s, association:s, components:[n|0]}]}",
     "viewport.surface_point": "{surface:[n], point:i, coordinates:[n], distance:n, field?:s, value?:n, csv_row?:i,"

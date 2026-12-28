@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from su2flow.box_need import box_need
+from su2flow_ui.view.widgets.screen_of import screenOf
 
 # Uniform maximum width for form-page content. Without a cap, widgetResizable stretches
 # every field to the full pane width, so forms look sparse and "extremely wide". Capping
@@ -604,7 +605,7 @@ NARROWER = 0.75                     # a window gives up this much of its width t
 
 def free_screen(widget):
     """The free part of the screen that shows ``widget``."""
-    screen = widget.screen() or QApplication.primaryScreen()
+    screen = screenOf(widget) or QApplication.primaryScreen()
     return screen.availableGeometry()
 
 

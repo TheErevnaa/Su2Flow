@@ -64,8 +64,11 @@ def mirror(source):
         timer.setSingleShot(True)
         timer.setInterval(350)
         def update():
+            from .page_footer import PageFooter
             focus=QApplication.focusWidget()
             for group in list(document.groups):
+                if isinstance(group,PageFooter):
+                    continue            # it knows the draft already, and its line may hold the answer of Apply
                 if (valid(group) and group is not document.su2_mirror_source and group.isVisible()
                         and not (focus is not None and group.isAncestorOf(focus))):
                     group.reload()

@@ -1,10 +1,10 @@
-# SU2Flow 1.0.2 release notes
+# SU2Flow 1.0.3 release notes
 
 SU2Flow is an independent window for SU2 8.6.0. It prepares, runs and reads SU2 cases on Windows with WSL and on Linux. The Linux desktop was tested in Ubuntu under WSL, not on a PC that runs Linux itself.
 
-Version of 28 December 2026. Two packages are on the Releases page of the repository: `SU2Flow-1.0.2.zip` for Windows and Linux, and `SU2Flow-1.0.2-windows.zip`, which starts with `SU2Flow.exe` and brings its own Python. They open .foammesh and .foamesh files. The source copy in the repository cannot.
+Version of 28 December 2026. Two packages are on the Releases page of the repository: `SU2Flow-1.0.3.zip` for Windows and Linux, and `SU2Flow-1.0.3-windows.zip`, which starts with `SU2Flow.exe` and brings its own Python. They open .foammesh and .foamesh files. The source copy in the repository cannot.
 
-Tests: 670 unit test files and 114 of 115 window checks passed on Windows. One check stops at a known small fault: the Dynamic Mesh settings window needs a little scrolling. No complete solver runs were repeated with this version. Runs with SU2 8.6.0 passed on earlier versions.
+Tests: 11,010 unit tests and 114 of 115 window checks passed on Windows. One check stops at a known small fault: the Dynamic Mesh settings window needs a little scrolling. Stop and Continue were tested with real SU2 8.6.0 runs under WSL.
 
 ## Read this first
 
@@ -34,6 +34,57 @@ Tests: 670 unit test files and 114 of 115 window checks passed on Windows. One c
 - **Check force reports.** With a sideslip angle, drag and lift had wrong directions. In older 3D reports the lift may point along y. Compute them again.
 - **Check fits from tables with commas.** A table with decimal commas or with several properties could be read wrongly.
 - **Check periodic pairs of cases in US units.** An earlier version could report a wrong pair as matched.
+
+## New in 1.0.3: Stop, Continue and several cores
+
+### Stop and Continue
+
+- **Stop keeps your work.** A steady run finishes the iteration and saves it. A run in time finishes the time step and saves it, also when files are written only every few steps. The result loads and **Continue** goes on from there.
+- **Continue works for more cases:** several zones, moving and deforming meshes, moving walls, structures in time, fluid-structure cases and aeroelastic surfaces (`AEROELASTIC`, also with `AEROELASTIC_RIGID_MOTION`, which SU2 treats in the same way).
+- SU2 does not save the pitch and plunge of an aeroelastic surface. SU2Flow finds them from the last four saved steps and gives them back to SU2.
+- If a run cannot go on, the button says why.
+
+### New checks before a run
+
+SU2 8.6.0 accepts the settings below but moves the mesh wrongly, or stops. SU2Flow now reports them before the start. Results of such cases from earlier versions are wrong, so please run them again with other settings.
+
+- `AEROELASTIC` together with `GRID_MOVEMENT= RIGID_MOTION`. In a test the mesh turned by 8 to 16 degrees instead of 0.4.
+- `DEFORM_MESH= YES` together with an `AEROELASTIC` or `EXTERNAL` surface. The wall moves too little or not at all.
+- `AEROELASTIC` in a case with several zones. SU2 always stops.
+
+### Several cores
+
+- SU2Flow uses an SU2 build with MPI when one is there, also when it lies beside the normal build in `install-mpi`.
+- **Parallel > Environment** checks the number of cores before it stores it and names what is missing.
+- The title bar shows how many cores work, for example **Cores 8/32**.
+
+### Changed controls
+
+- Removed: the button **Show Results** in the message after a run. The result now loads by itself. The message goes when you click in the view, and **Show Run** stays for a run that failed or was stopped.
+- New streamlines start as lines and no longer as ribbons.
+- In animations, **Camera** is now **Steps** for a section sweep and **Turns** for an orbit.
+- The clip panel opens at the top left of the view, where it covers no buttons.
+- Points and directions in the Surfaces editor have X, Y and Z before their boxes.
+
+### Repairs
+
+- The Output panel stays beside the second column, also after you minimize the window or fold the outline.
+- The console follows the run without a delay. The residual chart fits its pane.
+- A chart in its own window no longer closes the Output panel. Pressing Plot again no longer adds a second chart.
+- With scaled results, iso-surfaces, regions, probes and exports use the units of the legend.
+- The legend of streamlines covers the values along the lines, not only those at the start points.
+- A saved scene is exported with its own camera and time.
+- Films show the time, and a sweep without a section says what is missing.
+- All saved times of a run in time can be shown, not only those with a restart file.
+- The answer of **Apply** stays beside the button. A quick click could replace it.
+- Closing one dialog and opening another could end the program. This is repaired.
+
+### Known limits of Stop and Continue
+
+- A run whose output holds only restart files can go on, but the moving mesh cannot be shown. Add ParaView output.
+- Fluid-structure runs with the second-order time scheme differ by about 0.002 % after Continue, because SU2 does not read the older cell volumes.
+- A zone at rest beside a zone with `RIGID_MOTION` can differ by about 2 %. The check before the run says so.
+- Turbulent aeroelastic runs that do not settle can differ by up to 2 %, as much as the same run on 1 and on 4 cores.
 
 ## New in 1.0.2: repairs
 
@@ -628,7 +679,7 @@ Older projects still open. Saved particle items stay in the project. They are no
 - SU2Flow refuses AEROELASTIC_RIGID_MOTION, EXTERNAL_ROTATION, and RIGID_MOTION with a DG solver. SU2 8.6.0 does not apply their settings.
 - After you open a project again, Force Stop is offered only if SU2Flow can identify the process of the run. You lose the steps after the last restart file.
 - Binary Tecplot files need a TecIO library. It was tested only with a stand-in library.
-- Runs with several MPI processes were not tested. The SU2 build on the test computer has no MPI.
+- Runs with several MPI processes were tested in WSL on Windows, on up to 8 cores.
 - `SAVE_LIBROM` needs an SU2 build with libROM. Any other build stops at the first output.
 - The Linux desktop was tested under WSL only, not on a PC that runs Linux itself.
 - A boundary of clearly more than 5.8 million triangles can still stop the window for more than 0.25 s.
