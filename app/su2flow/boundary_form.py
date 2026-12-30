@@ -1,9 +1,10 @@
 """One marker, one SU2 boundary condition. Pure logic behind the Boundary Conditions page."""
 import math
 import re
-from core.su2model.objects.boundary import (ALIGNED,COMPANIONS,KINDS,KIND_BY_NAME,KIND_BY_KEY,
+from core.su2model.objects.boundary import (ALIGNED,COMPANIONS,
     KIND_COMPANIONS,PAIR_ROLES,WEAK_KINDS,ROLES as ROLE_KEYS,_companion_record)
-from . import formula_links
+from . import boundary_choices,formula_links,given_values
+from .boundary_choices import KINDS,KIND_BY_NAME,KIND_BY_KEY        # the labels of the window
 from .list_fields import ListDraft,columns
 
 ROLES=(('monitoring','Forces and heat flux'),('plotting','Surface output'),('analyze','Surface averages'))
@@ -14,7 +15,8 @@ INTERFACES=('cht_interface','fluid_interface')
 ALIGNED_KINDS=dict(inlet=('inc_inlet_type','INC_INLET_TYPE'),outlet=('inc_outlet_type','INC_OUTLET_TYPE'))
 # SU2 finds the roughness by marker name, so a CHT wall keeps it (CTurbSSTSolver, CTurbSASolver).
 # Wall functions stop SU2 on an incompressible CHT wall (CIncNSSolver.cpp:676), so they are not offered.
-KIND_COMPANIONS={**KIND_COMPANIONS,'cht_interface':('roughness',)}
+# CRadP1Solver.hpp 199: a slip wall reads its emissivity.
+KIND_COMPANIONS={**KIND_COMPANIONS,'euler_wall':('emissivity',),'cht_interface':('roughness',),'supersonic_inlet':('inlet_turbulent','inlet_species')}
 # CTurbSASolver.cpp:545 and CTurbSSTSolver.cpp:427. CNSSolver.cpp:833 and CIncNSSolver.cpp:797.
 READ_BY=dict(roughness=('RANS','INC_RANS'),wall_function=('NAVIER_STOKES','RANS','INC_NAVIER_STOKES','INC_RANS'))
 DISK=('bem_cg','bem_axis')
@@ -129,8 +131,7 @@ def caption(session,scope,marker):
         if scope!='master' and any(marker in map(str,pair) for pair in session.case.get('MARKER_ZONE_INTERFACE').value or ()):
             return 'Zone interface · Whole case'
         return 'No condition set'
-    kind=KIND_BY_NAME.get(values['kind'])
-    name=kind.label if kind else values['kind'].replace('_',' ').capitalize()
+    name=boundary_choices.label(session,scope,boundary_choices.choice_of(session,scope,marker,values))
     return name+(' · Whole case' if owner!=scope else '')
 
 
@@ -388,13 +389,14 @@ def partner_condition(session,scope,marker,kind,partner):
             continue
         if spec.partner:
             return f'{partner} is already joined to {fields["partner"]}. Change that pair first.',True
+        from .boundary_choices import FIXED,choice_of,label
         from .page_hints import short_values,values_of
+        choice=choice_of(session,place,partner,fields)
         try:
-            values=short_values(values_of(session,place,partner))
+            values='' if choice in FIXED else short_values(values_of(session,place,partner))
         except (ValueError,IndexError,KeyError,TypeError):
             values=''                       # an unfinished record keeps its name only
-        name=spec.label[0].lower()+spec.label[1:]
-        return f'{partner} is {"an" if name[0] in "aeiou" else "a"} {name}'+(f', {values}' if values else '')+'.',False
+        return f'{partner} has the condition {label(session,place,choice)}'+(f', {values}' if values else '')+'.',False
     return None
 
 
@@ -564,9 +566,10 @@ def free_partner(case,scope,marker,kind,partner):
         write(case,place,partner,None,keep=KIND_COMPANIONS.get(kind,()))
 
 
-def apply(session,scope,marker,kind,values=None,optional=None,roles=None,home=None,linked=False,settings=()):
+def apply(session,scope,marker,kind,values=None,optional=None,roles=None,home=None,linked=False,settings=(),given=()):
     """``home`` is the zone of a marker whose condition sits in Master: its outputs and optional records go there.
-    ``linked`` also lists an interface pair in MARKER_ZONE_INTERFACE. ``settings`` are (key, value) of the same undo step."""
+    ``linked`` also lists an interface pair in MARKER_ZONE_INTERFACE. ``settings`` are (key, value) of the same undo step, None removes the key.
+    ``given`` are (topic, inputs, result) of given_values.keep."""
     if kind is not None and kind not in KIND_BY_NAME and kind not in WEAK_KINDS:
         raise ValueError('Choose a boundary condition.')
     now=condition(session,scope,marker)[1] or {}
@@ -590,8 +593,13 @@ def apply(session,scope,marker,kind,values=None,optional=None,roles=None,home=No
     before=session.case
     def change(case):
         for name,value in settings:
-            session.write_field(case,name,value,scope,False)
+            if value is None:
+                case.unset(name,scope)
+            else:
+                session.write_field(case,name,value,scope,False)
         write_all(case)
+        for topic,inputs,result in given:
+            given_values.keep(case,scope,marker,topic,inputs,result)
         if linked and partner and kind in INTERFACES:
             link(case,marker,partner,now.get('partner') if now.get('kind') in INTERFACES else None)
     def write_all(case):
@@ -639,6 +647,14 @@ def copy_refusal(session,scope,source):
 
 
 def copy(session,scope,source,targets):
+    """The numbers of the source as they are. boundary_copy.copy works them out again for each target."""
+    targets,change=copier(session,scope,source,targets)
+    session.edit('copy boundary '+source,change)
+    return targets
+
+
+def copier(session,scope,source,targets,own=None):
+    """(targets, change of a case). ``own`` has for a target the values that differ from the source, see boundary_copy.Own."""
     owner,values=condition(session,scope,source)
     refused=copy_refusal(session,scope,source)
     if refused:
@@ -662,7 +678,7 @@ def copy(session,scope,source,targets):
     before=session.case
     def change(case):
         for target in targets:
-            write(case,owner,target,kind.name,record,optional)
+            other=(own or {}).get(target)
+            write(case,owner,target,kind.name,{**record,**(other.record if other else {})},{**optional,**(other.optional if other else {})})
         formula_links.follow(before,case)
-    session.edit('copy boundary '+source,change)
-    return targets
+    return targets,change

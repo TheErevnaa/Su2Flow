@@ -16,7 +16,7 @@ It prepares, runs and reads SU2 cases. On Windows SU2 runs inside WSL. On Linux 
 
 ## Start
 
-**Windows, without Python:** download `SU2Flow-1.0.3-windows.zip` from the
+**Windows, without Python:** download `SU2Flow-1.0.4-windows.zip` from the
 [Releases](https://github.com/TheErevnaa/Su2Flow/releases) page, extract it and start `SU2Flow.exe`.
 
 **From the source, Windows or Linux:** you need 64-bit Python 3.11. SU2 itself is never included.

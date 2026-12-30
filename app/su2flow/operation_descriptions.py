@@ -1059,8 +1059,10 @@ def _plain(text):
 def describe(operations, result_schemas, declared):
     """{operation: text}. declared holds the text of every command a route calls."""
     out = {}
+    from .boundary_panels import descriptions
+    parts = descriptions()
     for op in operations:
-        text = TEXT.get(op)
+        text = TEXT.get(op) or parts.get(op)
         if text is None:
             text = (result_schemas.get(op) or {}).get('description') or ''
             own = _plain('' if text.startswith('Result') else text)

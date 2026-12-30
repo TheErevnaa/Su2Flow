@@ -19,6 +19,7 @@ CHOICES = {
     "vector.sampling": ("stride", "uniform", "random", "volume"),
     "seed.type": ("scaffold", "point", "line", "circle", "planeGrid", "sphereCloud"),
     "stream.style": ("line", "ribbon", "tube"),
+    "stream.linePattern": ("solid", "dashed", "dotted"),
     "stream.integrator": ("rk2", "rk4", "rk45"),
     "stream.unsteady": ("steady", "pathlines", "streaklines"),
     "stream.colorMode": ("field", "tof", "seedId"),
@@ -31,6 +32,7 @@ COUNTS = {
     "vector.stride": (1, 1000000),
     "vector.randomSeed": (0, 2147483647),
     "stream.unsteady.steps": (1, 4096),
+    "stream.arrowSpacing": (1, 100000),
 }
 TRIPLES = {"clip.origin", "clip.normal", "vector.planeNormal", "seed.p1", "seed.p2", "seed.normal"}
 SWITCHES = {"clip.invert", "clip.crinkle", "clip.widget", "clip.cap", "ribbon.twist", "stream.arrows", "seed.preview", "vector.inPlane", "vector.tangential"}

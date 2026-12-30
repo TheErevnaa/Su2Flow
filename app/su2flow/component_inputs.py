@@ -3,8 +3,15 @@ import math
 import re
 from PySide6.QtCore import QTimer,Signal
 from PySide6.QtWidgets import QWidget,QGridLayout,QLineEdit,QLabel,QPushButton,QVBoxLayout,QHBoxLayout
-from .box_captions import BoxCaption
+from .box_captions import BoxCaption,word_width
 from .field_errors import mark,problem
+
+
+def shown_number(value):
+    """The text of a box. A number of the case is a float that also holds its text, and str() gives its Python form (F282)."""
+    if isinstance(value,float):
+        return format(float(value),'.15g')
+    return str(int(value)) if isinstance(value,int) and not isinstance(value,bool) else str(value)
 
 
 class Components(QWidget):
@@ -31,10 +38,11 @@ class Components(QWidget):
             box.setToolTip(label)
             box.setMinimumWidth(35)
             if i<len(values):
-                box.setText(str(values[i]))
+                box.setText(shown_number(values[i]))
             box.textChanged.connect(lambda _:self.changed.emit())
             self.fields.append(box)
             caption=BoxCaption(label,box)
+            caption.setMinimumWidth(word_width(caption))        # a longer name beside it takes no room from its longest word
             self.captions.append(caption)
             self.grid.addWidget(caption,0,i)
             self.grid.addWidget(box,1,i)
@@ -47,7 +55,7 @@ class Components(QWidget):
         if len(values)!=len(self.fields):
             raise ValueError('Incorrect component count.')
         for box,value in zip(self.fields,values):
-            box.setText(str(value))
+            box.setText(shown_number(value))
 
     def numbers(self):
         found=[self.problem(box) for box in self.fields]

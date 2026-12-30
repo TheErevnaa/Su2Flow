@@ -178,6 +178,10 @@ def prepare(session,mode='check',ranks=1,gradient=None,optimizer='SLSQP',extras=
                       'formula. The solver would run without the source. Enter the formula, or switch this off.'
                       for scope in case.scopes() if 'PYTHON_CUSTOM_SOURCE' in case.keys(scope)
                       and case.get('PYTHON_CUSTOM_SOURCE',scope).value is True)
+    if mode!='deformation':                     # SU2_DEF reads no boundary values
+        from .boundary_run_checks import checks
+        for level,text in checks(session):
+            (errors if level=='error' else warnings).append(text)
     files={}
     needs={}
     optional={}

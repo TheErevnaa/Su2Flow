@@ -10,10 +10,12 @@ from math import hypot, isfinite, tau
 import re
 
 from core.su2model.objects import boundary as tables
-from core.su2model.objects.boundary import (ALIGNED, COMPANIONS, KIND_BY_KEY, KIND_BY_NAME, MOVING, MOVING_UNITS, NOT_USED,
-                                            PAIR_ROLES, WEAK_KINDS)
-from . import boundary_form as form, contact_pairs, formula_links, motion_inputs
+from core.su2model.objects.boundary import (ALIGNED, COMPANIONS, MOVING, MOVING_UNITS, NOT_USED, PAIR_ROLES,
+                                            WEAK_KINDS)
+from .boundary_choices import FIXED, KIND_BY_KEY, KIND_BY_NAME, label as choice_label, real
+from . import boundary_form as form, boundary_panels, contact_pairs, formula_links, motion_inputs, wall_radiation
 from .config_rules import several_zones
+from .list_fields import API_NAMES
 from .original_commands_more import (FLAG, NAMES, NOTE, OBJECTS, boundary_scope, geometry, inspect, listing, loaded,
                                      mesh_file, mesh_info, offered, region_name, try_fields)
 from .setup_ops import CONFIRM, SCOPE, TEXT, check_marker, check_scope, confirmed, contract, markers, result, session_of
@@ -23,6 +25,8 @@ DIRECT = frozenset('''mesh.handoff.bodies mesh.handoff.datums mesh.handoff.offer
 mesh.import.status mesh.import.summary mesh.quality.last setup.materials.material_exists setup.rules.first_refusal
 setup.rules.positive_absolute_temperature'''.split())
 
+#: The values of a choice with fixed numbers, by the names of boundary.fields.get.
+FIXED_VALUES = {'adiabatic_wall': ('heat_flux',)}
 WALLS = ('euler_wall', 'isothermal_wall', 'heatflux_wall', 'heattransfer_wall', 'smoluchowski_maxwell', 'cht_interface')
 STRUCTURAL = ('clamped', 'normal_displacement', 'pressure', 'damper', 'load', 'displacement')
 RADIATING = ('isothermal_wall', 'heatflux_wall', 'farfield', 'inlet', 'outlet', 'euler_wall', 'fluid_interface',
@@ -96,7 +100,7 @@ def commit(session, view, label, formulas=False):
 
 # -------------------------------------------------------------- named values
 UNITS = sorted({u[s] for name, u in vars(tables).items() if name.startswith('U_') and isinstance(u, dict)
-                for s in ('si', 'us') if u.get(s)} | {'W', 'lbf*ft/s', 'lbm/s'}, key=len, reverse=True)
+                for s in ('si', 'us') if u.get(s)} | {'W', 'W/m', 'lbf*ft/s', 'lbf/s', 'lbm/s', 'rad'}, key=len, reverse=True)
 # The labels show m^2*K as m²·K.
 UNITS = sorted({*UNITS, *(u.replace('^2', '²').replace('^3', '³').replace('*', '·') for u in UNITS)}, key=len, reverse=True)
 
@@ -119,7 +123,8 @@ def described(cells):
     for label, kind, options in cells:
         text, unit = split_label(label)
         base = re.sub(r' X$| Y$| Z$', '', text)
-        rows.append(dict(name=slug(re.sub(r'\([^)]*\)', '', text)), full=slug(text), label=text, unit=unit, type=kind,
+        plain = re.sub(r'\([^)]*\)', '', text).strip()
+        rows.append(dict(name=API_NAMES.get(plain) or slug(plain), full=slug(text), label=text, unit=unit, type=kind,
                          choices=list(options), used=not base.startswith(NOT_USED)))
     names = [r['name'] for r in rows]
     for r in rows:
@@ -214,8 +219,8 @@ def public(rows, texts=()):
 
 # ---------------------------------------------------------------- conditions
 def kind_of(name, what='type'):
-    if name in KIND_BY_NAME:
-        return name
+    if name in KIND_BY_NAME or name in FIXED:
+        return real(name)
     if name in KIND_BY_KEY:
         return KIND_BY_KEY[name].name
     if name == 'none':
@@ -330,6 +335,7 @@ def optional_values(session, scope, marker, kind, given):
         if field == 'emissivity':
             from .radiation import check_number
             check_number(key, float(texts[0]))
+            wall_radiation.refuse(session.case, scope, marker, texts[0], kind == wall_radiation.KIND)
         out[field] = form.companion(field, form.convert(cells, texts))
     return out
 
@@ -516,6 +522,10 @@ def take_early_type(session, home, scope, kind, values):
 def type_set(window, marker, kind, values, partner, partner_type, partner_values, options, scope, confirm, outputs=None):
     session = session_of(window)
     view = draft_of(session)
+    if kind in FIXED:
+        if values:
+            raise ValueError(f'{kind} takes no values. Use {real(kind)} to give one.')
+        values = {name: 0 for name in FIXED_VALUES[kind]}
     report = change_type(window, view, scope, marker, kind_of(kind), values, partner, partner_type, partner_values,
                          options, outputs)
     changed = bool(difference(session.case, view.case))
@@ -541,7 +551,7 @@ def fields_get(window, marker, scope, kind=None, choice=None):
         base['notes'] = ['No condition is set. Give type to see the values one needs.']
         return base
     spec = KIND_BY_NAME[name]
-    base.update(key=spec.key, label=spec.label, needs_partner=spec.partner)
+    base.update(key=spec.key, label=choice_label(session, scope, name), needs_partner=spec.partner)
     if name != now:
         acts(session, scope, name)
         base['partner'] = None
@@ -608,7 +618,7 @@ def turbulence_get(window, marker, scope):
 def structural_get(window, marker, scope):
     session = session_of(window)
     state = fields_get(window, marker, scope)
-    offers = [dict(condition=k.name, label=k.label, key=k.key) for k in form.kinds(session, scope) if k.name in STRUCTURAL]
+    offers = [dict(condition=k.name, label=choice_label(session, scope, k.name), key=k.key) for k in form.kinds(session, scope) if k.name in STRUCTURAL]
     held = state['condition'] in STRUCTURAL
     return dict(marker=marker, scope=scope, condition=state['condition'] if held else None, offered=offers,
                 values=state['values'] if held else [], fluid_load='fluid_load' in state['outputs'],
@@ -1884,4 +1894,4 @@ def commands(window):
                                                 dict(boundary_type=text('freeStream, farfield or another condition.'),
                                                      scope=SCOPE)),
     }
-    return {name: contract(fn, out, **args) for name, (fn, out, args) in table.items()}
+    return {**{name: contract(fn, out, **args) for name, (fn, out, args) in table.items()}, **boundary_panels.commands(window)}

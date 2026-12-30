@@ -215,6 +215,7 @@ def algorithm_plan(window, wanted, scope):
 
 def radiation_fields(session, scope, model, absorptivity, scatter_sigma, wall_emissivity, cfl):
     from .radiation import EMISSION, SOLVERS, check_number, markers
+    from .wall_radiation import convective, refuse
     case, rows = session.case, []
     if model is not None:
         if model not in ('off', 'p1'):
@@ -233,11 +234,13 @@ def radiation_fields(session, scope, model, absorptivity, scatter_sigma, wall_em
         if not isinstance(wall_emissivity, dict) or not wall_emissivity:
             raise ValueError('Supply wall_emissivity as an object of marker names and numbers.')
         held = {r.marker: r.values[0] for r in case.get(EMISSION, scope).value or ()}
+        walls = convective(case, scope)
         known = set(markers(case)) | {o.id for o in case.objects('Boundary', scope)} | set(held)
         for name, value in wall_emissivity.items():
             if name not in known:
                 raise ValueError(f'{name!r} has no boundary condition in this configuration.')
             held[name] = check_number(EMISSION, number(value, f'Emissivity of {name}'))
+            refuse(case, scope, name, held[name], name in walls)
         rows.append(dict(scope=scope, key=EMISSION, value=[dict(marker=k, values=[v]) for k, v in held.items()]))
     if not rows:
         raise ValueError('Supply at least one radiation setting.')

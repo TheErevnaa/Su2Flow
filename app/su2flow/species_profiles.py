@@ -234,8 +234,11 @@ def nodes_of(zone, marker):
     found = [m for m in zone.markers if m.name == marker]
     if len(found) != 1 or not len(found[0].cells):
         raise ValueError(f'The mesh needs one nonempty boundary named {marker}.')
-    ids = sorted({int(i) for cell in found[0].cells for i in cell[1:]})
-    return ids, np.array([[float(v) for v in zone.points[i][:zone.ndime]] for i in ids])
+    from core.mesh_arrays import table as cells
+    ids = np.unique(cells(found[0].cells).connectivity)
+    held = getattr(zone.points, 'array', None)
+    points = held[ids] if held is not None else [tuple(zone.points[i]) for i in ids]
+    return ids.tolist(), np.array(points, dtype=float)[:, :zone.ndime]
 
 
 def check(items, data, ndim, zone, tolerance):

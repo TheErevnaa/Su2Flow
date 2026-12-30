@@ -34,7 +34,8 @@ def calculated(case, scope):
 def in_column(document, scope, places, page=None):
     """The settings with a box in the column of ``page``, or of one of the pages of HOMES."""
     from .desktop_native import sections
-    found = set()
+    from .far_field import elsewhere
+    found = set(elsewhere(document, scope))         # a line with a link stands there
     for ident in {*HOMES, *([page] if page in PAGES else ())}:
         found.update(key for _, rows in sections(document, places, scope, PAGES[ident]) for key, _ in rows)
     return found

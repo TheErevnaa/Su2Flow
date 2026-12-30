@@ -7,7 +7,8 @@ from functools import wraps
 from math import asin,atan2,degrees,hypot,isfinite,sqrt
 import re
 
-from core.su2model.objects.boundary import COMPANIONS,KIND_BY_KEY,KIND_BY_NAME,KIND_COMPANIONS
+from core.su2model.objects.boundary import COMPANIONS
+from .boundary_choices import KIND_BY_KEY,KIND_BY_NAME
 from . import boundary_form as form
 from .operating import FLOW,INC,energy
 
@@ -104,7 +105,7 @@ def copy_plan(session,scope,source,targets,names):
 
 def stale(values,kind):
     """Optional records the source does not have, so a copy must not leave them on the target."""
-    return [f for f in KIND_COMPANIONS.get(kind,()) if f in COMPANIONS and values.get(f) is None]
+    return [f for f in form.KIND_COMPANIONS.get(kind,()) if f in COMPANIONS and values.get(f) is None]
 
 
 class _Together:
@@ -122,8 +123,7 @@ class _Together:
         self._session.edit(label,both)
 
 
-def copy_condition(session,scope,source,targets,names):
-    plan=copy_plan(session,scope,source,targets,names)
+def copy_condition(session,scope,source,targets,plan,mesh,folder):
     values=form.condition(session,scope,source)[1]
     def finish(case):
         for target in targets:
@@ -131,7 +131,8 @@ def copy_condition(session,scope,source,targets,names):
                 item=next(o for o in case.objects('Boundary',plan['scope']) if o.id==target)
                 if item.fields().get(field) is not None:
                     item.set(field,None)
-    form.copy(_Together(session,finish),scope,source,targets)
+    from .boundary_copy import copy
+    copy(_Together(session,finish),scope,source,targets,mesh,folder)
     return plan
 
 
@@ -418,7 +419,8 @@ TEXT=dict(type='string')
 ROWS=dict(type='array',items=dict(type='object',properties=dict(key=TEXT,before=dict(type=['string','null']),
                                                                 after=dict(type=['string','null']))))
 COPIED=result('Condition copied and the target conditions it replaces.',source=TEXT,condition=TEXT,scope=TEXT,
-              targets=dict(type='array',items=TEXT),overwrites=dict(type='array',items=dict(type='object')))
+              targets=dict(type='array',items=TEXT),overwrites=dict(type='array',items=dict(type='object')),
+              notes=dict(type='array',items=TEXT))
 ZONED=result('Zone configuration keys that differ, with the raw target value before and after. '
              'null means the key is not set in the zone.',source=TEXT,target=TEXT,changes=ROWS)
 
@@ -437,7 +439,11 @@ def commands(window):
                 for zone in session.case.zone_scopes():
                     if target in markers(window,zone):
                         refuse_hidden(session,zone,target,values['kind'],given,None)
-        return plan
+        from .boundary_copy import Work
+        return dict(plan,notes=Work(session,scope,source,mesh_of(scope)).notes(targets))
+
+    def mesh_of(scope):
+        return lambda marker:next((z for z in mesh_zones(window,scope) if any(m.name==marker for m in z.markers)),None)
 
     def boundary_copy_plan(source,targets,scope='master'):
         session=session_of(window)
@@ -448,8 +454,9 @@ def commands(window):
         session=session_of(window)
         check_scope(session,scope)
         confirmed(confirm)
-        checked_copy(session,scope,source,targets)
-        return copy_condition(session,scope,source,targets,markers(window,scope))
+        from .user_materials import project_root
+        return copy_condition(session,scope,source,targets,checked_copy(session,scope,source,targets),mesh_of(scope),
+                              lambda:project_root(window))
 
     def type_reset(marker,scope='master',confirm=False):
         session=session_of(window)

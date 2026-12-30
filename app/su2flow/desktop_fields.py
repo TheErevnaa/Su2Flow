@@ -120,6 +120,11 @@ class FieldRows:
             help_text+='\nRetained from the file: not used by this model.'
         help_text=tip(key,help_text)
         label.setToolTip(help_text)
+        from .inlet_velocity import page_line
+        said=page_line(s.case,scope,key)
+        if said and (scope,key) not in doc.pending:
+            form.addRow(label,QLabel(said,wordWrap=True))
+            return
         entry=s.case.table.get(key)
         a_list=supported(entry) and not value.read_only
         unread=a_list and value.is_set and ListDraft.fault(entry,original)      # kept as one text until it is corrected

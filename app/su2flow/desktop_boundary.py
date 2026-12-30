@@ -1,14 +1,16 @@
 """The SU2 forms of the Boundary Conditions page."""
-from PySide6.QtCore import Qt,QTimer,Signal
+import re
+
+from PySide6.QtCore import QEvent,Qt,QTimer,Signal
 from PySide6.QtWidgets import (QAbstractItemView,QComboBox,QDialog,QDialogButtonBox,QFormLayout,
-    QFrame,QGroupBox,QLabel,QLineEdit,QListWidget,QListWidgetItem,QMessageBox,
-    QScrollArea,QVBoxLayout,QWidget)
+    QFrame,QGroupBox,QHBoxLayout,QLabel,QLineEdit,QListWidget,QListWidgetItem,QMessageBox,
+    QPushButton,QScrollArea,QVBoxLayout,QWidget)
 from su2flow_ui.app import app
 from su2flow_ui.view.widgets.combo_items import setComboItemEnabled
 from su2flow_ui.view.widgets.layout_sizing import FormColumns,grow_window,place_window
-from core.su2model.objects.boundary import KIND_BY_NAME
+from .boundary_choices import FIXED,KIND_BY_NAME,choice_of,real
 from .boundary_names import shown
-from . import boundary_form as form,boundary_layout,inlet_profile,page_hints,type_menu
+from . import boundary_form as form,boundary_layout,boundary_panels as panels,inlet_profile,page_hints,type_menu,wall_radiation
 from .boundary_support import COMPRESSIBLE,DG,NEMO
 from .box_need import BOX_WIDTH
 from .field_errors import corrections,mark
@@ -53,6 +55,19 @@ def region_title(region):
     if not active():
         return region
     return page_hints.region_title(app.window.su2_document.session.case,app.window.su2_geometry[1].zones,region)
+
+
+def at_box(error):
+    """The reason alone. Below a box, the name of the list and of the boundary say nothing new."""
+    return shown(re.sub(r'^MARKER_\w+ / [^:]*: ','',str(error)))
+
+
+def mesh_zone(region):
+    """The zone of the loaded mesh with this name, or None."""
+    zones=app.window.su2_geometry[1].zones if active() else ()
+    if len(zones)==1:
+        return zones[0]
+    return next((z for z in zones if f'zone{z.zone_id}'==region),None)
 
 
 class Boxes(QWidget):
@@ -144,9 +159,18 @@ class Boxes(QWidget):
             field.setToolTip(str(text) or self.hints[self.fields.index(field)])
 
 
+class Readable(QLabel):
+    """A text that keeps its colour in a group that is switched off, because it says what that means."""
+    def changeEvent(self,event):
+        super().changeEvent(event)
+        if event.type()==QEvent.EnabledChange and not self.isEnabled():
+            self.setEnabled(True)
+
+
 class BoundaryDialog(QDialog):
-    def __init__(self,parent,document,scope,marker,markers,kind=None,everywhere=(),partners=None):
+    def __init__(self,parent,document,scope,marker,markers,kind=None,everywhere=(),partners=None,mesh=None):
         super().__init__(parent)
+        self.mesh=mesh or (lambda:None)         # the zone of the loaded mesh
         self.find_partners,self.found_partners=partners,None        # see offer_partners
         self.document,self.session=document,document.session
         self.marker,self.markers,self.everywhere,self.home=marker,markers,everywhere,scope
@@ -178,17 +202,17 @@ class BoundaryDialog(QDialog):
         self.kind=QComboBox()
         self.kind.setObjectName('su2_boundary_kind')
         self.kind.addItem('No condition set',None)
-        for item in form.kinds(self.session,self.scope,old):
-            self.kind.addItem(item.label,item.name)
+        type_menu.fill(self.kind,self.session,self.scope,old)
         if old and old not in KIND_BY_NAME:
             self.kind.addItem(old.replace('_',' ').capitalize(),old)
         choice=0 if kind==type_menu.NONE else self.kind.findData(kind) if kind else -1
-        self.kind.setCurrentIndex(choice if choice>=0 else max(0,self.kind.findData(old)))
+        now=choice_of(self.session,self.scope,marker,self.current)
+        self.kind.setCurrentIndex(choice if choice>=0 else max(0,self.kind.findData(now)))
         top.addRow('Condition',self.kind)
         self.column.addLayout(top)
         self.below=self.column.count()          # the rows of the condition stand below its name, also with a note above
         self.holder=None
-        self.notice=QLabel(wordWrap=True)
+        self.notice=QLabel(wordWrap=True,alignment=Qt.AlignTop|Qt.AlignLeft)
         self.notice.hide()
         self.column.addWidget(self.notice)
         self.column.addStretch()
@@ -211,7 +235,17 @@ class BoundaryDialog(QDialog):
                 values=self.values.texts(),type=self.type.currentText() if self.type else '',
                 partner=self.partner.currentText() if self.partner else '',
                 disk=self.disk.texts() if self.disk else None,source=self.source.texts() if self.source else None,
-                optional={e['field']:(e['box'].isChecked(),e['editor'].texts()) for e in self.optional})
+                own=self.own_draft(self.values),groups=[g.draft() for g in self.groups],
+                optional={e['field']:(e['box'].isChecked(),e['editor'].texts(),self.own_draft(e['editor'])) for e in self.optional})
+
+    @staticmethod
+    def own_draft(editor):
+        """What an editor of boundary_panels keeps apart from the numbers of SU2."""
+        return editor.draft() if hasattr(editor,'draft') else None
+
+    def where(self):
+        return panels.Where(self.session,self.scope,self.home,self.marker,real(self.shown),self.shown,tuple(self.markers),
+                            self.mesh,lambda:self.type.currentText() if self.type else '')
 
     def build(self,*_):
         """Entries stay in memory when the condition or its type changes."""
@@ -221,8 +255,9 @@ class BoundaryDialog(QDialog):
             self.column.removeWidget(self.holder)
             self.holder.hide()
             self.holder.deleteLater()
-        kind=self.kind.currentData()
-        self.shown=kind
+        self.shown=self.kind.currentData()
+        kind=real(self.shown)
+        fixed_choice=FIXED.get(self.shown)
         self.holder=QWidget()
         self.column.insertWidget(self.below,self.holder)
         column=QVBoxLayout(self.holder)
@@ -232,9 +267,9 @@ class BoundaryDialog(QDialog):
         rows.setContentsMargins(0,0,0,0)
         column.addWidget(head)
         self.values=self.partner=self.partner_note=self.type=self.disk=self.source=None
-        self.optional=[]
+        self.optional,self.groups=[],[]
         spec=KIND_BY_NAME.get(kind)
-        draft=self.drafts.get(kind,{})
+        draft=self.drafts.get(self.shown,{})
         self.warn()
         if spec is None:
             return
@@ -269,7 +304,7 @@ class BoundaryDialog(QDialog):
             self.partner_note.setObjectName('su2_partner_note')
             rows.addRow(self.partner_note)
             self.warn()
-        choice=form.aligned(self.session,self.scope,kind)
+        choice=form.aligned(self.session,self.home,kind)       # Master itself may have no flow solver
         if choice:
             field,key,options=choice
             self.type=SettingCombo('',of(key))
@@ -282,12 +317,33 @@ class BoundaryDialog(QDialog):
             self.type.setCurrentIndex(self.type.findText(old) if old else -1)
             self.type_field=field
             self.type.currentIndexChanged.connect(self.place)
+            self.type.currentIndexChanged.connect(lambda _:QTimer.singleShot(0,self,lambda:grow_window(self)))      # another type can have more boxes
             self.type.currentIndexChanged.connect(self.error.hide)
             rows.addRow('Type',self.type)
+        self.groups=panels.groups(self.where())
+        for group,held in zip(self.groups,draft.get('groups') or [None]*len(self.groups)):
+            if held is not None:
+                group.restore(held)
+            group.changed.connect(self.error.hide)
+        for group in self.groups:
+            if group.above:
+                column.addWidget(group)
         self.slot=QVBoxLayout()
         column.addLayout(self.slot)
-        self.place(source=draft.get('values',values))
+        if fixed_choice:
+            values=fixed_choice.values
+        elif self.shown!=choice_of(self.session,self.scope,self.marker,self.current) and kind==(self.current or {}).get('kind'):
+            values=()                           # 0 of an insulated wall is no heat flux that the user typed
+        self.place(source=draft.get('values',values),own=draft.get('own'))
+        for group in self.groups:
+            if not group.above:
+                column.addWidget(group)
         for name,key,title in form.extras(self.session,self.home,kind):
+            if name=='emissivity' and kind==wall_radiation.KIND:        # a stored value stays, because the group is not in self.optional
+                box=QGroupBox(boundary_layout.TITLES[name],objectName='su2_radiation_unused')
+                QVBoxLayout(box).addWidget(QLabel(wall_radiation.note(self.session.case,self.home,self.marker),wordWrap=True))
+                column.addWidget(box)
+                continue
             index,record=form.row(self.session,self.home,key,self.marker)
             fixed=name=='inlet_turbulent'           # always there, in use when it has a number
             box=inlet_profile.Turbulence(boundary_layout.TITLES[name]) if fixed else QGroupBox(boundary_layout.TITLES.get(name,title))
@@ -297,8 +353,9 @@ class BoundaryDialog(QDialog):
                 box.setToolTip('Check the box to set these values for this boundary.')
             QVBoxLayout(box)
             entry=dict(title=title,field=name,key=key,index=index,box=box,had=bool(record),editor=None)
+            entry['own']=None
             if name in draft.get('optional',{}):
-                checked,texts=draft['optional'][name]
+                checked,texts,entry['own']=draft['optional'][name]
                 if not fixed:
                     box.setChecked(checked)
                 record=(self.marker,'',*texts) if key in form.PAIRED else (self.marker,*texts)
@@ -306,6 +363,8 @@ class BoundaryDialog(QDialog):
             self.fill(entry,record)
             if fixed:
                 box.grey(entry['editor'],self.session.case,self.home)
+            if name=='emissivity':
+                box.layout().addWidget(Readable(wall_radiation.EMPTY,wordWrap=True,objectName='su2_radiation_empty'))
             if dropped:
                 box.layout().addWidget(QLabel(dropped,wordWrap=True,objectName='su2_other_model_values'))
             box.toggled.connect(lambda on,entry=entry:self.unused(entry,on))
@@ -382,9 +441,15 @@ class BoundaryDialog(QDialog):
         self.error.setText(corrections(len(boxes)))
         self.error.show()
 
+    def given(self):
+        """How the user gave the values, see given_values."""
+        parts=[self.values,*(e['editor'] for e in self.optional if not e['box'].isHidden() and e['box'].isChecked()),
+               *(g for g in self.groups if not g.isHidden())]
+        return [row for part in parts if hasattr(part,'given') for row in part.given()]
+
     def warn(self,*_):
         """Say what a change removes or leaves behind before OK."""
-        kind=self.kind.currentData()
+        kind=real(self.kind.currentData())
         partner=self.partner.currentText() if self.partner else None
         lost=form.consequences(self.session,self.scope,self.marker,kind,partner)
         if self.partner is not None:
@@ -404,6 +469,7 @@ class BoundaryDialog(QDialog):
             text.append(f'{self.marker} is in the list “Boundary Values from a Python Script”. A Python program sets its values during the run. '
                         'Change this list under More settings on this page, under Boundaries with extra functions.')
         text+=self.other_disks()
+        text+=panels.notes(self.where())
         self.notice.setText(shown('\n'.join(text)))
         self.notice.setVisible(bool(text))
 
@@ -422,21 +488,26 @@ class BoundaryDialog(QDialog):
         return [f'The kind changes for every actuator disk. The numbers of the disk {"; ".join(others)} stay as typed and '
                 'will be read with the new meaning. Open each of these disks and check its values.']
 
-    def place(self,*_,source=None):
-        """Captions and units follow the selected type. Numbers stay as typed."""
+    def place(self,*_,source=None,own=None):
+        """Captions and units follow the selected type. Numbers stay as typed, unless an editor says they mean something else."""
+        if source is None and own is None:
+            own=self.own_draft(self.values)
         texts=source if source is not None else (self.values.texts() if self.values else ())
         if self.values is not None:
             self.slot.removeWidget(self.values)
             self.values.hide()
             self.values.deleteLater()
-        prefix=(self.marker,'') if KIND_BY_NAME[self.shown].partner else (self.marker,)
-        cells=form.boxes(self.session,self.scope,self.key,self.index,(*prefix,*texts),
+        kind=real(self.shown)
+        prefix=(self.marker,'') if KIND_BY_NAME[kind].partner else (self.marker,)
+        cells=form.boxes(self.session,self.home,self.key,self.index,(*prefix,*texts),
                          self.type.currentText() if self.type else self.disk.kind() if self.disk else None)
-        self.values=Boxes(cells,texts,key=self.key,dimension=self.session.case.mesh_dimension(self.scope),condition=self.shown)
+        self.values=(panels.editor(self.where(),self.key,cells,texts,own) or
+                     Boxes(cells,texts,key=self.key,dimension=self.session.case.mesh_dimension(self.home),condition=kind))
         self.values.limit=self.pressure_limit
         self.values.changed.connect(self.error.hide)
-        if not cells and not (self.partner or self.type or self.disk or form.extras(self.session,self.home,self.shown)):
-            self.values.layout().addWidget(QLabel('This condition needs no values.',objectName='su2_no_values'))
+        self.values.setVisible(self.shown not in FIXED)
+        if not cells and not (self.partner or self.type or self.disk or self.groups or form.extras(self.session,self.home,kind)):
+            self.values.layout().addWidget(QLabel(page_hints.no_values(kind),wordWrap=True,objectName='su2_no_values'))
         self.slot.addWidget(self.values)
         for field in self.values.fields:
             if isinstance(field,QComboBox):
@@ -444,8 +515,8 @@ class BoundaryDialog(QDialog):
 
     def pressure_limit(self,value):
         """The back pressure of a compressible solver is absolute. The incompressible one is a gauge pressure."""
-        solver=self.session.case.get('SOLVER',self.scope).value
-        if self.shown!='outlet' or solver not in (*COMPRESSIBLE,*NEMO,*DG) or value>0:
+        solver=self.session.case.get('SOLVER',self.home).value
+        if real(self.shown)!='outlet' or solver not in (*COMPRESSIBLE,*NEMO,*DG) or value>0:
             return ''
         return ('The back pressure is an absolute pressure and must be above 0. '
                 'Standard air at sea level is 101325 Pa (2116.2 lbf/ft²).')
@@ -457,7 +528,7 @@ class BoundaryDialog(QDialog):
         if entry['editor'] is not None:
             entry['editor'].hide()
             entry['editor'].deleteLater()
-        entry['editor']=Boxes(cells,texts,entry['key'])
+        entry['editor']=panels.editor(self.where(),entry['key'],cells,texts,entry.pop('own',None)) or Boxes(cells,texts,entry['key'])
         entry['editor'].changed.connect(self.error.hide)
         entry['box'].layout().addWidget(entry['editor'])
         for field in entry['editor'].fields:
@@ -488,7 +559,7 @@ class BoundaryDialog(QDialog):
         self.error.hide()
         self.wrong=[]
         try:
-            kind=self.kind.currentData()
+            kind=real(self.kind.currentData())
             values,optional={},{}
             if kind in KIND_BY_NAME:
                 values=self.read(self.values)
@@ -498,6 +569,8 @@ class BoundaryDialog(QDialog):
                     self.wrong+=self.disk.wrong()
                 if self.source is not None:
                     self.wrong+=self.source.wrong()
+                for group in self.groups:
+                    self.wrong+=group.wrong() if not group.isHidden() else []
                 if self.wrong:
                     self.count_values()
                     self.correct(self.wrong)
@@ -524,18 +597,20 @@ class BoundaryDialog(QDialog):
                 return
             form.apply(self.session,self.home if kind in form.INTERFACES else self.scope,self.marker,kind,values,
                        optional,None,home=self.home,linked=True,
-                       settings=(self.disk or self.source).settings() if self.disk or self.source else ())
+                       settings=[*((self.disk or self.source).settings() if self.disk or self.source else ()),
+                                 *(row for g in self.groups if not g.isHidden() for row in g.settings())],
+                       given=self.given())
         except Exception as exc:
             place=getattr(exc,'place',None)
             if place is not None and self.values is not None and getattr(exc,'key','')==self.key:
                 place+=self.values.cells[0][1]=='enum'         # the type stands before the numbers
                 if place<len(self.values.fields):
-                    self.values.refuse(self.values.fields[place],exc)
+                    self.values.refuse(self.values.fields[place],at_box(exc))
                     self.correct([self.values.fields[place]])
                     return
             editor=next((e['editor'] for e in self.optional if e['key']==getattr(exc,'key','') and e['box'].isChecked()),None)
             if place is not None and editor is not None and place<len(editor.fields):
-                editor.refuse(editor.fields[place],exc)
+                editor.refuse(editor.fields[place],at_box(exc))
                 self.correct([editor.fields[place]])
                 return
             self.error.setText(shown(exc))
@@ -546,8 +621,11 @@ class BoundaryDialog(QDialog):
 
 
 class CopyDialog(QDialog):
-    def __init__(self,parent,document,scope,marker,markers):
+    def __init__(self,parent,document,scope,marker,markers,mesh=lambda name:None):
         super().__init__(parent)
+        from .boundary_copy import Work
+        self.mesh,self.lost=mesh,{}
+        self.work=Work(document.session,scope,marker,mesh)      # keeps what it measured while the checks change
         self.document,self.scope,self.marker=document,scope,marker
         self.setWindowTitle('Copy boundary condition · '+marker)
         layout=QVBoxLayout(self)
@@ -557,6 +635,22 @@ class CopyDialog(QDialog):
                                 form.caption(document.session,scope,marker)+'.'+
                                 (' The list has the boundaries of this zone. Another zone has its own configuration.'
                                  if document.session.case.zone_scopes() else ''),wordWrap=True))
+        self.search=QLineEdit(objectName='su2_copy_search',placeholderText='Search boundaries')
+        self.search.setAccessibleName('Search boundaries')
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.filter)
+        self.every=QPushButton('Check All',objectName='su2_copy_all')
+        self.every.setToolTip('Checks the boundaries that the list shows.')
+        self.none=QPushButton('Clear',objectName='su2_copy_none')
+        self.none.setToolTip('Unchecks all boundaries.')
+        line=QHBoxLayout()
+        line.addWidget(self.search,1)
+        for button,on in ((self.every,True),(self.none,False)):
+            button.setAutoDefault(False)
+            button.setEnabled(not refused)
+            button.clicked.connect(lambda _=False,on=on:self.check(on))
+            line.addWidget(button)
+        layout.addLayout(line)
         self.list=QListWidget()
         self.list.setSelectionMode(QAbstractItemView.NoSelection)
         for name in markers:
@@ -567,9 +661,16 @@ class CopyDialog(QDialog):
             item.setFlags(item.flags()|Qt.ItemIsUserCheckable)
             item.setCheckState(Qt.Unchecked)
         layout.addWidget(self.list)
-        self.notice=QLabel(wordWrap=True)
+        self.count=QLabel(objectName='su2_copy_count')
+        layout.addWidget(self.count)
+        self.tell()
+        self.notice=QLabel(wordWrap=True,alignment=Qt.AlignTop|Qt.AlignLeft)
         self.notice.hide()
-        layout.addWidget(self.notice)
+        area=QScrollArea(widgetResizable=True,frameShape=QScrollArea.NoFrame)      # one line for each of many boundaries
+        area.setWidget(self.notice)
+        area.hide()
+        self.area=area
+        layout.addWidget(area)
         self.list.itemChanged.connect(self.warn)
         self.error=QLabel(wordWrap=True)
         self.error.hide()
@@ -586,24 +687,54 @@ class CopyDialog(QDialog):
         return [self.list.item(i).data(Qt.UserRole) for i in range(self.list.count())
                 if self.list.item(i).checkState()==Qt.Checked]
 
+    def filter(self,text):
+        for i in range(self.list.count()):
+            item=self.list.item(i)
+            item.setHidden(text.strip().casefold() not in item.text().casefold())
+        self.tell()
+
+    def check(self,on):
+        """Check All takes the boundaries in view, Clear takes every one."""
+        self.list.blockSignals(True)
+        for i in range(self.list.count()):
+            if not on or not self.list.item(i).isHidden():
+                self.list.item(i).setCheckState(Qt.Checked if on else Qt.Unchecked)
+        self.list.blockSignals(False)
+        self.list.viewport().update()
+        self.warn()
+
+    def tell(self):
+        """A checked boundary that the search hides is copied too, so the number says it."""
+        items=[self.list.item(i) for i in range(self.list.count())]
+        checked=[i for i in items if i.checkState()==Qt.Checked]
+        hidden=sum(i.isHidden() for i in checked)
+        self.count.setText(f'{len(checked)} of {len(items)} checked'+(f', {hidden} of them not in view.' if hidden else '.'))
+
     def warn(self,*_):
         """Name everything a copy takes away, apart from the condition itself."""
         self.error.hide()
+        self.tell()
         session,text=self.document.session,[]
         try:
-            for row in form.copy_losses(session,self.scope,self.marker,self.targets()):
+            new=[t for t in self.targets() if t not in self.lost]        # the case stays the same while the window is open
+            self.lost.update(zip(new,form.copy_losses(session,self.scope,self.marker,new)))
+            for row in map(self.lost.get,self.targets()):
                 text.append(f'{row[0]}: also removes '+', '.join(row[1])+'. You can undo it with Ctrl+Z.' if row[1] else '')
                 text+=row[2]
+            text+=self.work.notes(self.targets())
         except ValueError as exc:
             text=[str(exc)]
-        text=[t for t in text if t]
+        text=[t for t in dict.fromkeys(text) if t]
         self.notice.setText(shown('\n'.join(text)))
         self.notice.setVisible(bool(text))
+        self.area.setVisible(bool(text))
 
     def save(self):
+        from .boundary_copy import copy
+        from .inlet_built import folder
         targets=self.targets()
         try:
-            form.copy(self.document.session,self.scope,self.marker,targets)
+            copy(self.document.session,self.scope,self.marker,targets,self.mesh,folder)
         except Exception as exc:
             self.error.setText(shown(exc))
             self.error.show()
@@ -703,12 +834,13 @@ def open_form(page,item=None,kind=None,copying=False,choose=False,at=None):
         return
     markers=[i.bcname() for i in page._boundaries.values() if i.rname==item.rname]
     if copying:
-        page.su2_dialog=CopyDialog(page,document,scope,item.bcname(),markers)
+        page.su2_dialog=CopyDialog(page,document,scope,item.bcname(),markers,lambda _:mesh_zone(item.rname))
     else:
         everywhere=list(dict.fromkeys(i.bcname() for i in page._boundaries.values()))
         from .interface_partners import partners
         page.su2_dialog=BoundaryDialog(page,document,scope,item.bcname(),markers,kind,everywhere,
-                                       lambda:partners(app.window.su2_geometry[1].zones,item.rname,item.bcname()))
+                                       lambda:partners(app.window.su2_geometry[1].zones,item.rname,item.bcname()),
+                                       lambda:mesh_zone(item.rname))
     place_window(page.su2_dialog,page)
     page.su2_dialog.finished.connect(page.su2_dialog.deleteLater)      # a closed window does not stay in memory
     page.su2_dialog.open()

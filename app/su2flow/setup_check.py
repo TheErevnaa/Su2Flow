@@ -24,7 +24,7 @@ def _place(session,item):
 
 
 def refusals(session):
-    """The errors for which the run check refuses this case, as rows of config.validate."""
+    """The errors for which the run check refuses this case, and its warnings about boundaries, as rows of config.validate."""
     from .staging import prepare
     adjoint=session.case.get('MATH_PROBLEM').value in ADJOINT
     try:
@@ -41,6 +41,16 @@ def refusals(session):
         scope=parts.pop(0) if parts[0] in scopes and len(parts)>1 else None
         key=parts.pop(0) if session.schema.has(parts[0]) and len(parts)>1 else None
         yield dict(severity='error',code='run_check',message=' / '.join(parts),key=key,line=None,scope=scope)
+    yield from boundary_warnings(session)
+
+
+def boundary_warnings(session):
+    """The warnings of the boundary checks, which the run check shows too. Their errors are errors of the run check."""
+    from .boundary_run_checks import checks
+    for level,text in checks(session):
+        parts=text.split(' / ',2)
+        if level!='error' and len(parts)==3:
+            yield dict(severity='warning',code='boundary_check',message=parts[2],key=parts[1],line=None,scope=parts[0])
 
 
 def _text(session,row):
@@ -107,6 +117,11 @@ def window_rows(session,window,used=None):
     if absent:
         rows.append(_row('error',missing_text(case,absent),'boundary_missing',page=BOUNDARIES,
                          place='Setup › Boundary Conditions',box=absent[0]))
+    if used:
+        from .periodic_given import apart
+        rows+=[_row('note',f'The periodic boundaries {one} and {two} do not match in the loaded mesh, so the result of a run is wrong. '
+                           f'Check the rotation and the translation. {reason}','periodic_pair',scope=scope,page=BOUNDARIES,
+                    place='Setup › Boundary Conditions',box=one) for scope,one,two,reason in apart(case,mesh[1].zones)]
     return rows
 
 
@@ -135,7 +150,7 @@ def _case_rows(session):
     refused=list(refusals(session))
     def stops(row):
         return row['code']=='run_check' or any(row['message'] in r['message'] and r['scope'] in (None,row['scope'])
-                                               for r in refused)
+                                               for r in refused if r['severity']=='error')
     rows=[_row('error' if stops(row) else 'note',_text(session,row),row['code'],row['key'],row['scope'])
           for row in session.check_case(refused)]
     case=session.case

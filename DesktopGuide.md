@@ -253,7 +253,7 @@ Choices that do not fit the case are gray, with the reason.
 Notes:
 
 - The LM2015 correction of the transition model needs a 3D case.
-- Emissivity of a wall is from 0 to 1.
+- Emissivity of a wall is from 0 to 1. Without a value the solver uses 0, and the wall reflects all radiation. The solver does not use an emissivity on a wall with convection.
 - A heat source for the radiation or heat solver has a strength, a centre, three axes and a rotation about Z.
 - The wall function choices depend on the solver. SU2Flow shows only the ones that act.
 
@@ -305,21 +305,46 @@ The list shows every boundary of the mesh with its kind, its values with units, 
 3. Fill the boxes. The window shows only the boxes of the chosen kind, in groups such as **Momentum** and **Thermal**. Optional values have a tick in front.
 4. Choose the boundaries for forces, surface output and averages on **Solution → Monitors** and **Run Conditions**. The window has a link to Monitors.
 
-**Change Type...** changes the condition only. It opens a small list of the types, also on a right-click of a boundary. **Copy** gives the condition of one boundary to others. Conditions that need two boundaries cannot be copied. The window of a boundary says if a Python program sets its values. Change that list under **More settings** on this page, under **Boundaries with extra functions**.
+**Change Type...** changes the condition only. It opens a small list of the types, also on a right-click of a boundary. **Copy** gives the condition of one boundary to others. Search for the boundaries, check them one by one or with **Check All**, and choose **Copy**. A direction normal to the boundary, a flow rate, a total heat and a built profile are worked out again for each boundary from the mesh, and the window shows the result. Typed numbers are copied as they are. **Ctrl+Z** takes the whole copy back. Conditions that need two boundaries cannot be copied. The window of a boundary says if a Python program sets its values. Change that list under **More settings** on this page, under **Boundaries with extra functions**.
 
-**Values from** of an inlet is **Typed numbers** or **Profile file**. A line says which values the file replaces. The turbulence values of an inlet always show. Gray numbers are the free-stream values that SU2 uses when a box stays empty. For a pair of boundaries, **Partner boundary** shows only boundaries that can be the partner. For an interface between two zones, SU2Flow adds the pair to the Zone Interface list. The window of an actuator disk starts with the **Kind** of disk and has **Browse…** for the load or blade file.
+**Values from** of an inlet is **Typed numbers**, **Profile file** or **Built profile**. With a file or a built profile the solver takes the values of the inlet from it, and the typed velocity is not used. An inlet that is missing in a file stays at zero. The turbulence values of an inlet always show. Gray numbers are the free-stream values that SU2 uses when a box stays empty. For a pair of boundaries, **Partner boundary** shows only boundaries that can be the partner. For an interface between two zones, SU2Flow adds the pair to the Zone Interface list. The window of an actuator disk starts with the **Kind** of disk and has **Browse…** for the load or blade file.
 
 | Group | Conditions |
 |---|---|
-| Walls | **Euler (slip) wall**, **Isothermal wall**, **Heat-flux wall**, **Convective wall**, **Smoluchowski/Maxwell slip wall** |
-| Open boundaries | **Far-field**, **Inlet**, **Outlet**, **Supersonic inlet**, **Supersonic outlet**, **Riemann**, **Giles** |
-| Engines | **Engine inflow**, **Engine exhaust**, **Actuator disk** |
-| Symmetry and pairs | **Symmetry plane**, **Periodic**, **Near-field**, **Internal** |
+| Walls | **No-slip wall (adiabatic)**, **No-slip wall (heat flux)**, **No-slip wall (temperature)**, **No-slip wall (convection)**, **Slip wall (Euler)**, **Slip wall, rarefied gas (Smoluchowski/Maxwell)** |
+| Open boundaries | **Far-field**, **Inlet**, **Outlet**, **Supersonic inlet**, **Supersonic outlet**, **Inlet or outlet (Riemann)**, **Turbomachine in/outlet (Giles)** |
+| Engines | **Engine inflow (fan face)**, **Engine exhaust (nozzle)**, **Actuator disk** |
+| Symmetry and pairs | **Symmetry plane**, **Periodic**, **Near-field pressure surface**, **Internal surface** |
 | Between zones | **Fluid interface**, **CHT interface** |
 | Structure | **Clamped**, **Normal displacement**, **Displacement**, **Pressure load**, **Load**, **Damper** |
-| Other | **Custom** |
+| Other | **Verification case (custom)** |
 
 Some conditions have extra values: **Wall function**, **Sand-grain roughness height**, **Wall emissivity**, **Inlet turbulence values**, **Inlet species values** and **Wall species conditions**. They appear when your solver reads them, or when they are already set.
+
+**Walls.** The flow stops at every no-slip wall. Take **No-slip wall (adiabatic)** for a normal wall without heat. It needs no number. A slip wall has no friction. SU2Flow warns when a viscous case has slip walls only. In a solid the walls are called **Insulated**, **Heat flux**, **Fixed temperature** and **Convection**. A wall with heat flux has the list **Heat given as**: **Heat flux** or **Total heat of this wall**. For the total, SU2Flow measures the area of the wall in the loaded mesh and shows the heat flux. If you load another mesh, open the wall and choose **OK** again.
+
+**Velocity of an inlet.** **Velocity given as** offers magnitude and direction, X Y Z components, normal to the boundary, magnitude and angles, volume flow and mass flow. The line below shows what the solver gets. A 2D flow is for one metre of depth. The boundary must be flat for normal and for a flow. A pressure inlet has the direction only. A supersonic inlet can have a Mach number. For a compressible inlet the type stands in the same window and holds for all inlets.
+
+**Turbulence of an inlet.** **Turbulence given as** offers the values of the solver, a length scale, a hydraulic diameter, k and omega, and three levels from low to high. It shows the numbers for the solver.
+
+**Built profile.** SU2Flow makes the profile file of an inlet from a few numbers:
+
+| Shape | What you enter |
+|---|---|
+| Atmospheric wind, neutral | The speed at a reference height, the terrain or roughness length, and which direction is up |
+| Power law over height | The speed at a reference height and the exponent |
+| Pipe, laminar and Channel, laminar | The mean speed or the flow rate |
+| Pipe, turbulent | The mean speed or the flow rate, and the power n |
+| Table | Rows of position and speed, typed or from a CSV file |
+| Swirl (3D) | The forward speed along the axis, and the rotation in rpm or as a swirl speed |
+
+**Swirl.** The forward speed is the speed along the axis, without the rotation. The axis goes through the centre of the inlet and is normal to it. You can enter another point and direction. A positive rotation is clockwise when you look along the flow. In rpm the swirl grows with the radius. A swirl speed is the same at every radius and 0 on the axis.
+
+One file holds all inlets of a zone. SU2Flow switches multigrid off, because SU2 mixes up the rows of the profile on coarse grids. For wind, give the ground a rough no-slip wall and check the empty domain first: the wind changes on its way through it. After a change of the mesh, open the inlet and choose **OK** again.
+
+**Far-field.** The window shows the free stream: speed or Mach number, direction, state and turbulence. A zone has one free stream, so a change holds for all its far-field boundaries. While the case has a far-field boundary, the other pages show these values as text with a link to this window. The flow angles start at the X axis of the mesh, not at the body. If the body is already tilted in the mesh, its angle of attack is different. The lift and drag of the solver always follow the direction of the flow.
+
+**Periodic.** **Given as** offers the values of the solver, a translation measured from the mesh, the number of sectors, or an angle.
 
 **Formulas.** **Inlet formulas…** and **Thermal formulas…** give a value as a function of position and time. Fill only the values that you want to replace. Use the preview before you apply. Runs with formulas need the Python module of SU2. If you start SU2 without SU2Flow, it uses the numbers and not the formulas.
 

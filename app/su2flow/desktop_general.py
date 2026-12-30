@@ -47,6 +47,10 @@ def bind(page):
         box.activated.connect(lambda _,b=box,k=key:commit(page,k,b.currentData()))
     page.su2_mach.textEdited.connect(lambda text:stage(page,'MACH_NUMBER',text))
     page.su2_mach.editingFinished.connect(lambda:finish_mach(page))
+    page.su2_mach_line=Links()                  # in place of the box while a far-field boundary has the number
+    page.su2_mach_line.setObjectName('su2_link_MACH_NUMBER')
+    page.su2_mach_line.linkActivated.connect(lambda target:follow(page.window(),target))
+    page.su2_form.insertRow(page.su2_form.getWidgetPosition(page.su2_mach)[0]+1,page.su2_mach_line)
     from .field_errors import watch
     watch(page.su2_mach,'Freestream Mach number.\nSU2 name: MACH_NUMBER')
     def flow_changed(_):
@@ -106,7 +110,7 @@ def link(target,text):
 
 
 def follow(window,target):
-    """Go to the page of a link: 'general', 'models' or a setting with its zone such as 'master/SOLVER'."""
+    """Go to the page of a link: 'general', 'models', 'farfield/master' or a setting with its zone such as 'master/SOLVER'."""
     if target=='general':
         if window.navigateToMenu('MENU_SETUP_GENERAL'):
             from su2flow_ui.view.setup.general.general_page import GeneralPage
@@ -115,6 +119,10 @@ def follow(window,target):
         return
     if target=='models':
         window.navigateToMenu('MENU_SETUP_MODELS')
+        return
+    if target.startswith('farfield/'):
+        from .far_field import open_window
+        open_window(window,target.partition('/')[2])
         return
     from .optimization_pages import open_key
     scope,_,key=target.partition('/')
@@ -404,7 +412,11 @@ def refresh(page,doc,advanced,compressible):
             box.setPlaceholderText(str(scheme)+' (incompatible)')
             box.setCurrentIndex(-1)
             box.setToolTip('Select a compatible scheme before running.\nSU2 name: CONV_NUM_METHOD_FLOW')
-    page.su2_form.setRowVisible(page.su2_mach,compressible and not advanced)
+    from .far_field import summary
+    there='' if advanced or not compressible else summary(doc,['MACH_NUMBER'])
+    page.su2_mach_line.setText(there)
+    page.su2_form.setRowVisible(page.su2_mach_line,bool(there))
+    page.su2_form.setRowVisible(page.su2_mach,compressible and not advanced and not there)
     mach=case.get('MACH_NUMBER')
     text=doc.pending.get(('master','MACH_NUMBER'),mach.raw if mach.is_set else '')
     if text!=page.su2_mach.text():

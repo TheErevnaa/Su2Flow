@@ -45,3 +45,16 @@ def install():
 
     mesh_info.su2_loaded = True
     Case._mesh_info = mesh_info
+    named = Case.mesh_dimension
+
+    @wraps(named)
+    def mesh_dimension(case, scope='master'):
+        """Also when MESH_FILENAME names no file beside the case, as in a project that was opened again."""
+        found = named(case, scope)
+        held = current() if found is None and current else None
+        if held is None or case._path != held[2]._path:
+            return found
+        zones, zone = held[1].zones, (case.mesh_zone(scope) or 1)-1
+        return zones[zone].ndime if zone < len(zones) and zones[zone].ndime in (2, 3) else None
+
+    Case.mesh_dimension = mesh_dimension

@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 from threading import Event
 
+from .boundary_choices import label as choice_label
 from . import boundary_form as form
 from .output_choices import FORCE_FIELDS, JOINT
 from .setup_ops import (CONFIRM, SCOPE, TEXT, check_marker, check_scope, confirmed, contract, markers, result,
@@ -196,7 +197,7 @@ def boundary_rows(window, filter=''):
 def offered(session, scope, marker=None):
     current = form.condition(session, scope, marker)[1] if marker else None
     current = current['kind'] if current else None
-    return current, [dict(condition=k.name, label=k.label, key=k.key, partner=bool(k.partner))
+    return current, [dict(condition=k.name, label=choice_label(session, scope, k.name), key=k.key, partner=bool(k.partner))
                      for k in form.kinds(session, scope, current)]
 
 

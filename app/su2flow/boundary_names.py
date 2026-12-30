@@ -9,7 +9,7 @@ from functools import lru_cache
 @lru_cache(maxsize=None)
 def label(key):
     """The name on the pages, or the key when no page has it."""
-    from .boundary_form import KIND_BY_NAME
+    from .boundary_choices import KIND_BY_NAME
     for kind in KIND_BY_NAME.values():
         if kind.key==key:
             return kind.label

@@ -84,13 +84,15 @@ def sections(document,places,scope,groups):
     from .motion_inputs import page_keys
     from .desktop_material_page import idle as unread
     from .page_order import calculated
+    from .far_field import elsewhere
+    there=elsewhere(document,scope)             # the window of a far-field boundary has them, see home_links
     extra,idle=page_keys(session.case,scope)
     idle=set(idle)|calculated(session.case,scope)
     result=[]
     for title,keys in groups:
         rows=[]
         for key in keys:
-            if key not in places or not show_row(session.case,scope,key,document.pending):
+            if key not in places or key in there or not show_row(session.case,scope,key,document.pending):
                 continue
             active=key in session.active[scope] and all(
                 test(node,session.case,scope,nav.definitions) for test,node in

@@ -1,5 +1,6 @@
 """Formulas that belong to one marker and to its condition. A change of the condition takes them along."""
 import json
+from . import given_values
 from .inlet_driver import PREFIX as INLET
 from .thermal_driver import PREFIX as THERMAL
 from .wrapper_driver import PREFIX as WRAPPER
@@ -41,7 +42,8 @@ def lost(case,marker,keys):
 
 
 def follow(before,after):
-    """Remove the formulas whose condition was there before and is gone now."""
+    """Remove the formulas whose condition was there before and is gone now, and how its values were given."""
+    given_values.follow(before,after)
     now=rows(after)
     gone=[r for r in now if holds(before,r[2],r[1]) and not holds(after,r[2],r[1])]
     if not gone:

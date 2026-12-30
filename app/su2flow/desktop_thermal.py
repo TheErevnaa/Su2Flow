@@ -46,7 +46,7 @@ class ThermalDialog(QDialog):
             grid.addWidget(QLabel(walls.get(pair,'Missing wall')),2*i+1,2)
             self.fields[pair]=(use,field)
         if not self.fields:
-            grid.addWidget(QLabel('Assign a heat-flux or isothermal wall on the Boundary Conditions page first.',wordWrap=True),0,0,1,3)
+            grid.addWidget(QLabel('Set a wall with a heat flux or a temperature on the Boundary Conditions page first.',wordWrap=True),0,0,1,3)
         grid.setRowStretch(2*len(self.fields)+1,1)
         form.addWidget(QLabel('Sample point and time'))
         self.point={}

@@ -3,6 +3,8 @@ import re
 
 # Labels of settings whose generator label uses a word of SU2. generator_overlay reads them.
 LABELS = {
+    'AOA': 'Flow Angle from the X Axis',
+    'SIDESLIP_ANGLE': 'Flow Angle towards Y',
     'MATH_PROBLEM': 'Analysis Type',
     'MARKER_CHT_INTERFACE': 'Coupled Wall (conjugate heat transfer)',
     'CHT_COUPLING_METHOD': 'Heat Transfer Coupling Method',

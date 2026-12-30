@@ -8,7 +8,8 @@ from su2flow_ui.view.theming import status_colors
 from su2flow_ui.view.widgets.layout_sizing import (ResponsiveGridWidget,VScrollArea,configure_form_layout,
     configure_responsive_tabs)
 from su2flow_ui.view.widgets.resizable_dialog import ResizableDialog
-from .boundary_names import shown
+from . import wall_radiation
+from .boundary_names import label as named,shown
 from .field_errors import plain,refused,summary,watch
 from .value_ranges import box_problem
 from .desktop_model_checks import ModelChecks
@@ -186,7 +187,8 @@ class P1Dialog(ResizableDialog):
         table.setColumnCount(3)
         table.setHorizontalHeaderLabels(['Boundary','Type','Emissivity (0 to 1)'])
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        kinds=markers(case,plain=True)
+        convection=wall_radiation.convective(case,'master')
+        kinds={**markers(case,plain=True),**dict.fromkeys(convection,named(wall_radiation.CONVECTION))}
         entries=[(row.marker,str(float(row.values[0]))) for row in get(EMISSION) or ()]
         assigned={name for name,_ in entries}
         entries.extend((name,'') for name in kinds if name not in assigned)
@@ -207,6 +209,10 @@ class P1Dialog(ResizableDialog):
                 table.setItem(i,j,item)
             box=QLineEdit(value)
             box.setPlaceholderText('Default 0')
+            if name in convection:
+                box.setToolTip(wall_radiation.UNUSED)
+                box.setPlaceholderText('Not used')
+                box.setEnabled(bool(value))             # a stored value can still be removed
             box.setAccessibleName(name+' emissivity')
             self.watched(EMISSION,box,'')
             table.setCellWidget(i,2,box)
@@ -214,7 +220,7 @@ class P1Dialog(ResizableDialog):
         solver=get('SOLVER')
         self._p1Radio.setEnabled(solver in SOLVERS)
         self._p1Radio.setToolTip('RADIATION_MODEL= P1' if solver in SOLVERS else 'P1 needs an incompressible flow solver.')
-        info='Unspecified boundary emissivity defaults to zero.'
+        info='Without a value the solver uses the emissivity 0, and the boundary reflects all radiation.'
         if solver not in SOLVERS:
             info='Choose an incompressible flow solver for P1.'
         elif not energy(case)[0]:

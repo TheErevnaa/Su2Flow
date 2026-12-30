@@ -592,7 +592,7 @@ def _disk_jump(get,kind,values):
 
 
 def _turbulent_ratio(get,kind,values):
-    return 'The viscosity ratio is 0. The solver divides by it.' if len(values)==2 and values[1]==0 else ''
+    return ('The viscosity ratio is 0. The solver divides by it.',1) if len(values)==2 and values[1]==0 else ''
 
 
 def _turbulent_intensity(get,kind,values):
@@ -811,16 +811,21 @@ RELATIONS=(
     Relation('MARKER_ENGINE_EXHAUST','CEulerSolver.cpp 8217',
              _records('MARKER_ENGINE_EXHAUST',_solver(*COMPRESSIBLE),_positive((0,'Total temperature'),(1,'Total pressure'))),
              'total temperature and total pressure > 0',single=True,condition='compressible solvers'),
-    Relation('MARKER_RIEMANN','CEulerSolver.cpp 5338-5429',
+    Relation('MARKER_RIEMANN','CEulerSolver.cpp 5338-5455',
              _records('MARKER_RIEMANN',_solver(*COMPRESSIBLE),_by_kind(
                  TOTAL_CONDITIONS_PT=((0,'Total pressure'),(1,'Total temperature')),
                  STATIC_SUPERSONIC_INFLOW_PT=((0,'Pressure'),(1,'Temperature')),
-                 STATIC_SUPERSONIC_INFLOW_PD=((0,'Pressure'),(1,'Density')),DENSITY_VELOCITY=((0,'Density'),))),
-             'pressure, temperature and density > 0',single=True,condition='inflow conditions'),
+                 STATIC_SUPERSONIC_INFLOW_PD=((0,'Pressure'),(1,'Density')),DENSITY_VELOCITY=((0,'Density'),),
+                 STATIC_PRESSURE=((0,'Static pressure'),))),
+             'pressure, temperature and density > 0',single=True,condition='compressible solvers'),
     Relation('MARKER_GILES','CEulerSolver.cpp 6526-6540,6581-6597',
              _records('MARKER_GILES',_solver(*COMPRESSIBLE),_positive(
                  (0,'Total pressure'),(1,'Total temperature'),kinds=('TOTAL_CONDITIONS_PT','TOTAL_CONDITIONS_PT_1D'))),
              'total pressure and total temperature > 0',single=True,condition='TOTAL_CONDITIONS_PT and _1D'),
+    Relation('MARKER_GILES','CEulerSolver.cpp 6679-6712',
+             _records('MARKER_GILES',_solver(*COMPRESSIBLE),_positive(
+                 (0,'Static pressure'),kinds=('STATIC_PRESSURE','STATIC_PRESSURE_1D','RADIAL_EQUILIBRIUM'))),
+             'static pressure > 0',single=True,condition='STATIC_PRESSURE, _1D and RADIAL_EQUILIBRIUM'),
     *(Relation(key,line,_records(key,_solver('NAVIER_STOKES','RANS','NEMO_NAVIER_STOKES','FEM_NAVIER_STOKES','FEM_RANS',
                                              'FEM_LES'),_positive((0,'Temperature')),custom=True),
                'temperature > 0',single=True,condition='viscous compressible and nonequilibrium solvers')

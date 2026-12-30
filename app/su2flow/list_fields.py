@@ -69,6 +69,57 @@ def _type_place(case,scope,key,index,row,rows):
     return place(old,[r[0] if r else '' for r in rows],index) if index<len(rows) else None
 
 
+INC=('INC_EULER','INC_NAVIER_STOKES','INC_RANS')
+#: SU2 compares the pressure of an incompressible inlet or outlet with a pressure that is 0 in the free stream
+#: (CIncEulerSolver.cpp 2726-2746 and 2985). The other solvers take the pressure of the gas itself.
+PRESSURES={'Total pressure':'Total pressure ({})','Static pressure':'Static pressure ({})',
+           'Static pressure at mid-span':'Static pressure at mid-span ({})','Back pressure (static)':'Back pressure (static, {})',
+           'Total nozzle pressure':'Total nozzle pressure ({})','Fan face pressure':'Fan face pressure ({})'}
+#: What the values can be while the type of a Riemann or Giles boundary is not chosen. X, Y and Z name a Mach number.
+OPEN={'First value (follows the Riemann type)':'Pressure or density',
+      'Second value (follows the Riemann type)':'Temperature, velocity or density',
+      'Direction (follows the Riemann type)':'Flow direction or Mach number',
+      'First value (follows the Giles type)':'Pressure or mass flow',
+      'Second value (follows the Giles type)':'Temperature or relaxation factor',
+      'Mach number (x, y, z)':'Mach number'}
+NORMAL,TANGENTIAL='Normal part of the flow direction','Tangential part of the flow direction'
+SPAN,ANGLE='Span part of the flow direction','Angle towards the span'
+DEPTH=dict(si='metre of depth',us='foot of depth')
+#: The names that these values have in the API. A label can change, the name stays.
+API_NAMES={NORMAL:'flow_direction_x',TANGENTIAL:'flow_direction_y',SPAN:'flow_direction_z',ANGLE:'flow_direction_z',
+           **{'Total heat rate of the wall per '+depth:'total_heat_rate_of_the_wall' for depth in DEPTH.values()}}
+
+
+def _clear(case,scope,key,label,unit,chosen):
+    """(label, unit) where the text of the generator is wrong or says too little. ``chosen`` is the setting that gave it."""
+    inc=case.get('SOLVER',scope).value in INC
+    if inc and key=='MARKER_INLET' and label=='Total pressure' and chosen!='INC_INLET_TYPE':
+        return 'Velocity magnitude or total pressure',None
+    if inc and key=='MARKER_OUTLET' and label=='Back pressure (static)' and chosen!='INC_OUTLET_TYPE':
+        return 'Back pressure or target mass flow',None
+    if key=='MARKER_ACTDISK' and case.get('ACTDISK_TYPE',scope).value=='DRAG_MINUS_THRUST' and 'drag minus' in label:
+        return label+' (coefficient)',None          # times 0.5 rho V^2 REF_AREA (CEulerSolver.cpp 3727, 3943-3945)
+    if key=='MARKER_ACTDISK' and 'rev/min' in label and case.get('ACTDISK_TYPE',scope).value!='BLADE_ELEMENT':
+        return label+' (unused)',None               # only the blade element disk reads it (CEulerSolver.cpp 4394)
+    if label in PRESSURES:
+        return PRESSURES[label].format('gauge' if inc else 'absolute'),unit
+    return OPEN.get(label,label),unit
+
+
+def _direction(case,scope,key,label,kind):
+    """The names of a direction that is not X, Y and Z of the mesh, else None."""
+    flat=case.mesh_dimension(scope)==2              # the third number is not read
+    if key=='MARKER_GILES':                         # CEulerSolver.cpp 6529-6533, 6558-6565, 6584-6589
+        third=ANGLE+(' (unused)' if flat else ' (rad)')
+    elif key=='MARKER_RIEMANN' and kind=='TOTAL_CONDITIONS_PT' and case.get('MARKER_TURBOMACHINERY',scope).value:
+        third=SPAN+(' (unused)' if flat else '')    # CEulerSolver.cpp 5839-5841
+    elif key=='MARKER_RIEMANN' and kind=='TOTAL_CONDITIONS_PT' and flat:
+        third=SPAN+' (unused)'                      # CEulerSolver.cpp 5354-5359
+    else:
+        return None
+    return None if label.startswith('Not used') else (NORMAL,TANGENTIAL,third)
+
+
 def columns(session,key,scope,index,row,rows=None):
     """(label, type, choices) of each value of one row. ``rows`` are all rows of an open list editor."""
     spec=session.case.table.get(key)
@@ -89,6 +140,7 @@ def columns(session,key,scope,index,row,rows=None):
         label=field['label']
         unit=field.get('unit')
         kind=field['type']
+        chosen=''
         for rule in field.get('label_when',()):
             if not evaluate_condition(rule.get('when'),case,scope,session.nav.definitions):
                 continue
@@ -102,17 +154,25 @@ def columns(session,key,scope,index,row,rows=None):
             if value in rule['labels']:
                 label=rule['labels'][value]
                 unit=rule.get('units',{}).get(value)
+                chosen=name
                 break
+        label,unit=_clear(case,scope,key,label,unit,chosen)
         if key=='MARKER_HEATFLUX' and unit and case.get('INTEGRATED_HEATFLUX',scope).value is True:
             # SU2 divides the value by the area of the wall (CIncNSSolver.cpp:490, CHeatSolver.cpp:431).
-            label,unit='Total heat rate of the wall',{'si':'W','us':'lbf*ft/s'}
+            # In 2D the area is the length of the wall in the plane, also in an axisymmetric case (CGeometry.cpp:2809-2840).
+            flat=case.mesh_dimension(scope)==2
+            label='Total heat rate of the wall'+(' per '+DEPTH[system] if flat else '')
+            unit={'si':'W/m','us':'lbf/s'} if flat else {'si':'W','us':'lbf*ft/s'}
+        elif key=='MARKER_OUTLET' and unit and unit.get('si')=='kg/s' and case.mesh_dimension(scope)==2 and case.get('AXISYMMETRIC',scope).value is not True:
+            unit={'si':'kg/(s*m)','us':'slug/(s*ft)'}       # of the flow through one metre of depth
         elif key=='MARKER_ENGINE_INFLOW' and unit and unit.get('us')=='slug/s':
             unit={**unit,'us':'lbm/s'}      # SU2 divides by 32.174 (CEulerSolver.cpp:7898)
         if kind=='enum':
             selection[field['name']]=row[len(result)] if len(row)>len(result) else ''
         suffix=f" ({unit_text(unit[system])})" if unit and unit.get(system) else ''
         if kind=='vec3':
-            result.extend((label+' '+axis+suffix,'float',()) for axis in 'XYZ')
+            parts=_direction(case,scope,key,label,next(iter(selection.values()),''))
+            result.extend((text,'float',()) for text in parts or [label+' '+axis+suffix for axis in 'XYZ'])
         elif kind in ('float_list','record_list'):
             if key in ('MARKER_INLET_SPECIES','MARKER_WALL_SPECIES'):
                 paired=key=='MARKER_WALL_SPECIES'

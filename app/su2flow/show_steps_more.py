@@ -253,7 +253,7 @@ def open_preview(shown,page,params):
     """The boundary window of one marker with the new condition chosen. It never writes: its OK is off."""
     from su2flow_ui.app import app
     from PySide6.QtWidgets import QDialogButtonBox
-    from .desktop_boundary import BoundaryDialog,scope_of
+    from .desktop_boundary import BoundaryDialog,mesh_zone,scope_of
     from su2flow_ui.view.widgets.layout_sizing import place_window
     from .original_boundary import kind_of
     item=marker_item(page,params['marker'])
@@ -263,7 +263,8 @@ def open_preview(shown,page,params):
     kind=kind_of(params['type']) if params.get('type') else None
     markers=[i.bcname() for i in page._boundaries.values() if i.rname==item.rname]
     dialog=BoundaryDialog(page,app.window.su2_document,scope_of(item.rname),item.bcname(),markers,
-                          kind or 'none',list(dict.fromkeys(i.bcname() for i in page._boundaries.values())))
+                          kind or 'none',list(dict.fromkeys(i.bcname() for i in page._boundaries.values())),
+                          mesh=lambda: mesh_zone(item.rname))
     dialog.buttons.button(QDialogButtonBox.Ok).setEnabled(False)
     dialog.setModal(False)
     dialog.setAttribute(Qt.WA_ShowWithoutActivating,True)

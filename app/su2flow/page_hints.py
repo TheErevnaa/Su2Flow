@@ -14,6 +14,10 @@ HEAT = '0 is an insulated wall. A positive value heats this zone, a negative val
 #: CFEASolver.cpp 1993 and 2037 read nDim components.
 VECTOR = 'The solver uses the direction only. Its length does not matter, but it cannot be 0.'
 FLAT = 'Not used in 2D. The solver reads X and Y only.'
+#: CEulerSolver.cpp 5351-5365 and 5436 multiply the speed by these numbers, CEulerSolver.cpp 6529 takes their ratio.
+UNIT = 'The solver multiplies the speed by these numbers, so the squares of all parts must add up to 1.'
+RATIO = 'The solver uses the tangential part divided by the normal part. The normal part cannot be 0.'
+INTO = '1 is straight into the domain. '
 
 
 def box_hint(key, label, dimension=None):
@@ -29,6 +33,13 @@ def box_hint(key, label, dimension=None):
             return VECTOR
         return 'Per area of the undeformed surface, along the direction below.' if key == 'MARKER_LOAD' else \
             'Along the direction below.'
+    if key in ('MARKER_RIEMANN', 'MARKER_GILES'):
+        rule = UNIT if key == 'MARKER_RIEMANN' else RATIO
+        if label.startswith('Normal part'):
+            return INTO + rule
+        if label.startswith('Angle towards the span'):          # CEulerSolver.cpp 6533 and 6565
+            return 'Angle between the flow and the normal direction towards the span, in radians. 0 is no flow along the span.'
+        return rule if 'part of the flow' in label or label.startswith('Flow direction ') else ''
     if key == 'MARKER_PRESSURE':
         return 'A positive value pushes against the surface.'
     if key == 'MARKER_INLET_TURBULENT' and label == 'Turbulence intensity':
@@ -38,21 +49,34 @@ def box_hint(key, label, dimension=None):
     return ''
 
 
+#: CEulerSolver.cpp 7751-7760, CFlowOutput.cpp 2056, CIntegration.cpp 93-160 (no case for these two), CFVMFlowSolverBase.inl 1504.
+WITHOUT = dict(
+    supersonic_outlet='The solver takes all values from the flow inside. The flow must leave faster than sound.',
+    nearfield='The flow passes through it. The solver reads the pressure there.',
+    internal='The solver applies nothing at this boundary.',
+    custom='The solver applies the exact solution of a verification case. It needs that solution to be chosen.')
+
+
+def no_values(kind):
+    """What the window says for a condition without a box."""
+    if kind == 'farfield':
+        return 'This boundary uses the free stream of the case.'
+    return ' '.join(filter(None, ('This condition needs no values.', WITHOUT.get(kind))))
+
+
 def blank(key, label, dimension=None):
     """Text of a box in a new record. Only for a value that SU2 does not read."""
     return '0' if key in ('MARKER_LOAD', 'MARKER_DISPLACEMENT') and label == 'Direction Z' and dimension == 2 else ''
 
 
 def far_field(case, scope, kind):
-    """CEulerSolver.cpp 5087-5094 and CIncEulerSolver.cpp 295, 309, 2447: the free stream, not values of the marker."""
+    """What the group Free stream of far_field.py does not say. CIncEulerSolver.cpp 295 and 2447: the pressure is 0."""
     if kind != 'farfield':
         return []
-    solver = case.get('SOLVER', scope).value
-    if solver in INC:
-        return ['Velocity, temperature and density of this boundary are the initial values on the Initialization page.']
-    if solver in FLOW:
-        return ['This boundary uses the free stream: Mach number, pressure and temperature on the Initialization page, '
-                'flow angles on the Reference Values page.']
+    if case.get('SOLVER', scope).value in INC:
+        return ['The gauge pressure at this boundary is 0.']
+    if case.get('FIXED_CL_MODE', scope).value and case.get('SOLVER', scope).value in FLOW:
+        return ['The run has a fixed lift coefficient, so the solver changes the angle of attack.']
     return []
 
 
@@ -73,7 +97,7 @@ def values_of(session, scope, marker):
         return ()
     texts = row[2 if spec.partner else 1:]
     return tuple((cell[0], str(text)) for cell, text in zip(form.boxes(session, owner, spec.key, index, row), texts)
-                 if not cell[0].startswith(form.NOT_USED))
+                 if not form.not_used(cell[0]))
 
 
 def short_values(values):
@@ -81,7 +105,7 @@ def short_values(values):
     shown = []
     for label, text in values:
         name, found, unit = label.rpartition(' (')
-        if found and unit.endswith(')') and not name.startswith(('Direction', 'Flow direction', 'Rotation', 'Translation')):
+        if found and unit.endswith(')') and not name.startswith(('Direction', 'Flow direction', 'Angle', 'Rotation', 'Translation')):
             shown.append(f'{_tidy(text)} {unit[:-1]}')
         elif label == 'Multiplier' and shown and _tidy(text) != '1':
             shown[-1] += f' × {_tidy(text)}'        # SU2 uses the product, so the value alone would mislead
@@ -91,7 +115,7 @@ def short_values(values):
 def line_values(values):
     """All numbers of a condition: '300 K', '10 m/s', 'direction 1 0 0'. A name stands before a number that needs it."""
     from .boundary_layout import rows
-    held = []
+    held, parts = [], None
     for name, places in rows([label for label, _ in values]):
         texts = [_tidy(values[at][1]) for at in places]
         try:
@@ -100,6 +124,11 @@ def line_values(values):
             continue                            # a type, see kind_name
         base, found, unit = name.rpartition(' (')
         base, unit = (base, unit[:-1]) if found and unit.endswith(')') else (name, '')
+        if base.endswith(' part of the flow direction'):         # one value for each box, one direction in the line
+            if parts is None:
+                held.append(parts := ['', 'direction', ''])
+            parts[1] += ' ' + texts[0]
+            continue
         base = base[:1].lower() + base[1:]
         if name == 'Multiplier':
             if held and texts[0] != '1':
@@ -126,14 +155,15 @@ def kind_name(session, scope, marker, name):
 
 def marker_line(session, scope, marker, caption):
     """The line below a marker in the boundary list: 'Velocity inlet, 300 K, 10 m/s, direction 1 0 0 · surface output'."""
-    from . import boundary_form as form, boundary_uses, inlet_profile
+    from . import boundary_choices, boundary_form as form, boundary_uses, inlet_profile
     name, master, _ = caption.partition(' · Whole case')
     try:
         held = form.condition(session, scope, marker)[1] or {}
         kind, partner = held.get('kind'), held.get('partner')
         file = inlet_profile.from_file(session.case, scope, kind)
+        fixed = boundary_choices.choice_of(session, scope, marker, held) in boundary_choices.FIXED     # its name says the value
         parts = [kind_name(session, scope, marker, name) + (f' with {partner}' if partner else ''),
-                 *([f'from file {file}'] if file else line_values(values_of(session, scope, marker)))]
+                 *([f'from file {file}'] if file else [] if fixed else line_values(values_of(session, scope, marker)))]
     except (ValueError, IndexError, KeyError, TypeError):
         parts = [name]                          # an unfinished record keeps its name only
     uses = boundary_uses.words(session.case, scope, marker)

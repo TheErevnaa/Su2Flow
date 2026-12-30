@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QCheckBox,QComboBox,QFormLayout,QHBoxLayout,QLabel
 from .boundary_names import shown
 from .numeric_fields import NumericDraft,components
 from .plain_names import of
-from .desktop_general import document,populate
+from .desktop_general import Links,document,follow,populate
 from .setting_combo import SettingCombo
 from .value_names import unit_text
 from .field_errors import changes,watch
@@ -58,6 +58,10 @@ class Operating:
         forces.addRow(self.offered)
         self.add(forces,'INC_DENSITY_MODEL','Density Model',SettingCombo('INC_DENSITY_MODEL',of('INC_DENSITY_MODEL')))
         self.add(forces,'THERMAL_EXPANSION_COEFF','Expansion',QLineEdit())
+        self.line=Links()                       # in place of the boxes that the window of a far-field boundary has
+        self.line.setObjectName('su2_operating_link')
+        self.line.linkActivated.connect(lambda target:follow(page.window(),target))
+        conditions.addRow(self.line)
         self.add(conditions,'INIT_OPTION','Initialize From',SettingCombo('INIT_OPTION',of('INIT_OPTION')))
         self.add(conditions,'REYNOLDS_NUMBER','Reynolds Number',QLineEdit())
         self.add(conditions,'REYNOLDS_LENGTH','Reynolds Length',QLineEdit())
@@ -146,8 +150,13 @@ class Operating:
             if not isinstance(waiting,str) or not waiting:
                 return value
             return waiting=='YES' if isinstance(value,bool) else waiting
+        from .far_field import elsewhere,summary
+        there,moved=elsewhere(doc,'master'),[]
         def show(key,visible=True):
             box=self.fields[key]
+            if visible and key in there:
+                moved.append(key)
+                visible=False
             self.forms[key].setRowVisible(box,visible)
             return box
         def toggle(key,visible,enabled):
@@ -220,6 +229,8 @@ class Operating:
         scalar('INC_DENSITY_INIT',not compressible and not flamelet and (not variable or init=='DENSITY_INIT'))
         seed=variable and init=='DENSITY_INIT' and case.is_set('THERMODYNAMIC_PRESSURE')
         scalar('THERMODYNAMIC_PRESSURE',flamelet or seed or (variable and init=='OPERATING_PRESSURE'))
+        self.line.setText(summary(doc,moved))
+        self.forms['INIT_OPTION'].setRowVisible(self.line,bool(moved))
         notes=[]
         if doc.pending:
             wrong=[box.property('su2_error') for box in (*self.fields.values(),*self.axes) if box.property('su2_error')]

@@ -121,3 +121,10 @@ class LineDashFilter(VTKPythonAlgorithmBase):
         result = dashPolyData(source, self._pattern)
         vtkPolyData.GetData(outInfo).ShallowCopy(result)
         return 1
+
+    # The names of the VTK filters that stand in the same place (flow_ops.makeDeco). Python filters do not have them (F283).
+    def SetInputData(self, data):
+        self.SetInputDataObject(0, data)
+
+    def GetOutput(self):
+        return self.GetOutputDataObject(0)

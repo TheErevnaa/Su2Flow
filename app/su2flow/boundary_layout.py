@@ -29,13 +29,18 @@ def section(kind, label):
 
 
 def rows(labels, skipped=()):
-    """[(name with unit, [places])]: X, Y and Z are one row, every other value has its own. The order of SU2 stays."""
+    """[(name with unit, [places])]: X, Y and Z are one row, every other value has its own. The order of SU2 stays.
+
+    A 2D case has X and Y only."""
     found, at = [], 0
     while at < len(labels):
         parts = None if {at, at+1, at+2} & set(skipped) else vector(labels, at)
+        size = 3
+        if not parts and at+1 < len(labels) and not {at, at+1} & set(skipped):
+            parts, size = vector([*labels[at:at+2], labels[at+1].replace('Y', 'Z')]), 2
         if parts and parts[0]:
-            found.append((' '.join(filter(None, parts)), [at, at+1, at+2]))
-            at += 3
+            found.append((' '.join(filter(None, parts)), list(range(at, at+size))))
+            at += size
             continue
         if at not in skipped:
             found.append((labels[at], [at]))
@@ -76,7 +81,7 @@ def build(host, kind, labels, fields, hints, skipped=()):
             box = QWidget()
             grid = BoxGrid(box)
             grid.setContentsMargins(0, 0, 0, 0)
-            grid.place([fields[at] for at in places], list('XYZ'))
+            grid.place([fields[at] for at in places], list('XYZ')[:len(places)])
             label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             form.addRow(label, box)
     return names

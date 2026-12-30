@@ -1,10 +1,10 @@
-# SU2Flow 1.0.3 release notes
+# SU2Flow 1.0.4 release notes
 
 SU2Flow is an independent window for SU2 8.6.0. It prepares, runs and reads SU2 cases on Windows with WSL and on Linux. The Linux desktop was tested in Ubuntu under WSL, not on a PC that runs Linux itself.
 
-Version of 28 December 2026. Two packages are on the Releases page of the repository: `SU2Flow-1.0.3.zip` for Windows and Linux, and `SU2Flow-1.0.3-windows.zip`, which starts with `SU2Flow.exe` and brings its own Python. They open .foammesh and .foamesh files. The source copy in the repository cannot.
+Version of 30 December 2026. Two packages are on the Releases page of the repository: `SU2Flow-1.0.4.zip` for Windows and Linux, and `SU2Flow-1.0.4-windows.zip`, which starts with `SU2Flow.exe` and brings its own Python. They open .foammesh and .foamesh files. The source copy in the repository cannot.
 
-Tests: 11,010 unit tests and 114 of 115 window checks passed on Windows. One check stops at a known small fault: the Dynamic Mesh settings window needs a little scrolling. Stop and Continue were tested with real SU2 8.6.0 runs under WSL.
+Tests: 11,391 unit tests and 116 of 117 window checks passed on Windows. One check stops at a known small fault: the Dynamic Mesh settings window needs a little scrolling. 131 combinations of boundary conditions were set in the windows and run in SU2 8.6.0 under WSL, and three pipe flows with a swirl inlet.
 
 ## Read this first
 
@@ -34,6 +34,59 @@ Tests: 11,010 unit tests and 114 of 115 window checks passed on Windows. One che
 - **Check force reports.** With a sideslip angle, drag and lift had wrong directions. In older 3D reports the lift may point along y. Compute them again.
 - **Check fits from tables with commas.** A table with decimal commas or with several properties could be read wrongly.
 - **Check periodic pairs of cases in US units.** An earlier version could report a wrong pair as matched.
+
+## New in 1.0.4: boundary conditions
+
+A boundary window now takes the values that you know, works out the numbers of the solver and shows them. The files for SU2 have the same form as before.
+
+### Walls
+
+- The walls that stop the flow are called **No-slip wall**: (adiabatic), (heat flux), (temperature) and (convection). The adiabatic wall is new in the list and needs no number.
+- **Total heat of this wall** divides a heat in watt by the area of the wall in the mesh.
+- A warning tells you when a viscous case has slip walls only.
+- With P1 radiation the window says that a wall without an emissivity reflects all radiation. A slip wall now has the box too.
+
+### Far-field
+
+- The window of a far-field boundary has the free stream: speed or Mach number, direction, pressure, temperature, density, altitude or Reynolds number, and turbulence.
+- The flow angles are named after the axes of the mesh, because a body can be tilted in the mesh.
+
+### Inlets and outlets
+
+- **Velocity given as**: magnitude and direction, X Y Z, normal to the boundary, angles, volume flow or mass flow.
+- **Turbulence given as**: length scale, hydraulic diameter, k and omega, or a level from low to high.
+- **Built profile** makes the profile file for you: atmospheric wind, power law, laminar pipe and channel, turbulent pipe, table and swirl.
+
+### Other boundaries
+
+- **Copy** has a search box, **Check All** and **Clear**. A normal direction, a flow rate, a total heat and a built profile are worked out again for each boundary.
+- A periodic pair takes a translation from the mesh, a number of sectors or an angle.
+- SU2Flow reports more settings that SU2 8.6.0 ignores or stops for before the run.
+
+### Changed and removed controls
+
+- Removed: the box **Wall emissivity** of a wall with convection. SU2 does not use it. A stored value stays in the case and is named in the window.
+- Renamed: Heat-flux wall, Isothermal wall and Convective wall are the no-slip walls above. Euler (slip) wall is **Slip wall (Euler)**. Riemann condition is **Inlet or outlet (Riemann)** and Giles condition is **Turbomachine in/outlet (Giles)**.
+- Renamed: Angle of attack is **Flow angle X to Z**, in 2D **X to Y**. Sideslip angle is **Flow angle X to Y**. The settings in the file keep their names.
+- Moved: while a case has a far-field boundary, General, Reference Values and Initialization show the free stream as text with a link to its window. The type of a compressible inlet is in the window of the inlet.
+- The rotation speed of an actuator disk shows only for the blade element disk, the only one that reads it.
+- A pressure-based solver no longer offers total pressure inlets and mass flow outlets, because it cannot use them.
+- An inlet with a profile switches multigrid off, because SU2 mixes up the rows of the profile on coarse grids.
+
+### Repairs
+
+- **Add > Forces** on Monitors opens again when the case has a moment origin.
+- Dashed and dotted streamlines stay visible.
+- A 2D project that is opened again keeps the boxes of a 2D case, also when the mesh file has another name than the case says. An inlet of the type **Inlet or outlet (Riemann)** showed X, Y and Z there, and SU2 read the numbers as a normal and a tangential part. **If you set such an inlet in 2D, open it and check the direction.**
+- The Check names a periodic pair that does not match the mesh, and a far field that stands still.
+
+### Known limits of the boundary windows
+
+- Built profiles are for velocity inlets in SI units. They are not for total pressure, supersonic inlets, NEMO and DG. Swirl needs a 3D mesh.
+- After a change of the mesh, open an inlet with a built profile, a wall with a total heat or an inlet with a flow rate, and choose **OK** again.
+- On a coarse mesh with no-slip walls, SU2 lets through less than the given flow: 5 % less in one test, 0.6 % less on a fine mesh.
+- In a flow that is not uniform, the mass flow outlet of SU2 does not reach its target exactly. SU2Flow writes the target correctly.
+- Checked with SU2 runs under WSL: 131 combinations of walls, symmetry, periodic pairs, far-field, inlets, outlets, profiles and copies, with 185 runs. Some turbulent runs were stopped before they had converged. Not checked with SU2: Giles, NEMO, DG and cases with several zones. The runs were made with the files that SU2Flow writes, on one core.
 
 ## New in 1.0.3: Stop, Continue and several cores
 

@@ -288,6 +288,9 @@ class Shown:
             return None
         await control._sleep(SETTLE)
         panel,widget=find(page,scope,key)
+        line=None
+        if widget is None:                      # a far-field boundary has the box, the page only a line with the value
+            line=widget=page.findChild(QWidget,'su2_link_'+key)
         if widget is None:
             return panel
         await control._sleep(SETTLE)
@@ -299,6 +302,8 @@ class Shown:
         frame=entry.flash(widget)
         if frame is not None:
             frames.append(frame)
+        if line is not None:
+            return panel
         await type_value(entry,widget,value,typing,control._sleep)
         return panel
 

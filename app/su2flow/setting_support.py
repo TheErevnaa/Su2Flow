@@ -341,6 +341,11 @@ def _inlet(get):
     return refused if get('SOLVER') in (*COMPRESSIBLE,*DG) else {}
 
 
+def _pressure_based(kind,text):
+    """A type of an incompressible inlet or outlet that stops the pressure-based solver. boundary_checks reports a stored one."""
+    return lambda get:{kind:text} if get('SOLVER') in INC and get('KIND_INCOMP_SYSTEM')=='PRESSURE_BASED' else {}
+
+
 def _has_inlet(get,mode,gradient):
     return bool(names(get('MARKER_INLET')))
 
@@ -448,6 +453,10 @@ CHOICES={
     **{'SLOPE_LIMITER_'+system:Choice(_limiter(system),'66-118','computeLimiters.hpp',when=_limits(system))
        for system in ('TURB','SPECIES','ADJFLOW','HEAT')},
     'INLET_TYPE':Choice(_inlet,'7227, 7352, 7423','CEulerSolver.cpp',when=_has_inlet),
+    'INC_INLET_TYPE':Choice(_pressure_based('PRESSURE_INLET','The solver stops, because the pressure-based solver has no pressure inlet.'),
+        '2721-2722','CIncEulerSolver.cpp',report=False),
+    'INC_OUTLET_TYPE':Choice(_pressure_based('MASS_FLOW_OUTLET','The solver stops, because the pressure-based solver has no mass flow outlet.'),
+        '3008-3009','CIncEulerSolver.cpp',report=False),
     'GRID_MOVEMENT':Choice(lambda get:_Others(('NONE',),BY_KEY['GRID_MOVEMENT'].text) if get('SOLVER') in NEMO else {},
         '','',report=False),
     'CONDUCTIVITY_MODEL':Choice(lambda get:_model(get,'conductivity'),'119-124','CFluidModel.cpp',when=_viscous),

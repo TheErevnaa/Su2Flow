@@ -265,7 +265,10 @@ def _inlet(job,raw,facts):
     if missing:
         text=f'no profile for {", ".join(missing)}. '
         if not job.get('nemo'):          # CDriver.cpp 1103-1149, CFVMFlowSolverBase.inl 112-120
-            raise ValueError(text+'The solver leaves the flow values of these inlets at zero.')
+            from .profile_shapes import MAKER
+            action=(' Open the boundary window of an inlet with a built profile and press OK. This makes the file again.'
+                    if MAKER.fullmatch(job['name']) else '')
+            raise ValueError(text+'The solver leaves the flow values of these inlets at zero.'+action)
         notes.append(text[0].upper()+text[1:]+'NEMO supersonic inlets use MARKER_SUPERSONIC_INLET.')
     return notes
 
